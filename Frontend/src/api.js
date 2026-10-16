@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Shared axios instance — all requests go to the backend base URL
 const api = axios.create({
-  baseURL: `${import.meta.env.VITE_BASE_URL || 'http://localhost:3000'}/api`,
+  baseURL: `${import.meta.env.VITE_BASE_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
 
