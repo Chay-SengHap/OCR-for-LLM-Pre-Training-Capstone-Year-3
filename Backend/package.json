@@ -4,17 +4,25 @@
     "@aws-sdk/client-s3": "^3.1152.0",
     "@aws-sdk/s3-request-presigner": "^3.1152.0",
     "@prisma/adapter-pg": "^7.10.0",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
     "dotenv": "^18.0.8",
     "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@prisma/client": "^7.10.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "prisma": "^7.10.0"
   },
   "scripts": {
     "postinstall": "prisma skills sync || exit 0",
     "db:generate": "prisma generate",
     "db:push": "prisma db push"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
   }
 }

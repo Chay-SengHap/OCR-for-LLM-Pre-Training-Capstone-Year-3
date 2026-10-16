@@ -1,0 +1,72 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Khmer OCR Image Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      margin-top: 20px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+
+    #status {
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <h1>Khmer OCR - Image Test</h1>
+  <p id="status">Loading image from backend...</p>
+  <img id="ocrImage" alt="Scanned Khmer book page" hidden />
+
+  <script>
+    async function loadImage() {
+      const status = document.getElementById("status");
+      const image = document.getElementById("ocrImage");
+
+      try {
+        // Request the image URL from your Express backend
+        const response = await fetch(
+          "http://localhost:3000/api/images/page-1"
+        );
+
+        if (!response.ok) {
+          throw new Error("Backend returned HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        // Display the URL returned by the backend
+        image.src = data.imageUrl;
+
+        image.onload = () => {
+          status.textContent = "Image loaded successfully!";
+          image.hidden = false;
+        };
+
+        image.onerror = () => {
+          status.textContent =
+            "Could not display image. Check the URL and R2 access.";
+        };
+      } catch (error) {
+        status.textContent = "Error: " + error.message;
+        console.error(error);
+      }
+    }
+
+    loadImage();
+  </script>
+</body>
+</html>
