@@ -1,12 +1,14 @@
 import React from 'react'
+import { ThemeProvider } from './context/ThemeContext'
+import ThemeToggle from './components/ThemeToggle'
+import Login from './pages/login/Login.jsx'
 
 const App = () => {
   return (
-    <div>
-      <h1 className=' text-green-500'>This is initailize of our Capstone project</h1>
-
-      <p className=' text-red-50'></p>
-    </div>
+    <ThemeProvider>
+      <ThemeToggle />
+      <Login />
+    </ThemeProvider>
   )
 }
 
