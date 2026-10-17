@@ -31,9 +31,15 @@ export async function login(req, res) {
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
     );
 
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production", // false in localhost HTTP
+      sameSite: "lax",                               // allows cross-port local navigation
+      maxAge: 7 * 24 * 60 * 60 * 1000,              // 7 days
+    });
+
     // 5. Return token + user info
     return res.status(200).json({
-      token,
       user: {
         id: user.id,
         email: user.email,
@@ -44,6 +50,42 @@ export async function login(req, res) {
     });
   } catch (err) {
     console.error("Login error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+}
+
+export function logout(req, res) {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  });
+  return res.status(200).json({ message: "Logged out successfully." });
+}
+
+export async function getMe(req, res) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+
+    if (!user || !user.isActive) {
+      return res.status(401).json({ message: "User not found or account deactivated." });
+    }
+
+    return res.status(200).json({ user });
+  } catch (err) {
+    console.error("getMe error:", err);
     return res.status(500).json({ message: "Internal server error." });
   }
 }

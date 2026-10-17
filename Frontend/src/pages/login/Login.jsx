@@ -66,10 +66,6 @@ const Login = () => {
             // Axios throws on 4xx/5xx — no need to check res.ok manually
             const { data } = await api.post('/auth/login', { email, password });
 
-            // Save token and user info to localStorage
-            localStorage.setItem('token', data.token);
-            localStorage.setItem('user', JSON.stringify(data.user));
-
             toast.success(`Welcome back, ${data.user.firstName}!`);
 
             // Route based on user role

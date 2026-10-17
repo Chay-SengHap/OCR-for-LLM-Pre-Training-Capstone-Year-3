@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from './context/ThemeContext'
 import ThemeToggle from './components/ThemeToggle'
 import Login from './pages/login/Login.jsx'
+import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
 
 const App = () => {
@@ -32,7 +33,7 @@ const App = () => {
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/admin" element={<div>Admin Side</div>} />
+          <Route path="/admin" element={<Dashboard />} />
           <Route path="/annotator" element={<Annotator />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
