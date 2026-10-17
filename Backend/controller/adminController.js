@@ -1,0 +1,430 @@
+import bcrypt from "bcryptjs";
+import prisma from "../config/prisma.js";
+
+const TOTAL_DATASET_IMAGES = 6000;
+
+/**
+ * GET /api/admin/overview
+ * Returns top-level statistics and dataset progress
+ */
+export async function getOverview(req, res) {
+  try {
+    const [totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
+      prisma.annotation.count({ where: { status: "COMPLETED" } }),
+      prisma.annotation.count(),
+      prisma.user.count({ where: { role: "ANNOTATOR", isActive: true } }),
+      prisma.assignment.findMany({
+        include: {
+          assignee: {
+            select: { id: true, firstName: true, lastName: true, username: true }
+          }
+        }
+      })
+    ]);
+
+    const completedImages = totalCompleted;
+    const pendingImages = Math.max(0, TOTAL_DATASET_IMAGES - completedImages);
+    const overallProgress = Number(((completedImages / TOTAL_DATASET_IMAGES) * 100).toFixed(1));
+
+    return res.status(200).json({
+      totalImages: TOTAL_DATASET_IMAGES,
+      completedImages,
+      pendingImages,
+      activeAnnotators: activeAnnotatorsCount,
+      overallProgress,
+      totalAssignments: assignments.length,
+    });
+  } catch (error) {
+    console.error("Admin overview error:", error);
+    return res.status(500).json({ message: "Failed to fetch admin overview statistics." });
+  }
+}
+
+/**
+ * GET /api/admin/annotators
+ * Returns list of annotators with their progress and assigned ranges
+ */
+export async function getAnnotators(req, res) {
+  try {
+    const annotators = await prisma.user.findMany({
+      where: { role: "ANNOTATOR" },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        isActive: true,
+        createdAt: true,
+        receivedAssignments: {
+          select: {
+            id: true,
+            startIndex: true,
+            endIndex: true,
+            createdAt: true,
+          },
+          orderBy: { startIndex: "asc" }
+        },
+        _count: {
+          select: {
+            annotations: true,
+          }
+        }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+
+    // Compute range and completed stats for each annotator
+    const formatted = await Promise.all(
+      annotators.map(async (u) => {
+        const completedCount = await prisma.annotation.count({
+          where: { userId: u.id, status: "COMPLETED" }
+        });
+
+        // Total assigned images across all their assignments
+        let totalAssigned = 0;
+        const ranges = u.receivedAssignments.map((a) => {
+          const count = a.endIndex - a.startIndex + 1;
+          totalAssigned += count;
+          return `${a.startIndex}–${a.endIndex}`;
+        });
+
+        const remaining = Math.max(0, totalAssigned - completedCount);
+        const progress = totalAssigned > 0 
+          ? Number(((completedCount / totalAssigned) * 100).toFixed(1)) 
+          : 0;
+
+        let status = "NOT_STARTED";
+        if (completedCount >= totalAssigned && totalAssigned > 0) {
+          status = "COMPLETED";
+        } else if (completedCount > 0) {
+          status = "IN_PROGRESS";
+        }
+
+        return {
+          id: u.id,
+          name: `${u.firstName} ${u.lastName}`.trim() || u.username,
+          username: u.username,
+          email: u.email,
+          isActive: u.isActive,
+          assignedRange: ranges.length > 0 ? ranges.join(", ") : "None",
+          assignments: u.receivedAssignments,
+          assignedCount: totalAssigned,
+          completedCount,
+          remainingCount: remaining,
+          progress,
+          status,
+          createdAt: u.createdAt,
+        };
+      })
+    );
+
+    return res.status(200).json({ annotators: formatted });
+  } catch (error) {
+    console.error("Admin annotators error:", error);
+    return res.status(500).json({ message: "Failed to fetch annotators." });
+  }
+}
+
+/**
+ * POST /api/admin/annotators
+ * Create a new annotator account
+ */
+export async function createAnnotator(req, res) {
+  try {
+    const { firstName, lastName, email, username, password, isActive = true } = req.body;
+
+    if (!email || !username || !password || !firstName) {
+      return res.status(400).json({ message: "First name, username, email, and password are required." });
+    }
+
+    // Check unique email/username
+    const existing = await prisma.user.findFirst({
+      where: {
+        OR: [{ email }, { username }]
+      }
+    });
+
+    if (existing) {
+      return res.status(409).json({ message: "An account with that email or username already exists." });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const user = await prisma.user.create({
+      data: {
+        firstName,
+        lastName: lastName || "",
+        email,
+        username,
+        passwordHash,
+        role: "ANNOTATOR",
+        isActive: Boolean(isActive),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        username: true,
+        email: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      }
+    });
+
+    return res.status(201).json({ message: "Annotator created successfully.", user });
+  } catch (error) {
+    console.error("Create annotator error:", error);
+    return res.status(500).json({ message: "Internal server error creating annotator." });
+  }
+}
+
+/**
+ * PATCH /api/admin/annotators/:id
+ * Update annotator details or toggle active status
+ */
+export async function updateAnnotator(req, res) {
+  try {
+    const { id } = req.params;
+    const { firstName, lastName, email, isActive } = req.body;
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: {
+        ...(firstName !== undefined && { firstName }),
+        ...(lastName !== undefined && { lastName }),
+        ...(email !== undefined && { email }),
+        ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        username: true,
+        isActive: true,
+      }
+    });
+
+    return res.status(200).json({ message: "Annotator updated successfully.", user: updated });
+  } catch (error) {
+    console.error("Update annotator error:", error);
+    return res.status(500).json({ message: "Failed to update annotator." });
+  }
+}
+
+/**
+ * GET /api/admin/assignments
+ * List all range assignments
+ */
+export async function getAssignments(req, res) {
+  try {
+    const assignments = await prisma.assignment.findMany({
+      include: {
+        assignee: {
+          select: { id: true, firstName: true, lastName: true, username: true, email: true }
+        },
+        creator: {
+          select: { id: true, firstName: true, lastName: true, username: true }
+        }
+      },
+      orderBy: { startIndex: "asc" }
+    });
+
+    // Detect overlaps
+    const withOverlapInfo = assignments.map((curr) => {
+      const overlappingWith = assignments.filter((other) => {
+        if (other.id === curr.id) return false;
+        return (
+          curr.startIndex <= other.endIndex &&
+          curr.endIndex >= other.startIndex
+        );
+      });
+
+      return {
+        ...curr,
+        isOverlapping: overlappingWith.length > 0,
+        overlappingAssignments: overlappingWith.map((o) => ({
+          id: o.id,
+          range: `${o.startIndex}–${o.endIndex}`,
+          assigneeName: `${o.assignee.firstName} ${o.assignee.lastName}`.trim() || o.assignee.username,
+        }))
+      };
+    });
+
+    return res.status(200).json({ assignments: withOverlapInfo });
+  } catch (error) {
+    console.error("Get assignments error:", error);
+    return res.status(500).json({ message: "Failed to fetch assignments." });
+  }
+}
+
+/**
+ * POST /api/admin/assignments
+ * Create a new image range assignment
+ */
+export async function createAssignment(req, res) {
+  try {
+    const { assigneeId, startIndex, endIndex, confirmOverlap = false } = req.body;
+
+    const start = parseInt(startIndex, 10);
+    const end = parseInt(endIndex, 10);
+
+    // Validation
+    if (isNaN(start) || isNaN(end)) {
+      return res.status(400).json({ message: "Start index and end index must be valid integers." });
+    }
+    if (start < 1) {
+      return res.status(400).json({ message: "Start index must be at least 1." });
+    }
+    if (end > TOTAL_DATASET_IMAGES) {
+      return res.status(400).json({ message: `End index cannot exceed ${TOTAL_DATASET_IMAGES}.` });
+    }
+    if (start > end) {
+      return res.status(400).json({ message: "Start index must be less than or equal to end index." });
+    }
+
+    // Verify assignee exists
+    const assignee = await prisma.user.findUnique({
+      where: { id: assigneeId }
+    });
+    if (!assignee) {
+      return res.status(404).json({ message: "Annotator user not found." });
+    }
+
+    // Check for overlaps with existing assignments
+    const existingOverlaps = await prisma.assignment.findMany({
+      where: {
+        AND: [
+          { startIndex: { lte: end } },
+          { endIndex: { gte: start } },
+        ]
+      },
+      include: {
+        assignee: {
+          select: { firstName: true, lastName: true, username: true }
+        }
+      }
+    });
+
+    if (existingOverlaps.length > 0 && !confirmOverlap) {
+      return res.status(409).json({
+        message: "Range overlaps with existing assignments. Please confirm intentional overlap.",
+        overlaps: existingOverlaps.map(o => ({
+          id: o.id,
+          range: `${o.startIndex}–${o.endIndex}`,
+          assignee: `${o.assignee.firstName} ${o.assignee.lastName}`.trim() || o.assignee.username
+        }))
+      });
+    }
+
+    // Create assignment
+    const assignment = await prisma.assignment.create({
+      data: {
+        startIndex: start,
+        endIndex: end,
+        assigneeId,
+        creatorId: req.user.userId,
+      },
+      include: {
+        assignee: {
+          select: { id: true, firstName: true, lastName: true, username: true }
+        }
+      }
+    });
+
+    return res.status(201).json({
+      message: "Image range assigned successfully.",
+      assignment,
+      hasOverlap: existingOverlaps.length > 0,
+    });
+  } catch (error) {
+    console.error("Create assignment error:", error);
+    return res.status(500).json({ message: "Failed to create assignment." });
+  }
+}
+
+/**
+ * DELETE /api/admin/assignments/:id
+ * Delete an assignment
+ */
+export async function deleteAssignment(req, res) {
+  try {
+    const { id } = req.params;
+    await prisma.assignment.delete({ where: { id } });
+    return res.status(200).json({ message: "Assignment deleted successfully." });
+  } catch (error) {
+    console.error("Delete assignment error:", error);
+    return res.status(500).json({ message: "Failed to delete assignment." });
+  }
+}
+
+/**
+ * GET /api/admin/export-jsonl
+ * Export completed Khmer OCR ground truth annotations as JSONL
+ */
+export async function exportJsonl(req, res) {
+  try {
+    const { annotatorId, status = "COMPLETED", deduplicate = "false" } = req.query;
+
+    const where = {};
+    if (status) where.status = status;
+    if (annotatorId) where.userId = annotatorId;
+
+    const annotations = await prisma.annotation.findMany({
+      where,
+      include: {
+        user: {
+          select: { id: true, firstName: true, lastName: true, username: true }
+        }
+      },
+      orderBy: { imageId: "asc" }
+    });
+
+    // Also get image path info if available
+    const imageIds = annotations.map(a => a.imageId);
+    const images = await prisma.image.findMany({
+      where: { id: { in: imageIds } }
+    });
+    const imageMap = new Map(images.map(img => [img.id, img]));
+
+    let records = annotations.map((ann) => {
+      const img = imageMap.get(ann.imageId);
+      const annotatorName = ann.user 
+        ? `${ann.user.firstName} ${ann.user.lastName}`.trim() || ann.user.username 
+        : "unknown";
+
+      return {
+        image_id: `img_${String(ann.imageId).padStart(6, "0")}`,
+        image_index: ann.imageId,
+        image_url: img?.path || `https://storage.ocr-project.com/images/${ann.imageId}.jpg`,
+        ground_truth_text: ann.correctedContent || img?.content || "",
+        annotator_id: ann.userId || "unassigned",
+        annotator_name: annotatorName,
+        status: ann.status.toLowerCase(),
+        updated_at: ann.updatedAt?.toISOString() || new Date().toISOString()
+      };
+    });
+
+    if (deduplicate === "true") {
+      const seen = new Set();
+      records = records.filter(r => {
+        if (seen.has(r.image_index)) return false;
+        seen.add(r.image_index);
+        return true;
+      });
+    }
+
+    // Convert to JSONL string with one JSON per line
+    const jsonlContent = records.map(r => JSON.stringify(r)).join("\n");
+
+    res.setHeader("Content-Type", "application/x-jsonlines; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="khmer_ocr_groundtruth_${Date.now()}.jsonl"`);
+
+    return res.status(200).send(jsonlContent);
+  } catch (error) {
+    console.error("Export JSONL error:", error);
+    return res.status(500).json({ message: "Failed to export JSONL data." });
+  }
+}

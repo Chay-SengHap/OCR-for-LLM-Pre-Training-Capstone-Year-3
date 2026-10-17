@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import api from '../../api.js';
 import './Login.css';
 
 const Asterisk = ({ className }) => (
@@ -34,12 +37,12 @@ const Eye = ({ off }) => (
 );
 
 const Login = () => {
+    const navigate = useNavigate();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [show, setShow] = useState(false);
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
-    const [done, setDone] = useState(false);
 
     const validate = () => {
         const errs = {};
@@ -52,18 +55,35 @@ const Login = () => {
         return errs;
     };
 
-    const handleSubmit = (ev) => {
+    const handleSubmit = async (ev) => {
         ev.preventDefault();
         const e = validate();
         setErrors(e);
-        setDone(false);
         if (Object.keys(e).length > 0) return;
 
         setBusy(true);
-        setTimeout(() => {
+        try {
+            // Axios throws on 4xx/5xx — no need to check res.ok manually
+            const { data } = await api.post('/auth/login', { email, password });
+
+            toast.success(`Welcome back, ${data.user.firstName}!`);
+
+            // Route based on user role
+            const role = data.user?.role?.toUpperCase();
+            if (role === 'ADMIN') {
+                navigate('/admin');
+            } else if (role === 'ANNOTATOR') {
+                navigate('/annotator');
+            } else {
+                navigate('/');
+            }
+        } catch (err) {
+            // err.response exists when the server replied with 4xx/5xx
+            const msg = err.response?.data?.message || 'Cannot connect to server. Please try again.';
+            toast.error(msg);
+        } finally {
             setBusy(false);
-            setDone(true);
-        }, 900);
+        }
     };
 
     return (
@@ -138,11 +158,6 @@ const Login = () => {
                         <button className="login-cta" type="submit" disabled={busy}>
                             {busy ? 'Signing in…' : 'Sign In'}
                         </button>
-                        {done && (
-                            <p className="login-done" role="status">
-                                Signed in successfully.
-                            </p>
-                        )}
                     </form>
                 </section>
             </main>

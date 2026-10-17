@@ -1,49 +1,43 @@
-import React, { useState } from 'react'
+import React from 'react'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from './context/ThemeContext'
+import ThemeToggle from './components/ThemeToggle'
 import Login from './pages/login/Login.jsx'
+import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
 
 const App = () => {
-  const [page, setPage] = useState('annotator')
-
   return (
     <ThemeProvider>
-      <div style={{ position: 'fixed', bottom: 12, left: 12, zIndex: 9999, display: 'flex', gap: 6 }}>
-        <button
-          onClick={() => setPage('annotator')}
-          style={{
-            padding: '5px 10px',
-            fontSize: '11px',
-            borderRadius: '6px',
-            border: '1px solid var(--line)',
-            background: page === 'annotator' ? 'var(--brand)' : 'var(--card)',
-            color: page === 'annotator' ? '#fff' : 'var(--ink)',
-            cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            fontWeight: 600,
-          }}
-        >
-          Annotator View
-        </button>
-        <button
-          onClick={() => setPage('login')}
-          style={{
-            padding: '5px 10px',
-            fontSize: '11px',
-            borderRadius: '6px',
-            border: '1px solid var(--line)',
-            background: page === 'login' ? 'var(--brand)' : 'var(--card)',
-            color: page === 'login' ? '#fff' : 'var(--ink)',
-            cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            fontWeight: 600,
-          }}
-        >
-          Login View
-        </button>
-      </div>
-
-      {page === 'annotator' ? <Annotator /> : <Login />}
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          duration: 4000,
+          style: {
+            borderRadius: '10px',
+            background: '#1e1e2e',
+            color: '#cdd6f4',
+            fontSize: '14px',
+          },
+          success: {
+            iconTheme: { primary: '#a6e3a1', secondary: '#1e1e2e' },
+          },
+          error: {
+            iconTheme: { primary: '#f38ba8', secondary: '#1e1e2e' },
+          },
+        }}
+      />
+      <ThemeToggle />
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Login />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/admin" element={<Dashboard />} />
+          <Route path="/annotator" element={<Annotator />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
     </ThemeProvider>
   )
 }
