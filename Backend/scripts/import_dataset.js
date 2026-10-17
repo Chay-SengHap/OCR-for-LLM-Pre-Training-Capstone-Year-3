@@ -6,7 +6,7 @@ import { PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { r2, bucketName } from "../config/r2.js";
 import prisma from "../config/prisma.js";
 
-const DATASET_DIR = path.resolve(import.meta.dirname, "Test 100 dataset");
+const DATASET_DIR = path.resolve(import.meta.dirname, "../test", "Test 100 dataset");
 const JSONL_PATH = path.join(DATASET_DIR, "test-labels.jsonl");
 const IMAGES_DIR = path.join(DATASET_DIR, "images");
 
@@ -21,7 +21,6 @@ async function checkObjectExists(key) {
     if (err.name === "NotFound" || err.$metadata?.httpStatusCode === 404) {
       return false;
     }
-    // If permission or other error, fallback to re-uploading
     return false;
   }
 }
