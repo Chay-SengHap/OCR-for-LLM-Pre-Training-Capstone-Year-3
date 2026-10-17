@@ -13,141 +13,8 @@ import toast from "react-hot-toast";
 import api from "../../api.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
 
-const TOTAL_DATASET_IMAGES = 6000;
+const DEFAULT_TOTAL_IMAGES = 6000;
 
-// High quality realistic fallback data for Khmer OCR dataset
-const INITIAL_ANNOTATORS = [
-  {
-    id: "ann-01",
-    name: "Srong Chhay",
-    username: "srongchhay",
-    email: "srongchhay@gmail.com",
-    isActive: true,
-    assignedRange: "1–1,000",
-    assignedCount: 1000,
-    completedCount: 780,
-    remainingCount: 220,
-    progress: 78.0,
-    status: "IN_PROGRESS",
-    notes: "Lead annotator - Classical Khmer prose and poetry",
-    createdAt: "2026-03-01T08:00:00Z"
-  },
-  {
-    id: "ann-02",
-    name: "Sophea Kim",
-    username: "sopheakim",
-    email: "sophea.kim@example.com",
-    isActive: true,
-    assignedRange: "1,001–2,000",
-    assignedCount: 1000,
-    completedCount: 920,
-    remainingCount: 80,
-    progress: 92.0,
-    status: "IN_PROGRESS",
-    notes: "Specializes in modern Khmer technical typography",
-    createdAt: "2026-03-02T09:30:00Z"
-  },
-  {
-    id: "ann-03",
-    name: "Dara Vann",
-    username: "daravann",
-    email: "dara.v@example.com",
-    isActive: true,
-    assignedRange: "2,001–3,000",
-    assignedCount: 1000,
-    completedCount: 1000,
-    remainingCount: 0,
-    progress: 100.0,
-    status: "COMPLETED",
-    notes: "Completed Ministry curriculum textbook batch",
-    createdAt: "2026-03-03T10:15:00Z"
-  },
-  {
-    id: "ann-04",
-    name: "Chanrith Heng",
-    username: "chanrith_h",
-    email: "chanrith.h@example.com",
-    isActive: true,
-    assignedRange: "3,001–4,000",
-    assignedCount: 1000,
-    completedCount: 450,
-    remainingCount: 550,
-    progress: 45.0,
-    status: "IN_PROGRESS",
-    notes: "Historical gazetteers and news archives",
-    createdAt: "2026-03-05T11:00:00Z"
-  },
-  {
-    id: "ann-05",
-    name: "Bopha Pich",
-    username: "bophapich",
-    email: "bopha.pich@example.com",
-    isActive: true,
-    assignedRange: "4,001–5,000",
-    assignedCount: 1000,
-    completedCount: 180,
-    remainingCount: 820,
-    progress: 18.0,
-    status: "IN_PROGRESS",
-    notes: "Cambodian civil law and administrative scans",
-    createdAt: "2026-03-08T14:20:00Z"
-  },
-  {
-    id: "ann-06",
-    name: "Kosal Meng",
-    username: "kosalmeng",
-    email: "kosal.m@example.com",
-    isActive: false,
-    assignedRange: "5,001–6,000",
-    assignedCount: 1000,
-    completedCount: 0,
-    remainingCount: 1000,
-    progress: 0.0,
-    status: "NOT_STARTED",
-    notes: "Awaiting onboarding & guideline review",
-    createdAt: "2026-03-10T16:00:00Z"
-  }
-];
-
-const INITIAL_ASSIGNMENTS = [
-  { id: "asg-01", startIndex: 1, endIndex: 1000, assigneeId: "ann-01", assigneeName: "Srong Chhay", createdAt: "2026-03-01T08:30:00Z" },
-  { id: "asg-02", startIndex: 1001, endIndex: 2000, assigneeId: "ann-02", assigneeName: "Sophea Kim", createdAt: "2026-03-02T10:00:00Z" },
-  { id: "asg-03", startIndex: 2001, endIndex: 3000, assigneeId: "ann-03", assigneeName: "Dara Vann", createdAt: "2026-03-03T10:30:00Z" },
-  { id: "asg-04", startIndex: 3001, endIndex: 4000, assigneeId: "ann-04", assigneeName: "Chanrith Heng", createdAt: "2026-03-05T11:30:00Z" },
-  { id: "asg-05", startIndex: 4001, endIndex: 5000, assigneeId: "ann-05", assigneeName: "Bopha Pich", createdAt: "2026-03-08T14:45:00Z" },
-  { id: "asg-06", startIndex: 5001, endIndex: 6000, assigneeId: "ann-06", assigneeName: "Kosal Meng", createdAt: "2026-03-10T16:15:00Z" },
-  { id: "asg-07", startIndex: 900, endIndex: 1100, assigneeId: "ann-03", assigneeName: "Dara Vann", createdAt: "2026-03-12T09:00:00Z", isCrossValidation: true }
-];
-
-const KHMER_SAMPLE_JSONL = [
-  {
-    image_id: "img_000001",
-    image_index: 1,
-    image_url: "https://r2.khmer-ocr.org/images/sample_0001.png",
-    ground_truth_text: "ជំពូកទី ១៖ ការវិភាគឯកសារ និងទិន្នន័យអក្សរសិល្ប៍ខ្មែរ",
-    annotator_id: "ann-01",
-    annotator_name: "Srong Chhay",
-    status: "completed"
-  },
-  {
-    image_id: "img_000002",
-    image_index: 2,
-    image_url: "https://r2.khmer-ocr.org/images/sample_0002.png",
-    ground_truth_text: "ការស្រាវជ្រាវលើឯកសារអប់រំ និងប្រវត្តិសាស្ត្រខ្មែរ ដើរតួនាទីយ៉ាងសំខាន់ក្នុងការអភិរក្សភាសាជាតិ។",
-    annotator_id: "ann-01",
-    annotator_name: "Srong Chhay",
-    status: "completed"
-  },
-  {
-    image_id: "img_001001",
-    image_index: 1001,
-    image_url: "https://r2.khmer-ocr.org/images/sample_1001.png",
-    ground_truth_text: "ប្រព័ន្ធ OCR ជួយបំលែងឯកសាររូបភាពទៅជាទម្រង់អត្ថបទឌីជីថល ដើម្បីបម្រើដល់ការរៀនម៉ូដែលបញ្ញាសិប្បនិម្មិត (LLM Pre-training)។",
-    annotator_id: "ann-02",
-    annotator_name: "Sophea Kim",
-    status: "completed"
-  }
-];
 
 function Avatar({ name, size = 32 }) {
   const initials = (name || "U")
@@ -178,14 +45,15 @@ export default function Dashboard() {
 
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "annotators" | "assignments" | "statistics"
   
-  // Data State
-  const [annotators, setAnnotators] = useState(INITIAL_ANNOTATORS);
-  const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
+  // Data State - Connected to Database
+  const [annotators, setAnnotators] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [overviewStats, setOverviewStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState({
-    firstName: "Seng",
-    lastName: "Hab",
-    email: "senghab@gmail.com",
+    firstName: "Admin",
+    lastName: "User",
+    email: "admin@khmerocr.org",
     role: "ADMIN"
   });
 
@@ -239,23 +107,28 @@ export default function Dashboard() {
     }
   }, []);
 
-  // Fetch from backend API if available, else keep responsive fallback
+  // Fetch real data from backend API
   const fetchBackendData = async () => {
     setLoading(true);
     try {
-      const [annotatorsRes, assignmentsRes] = await Promise.all([
+      const [overviewRes, annotatorsRes, assignmentsRes] = await Promise.all([
+        api.get("/admin/overview").catch(() => null),
         api.get("/admin/annotators").catch(() => null),
         api.get("/admin/assignments").catch(() => null),
       ]);
 
-      if (annotatorsRes?.data?.annotators && annotatorsRes.data.annotators.length > 0) {
+      if (overviewRes?.data) {
+        setOverviewStats(overviewRes.data);
+      }
+      if (annotatorsRes?.data?.annotators) {
         setAnnotators(annotatorsRes.data.annotators);
       }
-      if (assignmentsRes?.data?.assignments && assignmentsRes.data.assignments.length > 0) {
+      if (assignmentsRes?.data?.assignments) {
         setAssignments(assignmentsRes.data.assignments);
       }
-    } catch {
-      // Backend not yet populated; fallback data remains active
+    } catch (err) {
+      console.error("Error fetching live database data:", err);
+      toast.error("Could not fetch latest data from database.");
     } finally {
       setLoading(false);
     }
@@ -265,49 +138,51 @@ export default function Dashboard() {
     fetchBackendData();
   }, []);
 
-  // Dynamic calculations across dataset
+  // Dynamic calculations derived from database records
+  const totalDatasetImages = overviewStats?.totalImages || DEFAULT_TOTAL_IMAGES;
+
   const totalCompletedImages = useMemo(() => {
-    return annotators.reduce((sum, a) => sum + (a.completedCount || 0), 0);
-  }, [annotators]);
+    return overviewStats?.completedImages ?? annotators.reduce((sum, a) => sum + (a.completedCount || 0), 0);
+  }, [overviewStats, annotators]);
 
   const uniqueCompletedImages = useMemo(() => {
-    return Math.min(TOTAL_DATASET_IMAGES, totalCompletedImages);
-  }, [totalCompletedImages]);
+    return overviewStats?.completedImages ?? Math.min(totalDatasetImages, totalCompletedImages);
+  }, [overviewStats, totalDatasetImages, totalCompletedImages]);
 
   const pendingImages = useMemo(() => {
-    return Math.max(0, TOTAL_DATASET_IMAGES - uniqueCompletedImages);
-  }, [uniqueCompletedImages]);
+    return overviewStats?.pendingImages ?? Math.max(0, totalDatasetImages - uniqueCompletedImages);
+  }, [overviewStats, totalDatasetImages, uniqueCompletedImages]);
 
   const activeAnnotatorsCount = useMemo(() => {
-    return annotators.filter((a) => a.isActive).length;
-  }, [annotators]);
+    return overviewStats?.activeAnnotators ?? annotators.filter((a) => a.isActive).length;
+  }, [overviewStats, annotators]);
 
   const overallProgressPercentage = useMemo(() => {
-    return Number(((uniqueCompletedImages / TOTAL_DATASET_IMAGES) * 100).toFixed(1));
-  }, [uniqueCompletedImages]);
+    return overviewStats?.overallProgress ?? (totalDatasetImages > 0 ? Number(((uniqueCompletedImages / totalDatasetImages) * 100).toFixed(1)) : 0);
+  }, [overviewStats, uniqueCompletedImages, totalDatasetImages]);
 
   // Range preview for assign modal
   const assignRangeCount = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
     const e = parseInt(assignForm.endIndex, 10);
-    if (!isNaN(s) && !isNaN(e) && e >= s && s >= 1 && e <= TOTAL_DATASET_IMAGES) {
+    if (!isNaN(s) && !isNaN(e) && e >= s && s >= 1 && e <= totalDatasetImages) {
       return e - s + 1;
     }
     return 0;
-  }, [assignForm.startIndex, assignForm.endIndex]);
+  }, [assignForm.startIndex, assignForm.endIndex, totalDatasetImages]);
 
   // Overlap detection
   const detectedOverlaps = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
     const e = parseInt(assignForm.endIndex, 10);
-    if (isNaN(s) || isNaN(e) || s < 1 || e > TOTAL_DATASET_IMAGES || s > e) {
+    if (isNaN(s) || isNaN(e) || s < 1 || e > totalDatasetImages || s > e) {
       return [];
     }
 
     return assignments.filter((asg) => {
       return s <= asg.endIndex && e >= asg.startIndex;
     });
-  }, [assignForm.startIndex, assignForm.endIndex, assignments]);
+  }, [assignForm.startIndex, assignForm.endIndex, assignments, totalDatasetImages]);
 
   // Filtered Annotators list
   const filteredAnnotators = useMemo(() => {
@@ -335,10 +210,10 @@ export default function Dashboard() {
   // Chart data for comparing annotators
   const chartData = useMemo(() => {
     return annotators.map((a) => ({
-      name: a.name.split(" ")[0],
-      Completed: a.completedCount,
-      Remaining: a.remainingCount,
-      Total: a.assignedCount,
+      name: (a.name || a.username || "User").split(" ")[0],
+      Completed: a.completedCount || 0,
+      Remaining: a.remainingCount || 0,
+      Total: a.assignedCount || 0,
     }));
   }, [annotators]);
 
@@ -367,26 +242,8 @@ export default function Dashboard() {
     }
 
     try {
-      const res = await api.post("/admin/annotators", newAnnotatorForm).catch(() => null);
-      
-      const newAnn = {
-        id: res?.data?.user?.id || `ann-${Date.now()}`,
-        name: `${newAnnotatorForm.firstName} ${newAnnotatorForm.lastName}`.trim(),
-        username: newAnnotatorForm.username,
-        email: newAnnotatorForm.email,
-        isActive: newAnnotatorForm.isActive,
-        assignedRange: "None",
-        assignedCount: 0,
-        completedCount: 0,
-        remainingCount: 0,
-        progress: 0.0,
-        status: "NOT_STARTED",
-        notes: newAnnotatorForm.notes,
-        createdAt: new Date().toISOString()
-      };
-
-      setAnnotators((prev) => [newAnn, ...prev]);
-      toast.success(`Annotator "${newAnn.name}" created successfully!`);
+      await api.post("/admin/annotators", newAnnotatorForm);
+      toast.success(`Annotator "${newAnnotatorForm.firstName}" created successfully!`);
       setIsCreateAnnotatorOpen(false);
       setNewAnnotatorForm({
         firstName: "",
@@ -397,6 +254,7 @@ export default function Dashboard() {
         notes: "",
         isActive: true,
       });
+      await fetchBackendData();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to create annotator.");
     }
@@ -406,13 +264,11 @@ export default function Dashboard() {
   const handleToggleAnnotatorStatus = async (annotator) => {
     const updatedStatus = !annotator.isActive;
     try {
-      await api.patch(`/admin/annotators/${annotator.id}`, { isActive: updatedStatus }).catch(() => null);
-      setAnnotators((prev) =>
-        prev.map((a) => (a.id === annotator.id ? { ...a, isActive: updatedStatus } : a))
-      );
+      await api.patch(`/admin/annotators/${annotator.id}`, { isActive: updatedStatus });
       toast.success(
         `Annotator "${annotator.name}" ${updatedStatus ? "activated" : "deactivated"}.`
       );
+      await fetchBackendData();
     } catch {
       toast.error("Could not update annotator status.");
     }
@@ -428,13 +284,10 @@ export default function Dashboard() {
         lastName: selectedAnnotator.name.split(" ").slice(1).join(" "),
         email: selectedAnnotator.email,
         isActive: selectedAnnotator.isActive,
-      }).catch(() => null);
-
-      setAnnotators((prev) =>
-        prev.map((a) => (a.id === selectedAnnotator.id ? selectedAnnotator : a))
-      );
+      });
       toast.success("Annotator details updated successfully.");
       setIsEditAnnotatorOpen(false);
+      await fetchBackendData();
     } catch {
       toast.error("Failed to update annotator.");
     }
@@ -454,8 +307,8 @@ export default function Dashboard() {
       toast.error("Starting index must be at least 1.");
       return;
     }
-    if (eIdx > TOTAL_DATASET_IMAGES) {
-      toast.error(`Ending index cannot exceed dataset maximum (${TOTAL_DATASET_IMAGES}).`);
+    if (eIdx > totalDatasetImages) {
+      toast.error(`Ending index cannot exceed dataset maximum (${totalDatasetImages}).`);
       return;
     }
     if (s > eIdx) {
@@ -481,47 +334,14 @@ export default function Dashboard() {
         startIndex: s,
         endIndex: eIdx,
         confirmOverlap: assignForm.confirmOverlap,
-      }).catch(() => null);
-
-      const newAsg = {
-        id: `asg-${Date.now()}`,
-        startIndex: s,
-        endIndex: eIdx,
-        assigneeId: assignForm.assigneeId,
-        assigneeName: targetAnnotator?.name || "Annotator",
-        createdAt: new Date().toISOString(),
-        isCrossValidation: detectedOverlaps.length > 0
-      };
-
-      setAssignments((prev) => [...prev, newAsg]);
-
-      // Update annotator stats
-      setAnnotators((prev) =>
-        prev.map((a) => {
-          if (a.id === assignForm.assigneeId) {
-            const newAssignedCount = (a.assignedCount || 0) + count;
-            const newRemaining = Math.max(0, newAssignedCount - (a.completedCount || 0));
-            const newRange = a.assignedRange === "None"
-              ? `${s}–${eIdx}`
-              : `${a.assignedRange}, ${s}–${eIdx}`;
-            return {
-              ...a,
-              assignedRange: newRange,
-              assignedCount: newAssignedCount,
-              remainingCount: newRemaining,
-              progress: Number(((a.completedCount / newAssignedCount) * 100).toFixed(1)),
-              status: a.completedCount > 0 ? "IN_PROGRESS" : "NOT_STARTED"
-            };
-          }
-          return a;
-        })
-      );
+      });
 
       toast.success(
-        `Assigned images ${s}–${eIdx} (${count.toLocaleString()} images) to ${targetAnnotator?.name}!`
+        `Assigned images ${s}–${eIdx} (${count.toLocaleString()} images) to ${targetAnnotator?.name || "annotator"}!`
       );
       setIsAssignRangeOpen(false);
       setAssignForm({ assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+      await fetchBackendData();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to save assignment.");
     }
@@ -531,30 +351,31 @@ export default function Dashboard() {
   const handleDeleteAssignment = async () => {
     if (!assignmentToDelete) return;
     try {
-      await api.delete(`/admin/assignments/${assignmentToDelete.id}`).catch(() => null);
-      setAssignments((prev) => prev.filter((asg) => asg.id !== assignmentToDelete.id));
+      await api.delete(`/admin/assignments/${assignmentToDelete.id}`);
       toast.success(`Assignment for images ${assignmentToDelete.startIndex}–${assignmentToDelete.endIndex} removed.`);
       setIsDeleteConfirmOpen(false);
       setAssignmentToDelete(null);
+      await fetchBackendData();
     } catch {
       toast.error("Failed to delete assignment.");
     }
   };
 
-  // Export JSONL File Download
-  const handleExportJSONL = () => {
+  // Export JSONL File Download from Database
+  const handleExportJSONL = async () => {
     try {
-      let recordsToExport = [...KHMER_SAMPLE_JSONL];
-
-      if (exportSettings.scope === "COMPLETED") {
-        recordsToExport = recordsToExport.filter((r) => r.status === "completed");
+      const params = new URLSearchParams();
+      if (exportSettings.scope) params.append("status", exportSettings.scope);
+      if (exportSettings.annotatorId && exportSettings.annotatorId !== "ALL") {
+        params.append("annotatorId", exportSettings.annotatorId);
       }
-      if (exportSettings.annotatorId !== "ALL") {
-        recordsToExport = recordsToExport.filter((r) => r.annotator_id === exportSettings.annotatorId);
-      }
+      params.append("deduplicate", String(exportSettings.deduplicate));
 
-      const jsonlString = recordsToExport.map((rec) => JSON.stringify(rec)).join("\n");
-      const blob = new Blob([jsonlString], { type: "application/x-jsonlines;charset=utf-8;" });
+      const res = await api.get(`/admin/export-jsonl?${params.toString()}`, {
+        responseType: "blob",
+      });
+
+      const blob = new Blob([res.data], { type: "application/x-jsonlines;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       const timestamp = new Date().toISOString().slice(0, 10);
@@ -565,10 +386,11 @@ export default function Dashboard() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      toast.success(`Exported ${recordsToExport.length} ground-truth JSONL records!`);
+      toast.success("Ground-truth JSONL exported successfully from database!");
       setIsExportJsonlOpen(false);
-    } catch {
-      toast.error("Failed to generate JSONL export.");
+    } catch (err) {
+      console.error("Export error:", err);
+      toast.error(err.response?.data?.message || "Failed to download JSONL export.");
     }
   };
 
@@ -634,7 +456,7 @@ export default function Dashboard() {
               <div className="nd-quick-body">
                 <div className="nd-quick-stat">
                   <strong>{uniqueCompletedImages.toLocaleString()}</strong>
-                  <span className="nd-quick-sub">/ {TOTAL_DATASET_IMAGES.toLocaleString()} images</span>
+                  <span className="nd-quick-sub">/ {totalDatasetImages.toLocaleString()} images</span>
                 </div>
                 <div className="nd-progress-track">
                   <div className="nd-progress-fill" style={{ width: `${overallProgressPercentage}%` }} />
@@ -742,7 +564,7 @@ export default function Dashboard() {
                     <span className="nd-banner-kicker">LLM Training Corpus</span>
                     <h2 className="nd-banner-heading">Dataset Preparation Progress</h2>
                     <p className="nd-banner-description">
-                      {uniqueCompletedImages.toLocaleString()} of {TOTAL_DATASET_IMAGES.toLocaleString()} printed Khmer images fully annotated and verified.
+                      {uniqueCompletedImages.toLocaleString()} of {totalDatasetImages.toLocaleString()} printed Khmer images fully annotated and verified.
                     </p>
                   </div>
 
@@ -766,8 +588,8 @@ export default function Dashboard() {
                     </span>
                     <span>Total Dataset</span>
                   </div>
-                  <strong className="nd-stat-val">6,000</strong>
-                  <small>Standard printed Khmer images (1–6000)</small>
+                  <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
+                  <small>Standard printed Khmer images (1–{totalDatasetImages.toLocaleString()})</small>
                 </div>
 
                 <div className="nd-stat-card nd-stat-2">
@@ -818,36 +640,43 @@ export default function Dashboard() {
                     </button>
                   </div>
                   <div className="nd-chart-container">
-                    <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={chartData} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                        <CartesianGrid vertical={false} strokeDasharray="3 4" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
-                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
-                        <Tooltip
-                          contentStyle={{
-                            background: isDark ? "#27272A" : "#FFFFFF",
-                            borderRadius: "10px",
-                            border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
-                            fontSize: "12px",
-                            color: isDark ? "#F9FAFB" : "#1F2937",
-                            boxShadow: "0 8px 24px rgba(0,0,0,0.12)"
-                          }}
-                        />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: "11px", paddingTop: "8px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
-                        <Bar 
-                          dataKey="Completed" 
-                          fill={isDark ? "#BEF264" : "#84CC16"} 
-                          radius={[4, 4, 0, 0]} 
-                          barSize={12} 
-                        />
-                        <Bar 
-                          dataKey="Remaining" 
-                          fill={isDark ? "#A78BFA" : "#CBD5E1"} 
-                          radius={[4, 4, 0, 0]} 
-                          barSize={12} 
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
+                    {chartData.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
+                        <Users size={28} className="mb-2 opacity-40" />
+                        <span>No annotators in database yet to display comparison chart.</span>
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height={220}>
+                        <BarChart data={chartData} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                          <CartesianGrid vertical={false} strokeDasharray="3 4" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
+                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
+                          <Tooltip
+                            contentStyle={{
+                              background: isDark ? "#27272A" : "#FFFFFF",
+                              borderRadius: "10px",
+                              border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
+                              fontSize: "12px",
+                              color: isDark ? "#F9FAFB" : "#1F2937",
+                              boxShadow: "0 8px 24px rgba(0,0,0,0.12)"
+                            }}
+                          />
+                          <Legend iconType="circle" wrapperStyle={{ fontSize: "11px", paddingTop: "8px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
+                          <Bar 
+                            dataKey="Completed" 
+                            fill={isDark ? "#BEF264" : "#84CC16"} 
+                            radius={[4, 4, 0, 0]} 
+                            barSize={12} 
+                          />
+                          <Bar 
+                            dataKey="Remaining" 
+                            fill={isDark ? "#A78BFA" : "#CBD5E1"} 
+                            radius={[4, 4, 0, 0]} 
+                            barSize={12} 
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
                   </div>
                 </section>
 
@@ -856,7 +685,7 @@ export default function Dashboard() {
                   <div className="nd-card-header">
                     <div>
                       <h2>Image Range Coverage</h2>
-                      <p className="nd-card-subtitle">Active partitions across 6,000 images</p>
+                      <p className="nd-card-subtitle">Active partitions across {totalDatasetImages.toLocaleString()} images</p>
                     </div>
                     <button className="nd-pill-btn" onClick={() => setIsAssignRangeOpen(true)}>
                       <Plus size={11} /> New Range
@@ -864,27 +693,32 @@ export default function Dashboard() {
                   </div>
 
                   <div className="nd-range-blocks">
-                    {[
-                      { range: "1–1,000", annotator: "Srong Chhay", pct: 78 },
-                      { range: "1,001–2,000", annotator: "Sophea Kim", pct: 92 },
-                      { range: "2,001–3,000", annotator: "Dara Vann", pct: 100 },
-                      { range: "3,001–4,000", annotator: "Chanrith Heng", pct: 45 },
-                      { range: "4,001–5,000", annotator: "Bopha Pich", pct: 18 },
-                      { range: "5,001–6,000", annotator: "Kosal Meng", pct: 0 },
-                    ].map((b) => (
-                      <div key={b.range} className="nd-range-row">
-                        <div className="nd-range-info">
-                          <strong>{b.range}</strong>
-                          <span>{b.annotator}</span>
-                        </div>
-                        <div className="nd-range-bar-box">
-                          <div className="nd-range-bar-track">
-                            <div className="nd-range-bar-fill" style={{ width: `${b.pct}%` }} />
-                          </div>
-                          <span className="nd-range-pct">{b.pct}%</span>
-                        </div>
+                    {assignments.length === 0 ? (
+                      <div className="p-4 text-center text-xs nd-text-muted">
+                        No image range assignments in database yet.
                       </div>
-                    ))}
+                    ) : (
+                      assignments.slice(0, 6).map((asg) => {
+                        const count = asg.endIndex - asg.startIndex + 1;
+                        const matchingAnn = annotators.find((a) => a.id === asg.assigneeId);
+                        const completed = matchingAnn?.completedCount || 0;
+                        const pct = count > 0 ? Math.min(100, Math.round((completed / count) * 100)) : 0;
+                        return (
+                          <div key={asg.id} className="nd-range-row">
+                            <div className="nd-range-info">
+                              <strong>#{asg.startIndex.toLocaleString()}–#{asg.endIndex.toLocaleString()}</strong>
+                              <span>{asg.assigneeName || matchingAnn?.name || "Annotator"}</span>
+                            </div>
+                            <div className="nd-range-bar-box">
+                              <div className="nd-range-bar-track">
+                                <div className="nd-range-bar-fill" style={{ width: `${pct}%` }} />
+                              </div>
+                              <span className="nd-range-pct">{pct}%</span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
 
                   <div className="nd-guideline-box">
@@ -919,40 +753,48 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {annotators.slice(0, 4).map((a) => (
-                        <tr key={a.id}>
-                          <td>
-                            <div className="nd-user-cell">
-                              <Avatar name={a.name} size={30} />
-                              <div>
-                                <strong>{a.name}</strong>
-                                <small>{a.email}</small>
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            <span className="nd-range-tag">{a.assignedRange}</span>
-                          </td>
-                          <td>{a.assignedCount.toLocaleString()}</td>
-                          <td className="nd-text-highlight font-semibold">{a.completedCount.toLocaleString()}</td>
-                          <td className="nd-text-muted">{a.remainingCount.toLocaleString()}</td>
-                          <td>
-                            <div className="nd-tbl-progress">
-                              <div className="nd-tbl-track">
-                                <div className="nd-tbl-fill" style={{ width: `${a.progress}%` }} />
-                              </div>
-                              <span className="nd-tbl-pct">{a.progress}%</span>
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`nd-status-badge is-${a.status.toLowerCase()}`}>
-                              {a.status === "COMPLETED" && "Completed"}
-                              {a.status === "IN_PROGRESS" && "In Progress"}
-                              {a.status === "NOT_STARTED" && "Not Started"}
-                            </span>
+                      {annotators.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="text-center py-8 nd-text-muted">
+                            No annotators in database yet. Click "New Annotator" above to add one.
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        annotators.slice(0, 4).map((a) => (
+                          <tr key={a.id}>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Avatar name={a.name} size={30} />
+                                <div>
+                                  <strong>{a.name}</strong>
+                                  <small>{a.email}</small>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="nd-range-tag">{a.assignedRange}</span>
+                            </td>
+                            <td>{(a.assignedCount || 0).toLocaleString()}</td>
+                            <td className="nd-text-highlight font-semibold">{(a.completedCount || 0).toLocaleString()}</td>
+                            <td className="nd-text-muted">{(a.remainingCount || 0).toLocaleString()}</td>
+                            <td>
+                              <div className="nd-tbl-progress">
+                                <div className="nd-tbl-track">
+                                  <div className="nd-tbl-fill" style={{ width: `${a.progress || 0}%` }} />
+                                </div>
+                                <span className="nd-tbl-pct">{a.progress || 0}%</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`nd-status-badge is-${(a.status || "NOT_STARTED").toLowerCase()}`}>
+                                {a.status === "COMPLETED" && "Completed"}
+                                {a.status === "IN_PROGRESS" && "In Progress"}
+                                {(!a.status || a.status === "NOT_STARTED") && "Not Started"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1119,11 +961,11 @@ export default function Dashboard() {
                 <div className="nd-banner-content">
                   <div className="nd-badge-green">
                     <Layers size={13} />
-                    <span>6,000 Image Sequential Dataset</span>
+                    <span>{totalDatasetImages.toLocaleString()} Image Sequential Dataset</span>
                   </div>
                   <h2>Manual Image Range Allocation</h2>
                   <p>
-                    Assign discrete index windows (1 to 6,000) to individual annotators.
+                    Assign discrete index windows (1 to {totalDatasetImages.toLocaleString()}) to individual annotators.
                     Overlapping ranges are supported for independent cross-annotation and quality verification.
                   </p>
                 </div>
@@ -1158,62 +1000,70 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {assignments.map((asg) => {
-                        const count = asg.endIndex - asg.startIndex + 1;
-                        const isOverlap = assignments.some(
-                          (other) =>
-                            other.id !== asg.id &&
-                            asg.startIndex <= other.endIndex &&
-                            asg.endIndex >= other.startIndex
-                        );
+                      {assignments.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="text-center py-8 nd-text-muted">
+                            No image ranges assigned yet in database. Click "Assign New Range" to create one.
+                          </td>
+                        </tr>
+                      ) : (
+                        assignments.map((asg) => {
+                          const count = asg.endIndex - asg.startIndex + 1;
+                          const isOverlap = assignments.some(
+                            (other) =>
+                              other.id !== asg.id &&
+                              asg.startIndex <= other.endIndex &&
+                              asg.endIndex >= other.startIndex
+                          );
 
-                        return (
-                          <tr key={asg.id}>
-                            <td>
-                              <span className="nd-range-pill">
-                                #{asg.startIndex.toLocaleString()} — #{asg.endIndex.toLocaleString()}
-                              </span>
-                            </td>
-                            <td className="font-semibold">
-                              {count.toLocaleString()} images
-                            </td>
-                            <td>
-                              <div className="flex items-center gap-2">
-                                <Avatar name={asg.assigneeName} size={24} />
-                                <span className="font-medium text-xs">{asg.assigneeName}</span>
-                              </div>
-                            </td>
-                            <td>
-                              {isOverlap ? (
-                                <span className="nd-tag-overlap">
-                                  <AlertTriangle size={11} />
-                                  Cross-Validation Overlap
+                          return (
+                            <tr key={asg.id}>
+                              <td>
+                                <span className="nd-range-pill">
+                                  #{asg.startIndex.toLocaleString()} — #{asg.endIndex.toLocaleString()}
                                 </span>
-                              ) : (
-                                <span className="nd-tag-unique">
-                                  <Check size={11} />
-                                  Unique Segment
-                                </span>
-                              )}
-                            </td>
-                            <td className="text-xs nd-text-muted">
-                              {new Date(asg.createdAt).toLocaleDateString()}
-                            </td>
-                            <td className="text-right">
-                              <button
-                                className="nd-btn-icon text-red-500 hover:bg-red-500/10"
-                                title="Remove assignment"
-                                onClick={() => {
-                                  setAssignmentToDelete(asg);
-                                  setIsDeleteConfirmOpen(true);
-                                }}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              </td>
+                              <td className="font-semibold">
+                                {count.toLocaleString()} images
+                              </td>
+                              <td>
+                                <div className="flex items-center gap-2">
+                                  <Avatar name={asg.assigneeName} size={24} />
+                                  <span className="font-medium text-xs">{asg.assigneeName}</span>
+                                </div>
+                              </td>
+                              <td>
+                                {isOverlap ? (
+                                  <span className="nd-tag-overlap">
+                                    <AlertTriangle size={11} />
+                                    Cross-Validation Overlap
+                                  </span>
+                                ) : (
+                                  <span className="nd-tag-unique">
+                                    <Check size={11} />
+                                    Unique Segment
+                                  </span>
+                                )}
+                              </td>
+                              <td className="text-xs nd-text-muted">
+                                {asg.createdAt ? new Date(asg.createdAt).toLocaleDateString() : "Recent"}
+                              </td>
+                              <td className="text-right">
+                                <button
+                                  className="nd-btn-icon text-red-500 hover:bg-red-500/10"
+                                  title="Remove assignment"
+                                  onClick={() => {
+                                    setAssignmentToDelete(asg);
+                                    setIsDeleteConfirmOpen(true);
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1227,7 +1077,7 @@ export default function Dashboard() {
               <div className="nd-stats-grid">
                 <div className="nd-stat-card nd-stat-1">
                   <span className="nd-stat-card-head">Corpus Total</span>
-                  <strong className="nd-stat-val">6,000</strong>
+                  <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
                   <small>100% printed Khmer text images</small>
                 </div>
                 <div className="nd-stat-card nd-stat-2">
@@ -1258,35 +1108,42 @@ export default function Dashboard() {
                   </button>
                 </div>
                 <div className="nd-chart-container" style={{ height: "300px" }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
-                      <XAxis dataKey="name" tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
-                      <YAxis tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
-                      <Tooltip
-                        contentStyle={{
-                          borderRadius: "10px",
-                          background: isDark ? "#27272A" : "#FFFFFF",
-                          border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
-                          color: isDark ? "#F9FAFB" : "#1F2937",
-                          boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
-                        }}
-                      />
-                      <Legend wrapperStyle={{ paddingTop: "14px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
-                      <Bar 
-                        dataKey="Completed" 
-                        fill={isDark ? "#BEF264" : "#84CC16"} 
-                        name="Completed Annotations" 
-                        radius={[4, 4, 0, 0]} 
-                      />
-                      <Bar 
-                        dataKey="Remaining" 
-                        fill={isDark ? "#A78BFA" : "#CBD5E1"} 
-                        name="Remaining Assigned" 
-                        radius={[4, 4, 0, 0]} 
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  {chartData.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
+                      <Users size={28} className="mb-2 opacity-40" />
+                      <span>No annotators in database yet to display analytics.</span>
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
+                        <XAxis dataKey="name" tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
+                        <YAxis tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
+                        <Tooltip
+                          contentStyle={{
+                            borderRadius: "10px",
+                            background: isDark ? "#27272A" : "#FFFFFF",
+                            border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
+                            color: isDark ? "#F9FAFB" : "#1F2937",
+                            boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
+                          }}
+                        />
+                        <Legend wrapperStyle={{ paddingTop: "14px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
+                        <Bar 
+                          dataKey="Completed" 
+                          fill={isDark ? "#BEF264" : "#84CC16"} 
+                          name="Completed Annotations" 
+                          radius={[4, 4, 0, 0]} 
+                        />
+                        <Bar 
+                          dataKey="Remaining" 
+                          fill={isDark ? "#A78BFA" : "#CBD5E1"} 
+                          name="Remaining Assigned" 
+                          radius={[4, 4, 0, 0]} 
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
                 </div>
               </section>
             </div>
@@ -1466,7 +1323,7 @@ export default function Dashboard() {
             <div className="nd-modal-header">
               <div>
                 <h2>Assign Image Index Range</h2>
-                <p>Partition images from the 6,000 Khmer OCR dataset (Indices 1 to 6,000)</p>
+                <p>Partition images from the {totalDatasetImages.toLocaleString()} Khmer OCR dataset (Indices 1 to {totalDatasetImages.toLocaleString()})</p>
               </div>
               <button className="nd-modal-close" onClick={() => setIsAssignRangeOpen(false)}>
                 <X size={18} />
@@ -1498,7 +1355,7 @@ export default function Dashboard() {
                   <input
                     type="number"
                     min={1}
-                    max={TOTAL_DATASET_IMAGES}
+                    max={totalDatasetImages}
                     required
                     placeholder="e.g. 1"
                     value={assignForm.startIndex}
@@ -1506,13 +1363,13 @@ export default function Dashboard() {
                   />
                 </div>
                 <div className="nd-form-group">
-                  <label>End Image Index * (max: 6000)</label>
+                  <label>End Image Index * (max: {totalDatasetImages})</label>
                   <input
                     type="number"
                     min={1}
-                    max={TOTAL_DATASET_IMAGES}
+                    max={totalDatasetImages}
                     required
-                    placeholder="e.g. 1000"
+                    placeholder={`e.g. ${Math.min(1000, totalDatasetImages)}`}
                     value={assignForm.endIndex}
                     onChange={(e) => setAssignForm({ ...assignForm, endIndex: e.target.value })}
                   />
@@ -1525,7 +1382,7 @@ export default function Dashboard() {
                 <strong>
                   {assignRangeCount > 0
                     ? `${assignRangeCount.toLocaleString()} Images`
-                    : "Enter valid range (1–6000)"}
+                    : `Enter valid range (1–${totalDatasetImages.toLocaleString()})`}
                 </strong>
               </div>
 
@@ -1596,7 +1453,7 @@ export default function Dashboard() {
             <div className="nd-modal-header">
               <div>
                 <h2>Export Ground-Truth Dataset (JSONL)</h2>
-                <p>Generate valid UTF-8 formatted dataset for Khmer OCR LLM pre-training</p>
+                <p>Generate valid UTF-8 formatted dataset for Khmer OCR LLM pre-training from database</p>
               </div>
               <button className="nd-modal-close" onClick={() => setIsExportJsonlOpen(false)}>
                 <X size={18} />
@@ -1624,7 +1481,7 @@ export default function Dashboard() {
                   <option value="ALL">All Annotators (Full Corpus)</option>
                   {annotators.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name} ({a.completedCount} completed)
+                      {a.name} ({a.completedCount || 0} completed)
                     </option>
                   ))}
                 </select>
@@ -1647,15 +1504,13 @@ export default function Dashboard() {
 
               <div className="nd-jsonl-preview">
                 <div className="nd-jsonl-bar">
-                  <span>Output Preview (UTF-8 JSONL — 1 record / line)</span>
+                  <span>Output Preview (Live Database UTF-8 JSONL)</span>
                   <span className="nd-tag-green">Khmer Unicode Verified</span>
                 </div>
                 <pre className="nd-jsonl-code">
-                  {KHMER_SAMPLE_JSONL.map((item, idx) => (
-                    <code key={idx} className="block overflow-x-auto">
-                      {JSON.stringify(item)}
-                    </code>
-                  ))}
+                  <code className="block overflow-x-auto">
+                    {`{"image_id":"img_000001","image_index":1,"image_url":"https://.../img_000001.jpg","ground_truth_text":"អត្ថបទគំរូភាសាខ្មែរដែលបានផ្ទៀងផ្ទាត់រួច...","annotator_id":"${annotators[0]?.id || "ann-id"}","annotator_name":"${annotators[0]?.name || "Annotator"}","status":"completed","updated_at":"${new Date().toISOString()}"}`}
+                  </code>
                 </pre>
               </div>
 

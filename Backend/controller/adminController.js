@@ -9,7 +9,8 @@ const TOTAL_DATASET_IMAGES = 6000;
  */
 export async function getOverview(req, res) {
   try {
-    const [totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
+    const [totalImagesInDb, totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
+      prisma.image.count(),
       prisma.annotation.count({ where: { status: "COMPLETED" } }),
       prisma.annotation.count(),
       prisma.user.count({ where: { role: "ANNOTATOR", isActive: true } }),
@@ -22,12 +23,14 @@ export async function getOverview(req, res) {
       })
     ]);
 
+    const totalImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
     const completedImages = totalCompleted;
-    const pendingImages = Math.max(0, TOTAL_DATASET_IMAGES - completedImages);
-    const overallProgress = Number(((completedImages / TOTAL_DATASET_IMAGES) * 100).toFixed(1));
+    const pendingImages = Math.max(0, totalImages - completedImages);
+    const overallProgress = totalImages > 0 ? Number(((completedImages / totalImages) * 100).toFixed(1)) : 0;
 
     return res.status(200).json({
-      totalImages: TOTAL_DATASET_IMAGES,
+      totalImages,
+      totalImagesInDb,
       completedImages,
       pendingImages,
       activeAnnotators: activeAnnotatorsCount,
@@ -242,13 +245,18 @@ export async function getAssignments(req, res) {
         );
       });
 
+      const assigneeName = curr.assignee
+        ? `${curr.assignee.firstName} ${curr.assignee.lastName}`.trim() || curr.assignee.username
+        : "Unassigned";
+
       return {
         ...curr,
+        assigneeName,
         isOverlapping: overlappingWith.length > 0,
         overlappingAssignments: overlappingWith.map((o) => ({
           id: o.id,
           range: `${o.startIndex}–${o.endIndex}`,
-          assigneeName: `${o.assignee.firstName} ${o.assignee.lastName}`.trim() || o.assignee.username,
+          assigneeName: o.assignee ? `${o.assignee.firstName} ${o.assignee.lastName}`.trim() || o.assignee.username : "Unassigned",
         }))
       };
     });
@@ -271,6 +279,9 @@ export async function createAssignment(req, res) {
     const start = parseInt(startIndex, 10);
     const end = parseInt(endIndex, 10);
 
+    const totalImagesInDb = await prisma.image.count();
+    const maxDatasetImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+
     // Validation
     if (isNaN(start) || isNaN(end)) {
       return res.status(400).json({ message: "Start index and end index must be valid integers." });
@@ -278,8 +289,8 @@ export async function createAssignment(req, res) {
     if (start < 1) {
       return res.status(400).json({ message: "Start index must be at least 1." });
     }
-    if (end > TOTAL_DATASET_IMAGES) {
-      return res.status(400).json({ message: `End index cannot exceed ${TOTAL_DATASET_IMAGES}.` });
+    if (end > maxDatasetImages) {
+      return res.status(400).json({ message: `End index cannot exceed ${maxDatasetImages}.` });
     }
     if (start > end) {
       return res.status(400).json({ message: "Start index must be less than or equal to end index." });
@@ -336,7 +347,10 @@ export async function createAssignment(req, res) {
 
     return res.status(201).json({
       message: "Image range assigned successfully.",
-      assignment,
+      assignment: {
+        ...assignment,
+        assigneeName: `${assignment.assignee.firstName} ${assignment.assignee.lastName}`.trim() || assignment.assignee.username
+      },
       hasOverlap: existingOverlaps.length > 0,
     });
   } catch (error) {
@@ -369,8 +383,8 @@ export async function exportJsonl(req, res) {
     const { annotatorId, status = "COMPLETED", deduplicate = "false" } = req.query;
 
     const where = {};
-    if (status) where.status = status;
-    if (annotatorId) where.userId = annotatorId;
+    if (status && status !== "ALL") where.status = status;
+    if (annotatorId && annotatorId !== "ALL") where.userId = annotatorId;
 
     const annotations = await prisma.annotation.findMany({
       where,

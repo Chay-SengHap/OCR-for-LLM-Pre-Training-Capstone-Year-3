@@ -1,116 +1,231 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import api from '../../api.js';
 import './Annotator.css';
 import ThemeToggle from '../../components/ThemeToggle';
 
-// User images loaded for annotation
-const SAMPLE_ITEMS = [
-    {
-        image: './images/carbon.png',
-        text: 'function calculateMetrics(records) {\n    const total = records.length;\n    const validated = records.filter(r => r.corrected).length;\n    return {\n        total,\n        validated,\n        accuracy: (validated / total) * 100\n    };\n}',
-        corrected_output: '',
-        corrected: false
-    },
-    {
-        image: './images/photo_2025-04-12_10-36-21.jpg',
-        text: 'ជំពូកទី ១៖ ការវិភាគឯកសារ និងទិន្នន័យអក្សរសិល្ប៍ខ្មែរ\n\nការស្រាវជ្រាវលើឯកសារអប់រំ និងប្រវត្តិសាស្ត្រខ្មែរ ដើរតួនាទីយ៉ាងសំខាន់ក្នុងការអភិរក្សភាសា និងវប្បធម៌ជាតិ។ ប្រព័ន្ធ OCR ជួយបំលែងឯកសាររូបភាពទៅជាទម្រង់អត្ថបទឌីជីថល ដើម្បីបម្រើដល់ការរៀនម៉ូដែលបញ្ញាសិប្បនិម្មិត (LLM Pre-training)។',
-        corrected_output: '',
-        corrected: false
-    },
-    {
-        image: './images/sample.png',
-        text: 'ទំព័រគំរូ ៖ ឯកសារអប់រំកម្ពុជា\n\n- កាលបរិច្ឆេទ៖ ឆ្នាំសិក្សា ២០២៥-២០២៦\n- មុខវិជ្ជា៖ វិទ្យាសាស្ត្រកុំព្យូទ័រ និងបញ្ញាសិប្បនិម្មិត\n- គោលបំណង៖ ការបំប្លែងអក្សរពីរូបភាព (Khmer OCR Pipeline)',
-        corrected_output: 'ទំព័រគំរូ ៖ ឯកសារអប់រំកម្ពុជា\n\n- កាលបរិច្ឆេទ៖ ឆ្នាំសិក្សា ២០២៥-២០២៦\n- មុខវិជ្ជា៖ វិទ្យាសាស្ត្រកុំព្យូទ័រ និងបញ្ញាសិប្បនិម្មិត (AI)\n- គោលបំណង៖ ការបំប្លែងអក្សរពីរូបភាព (Khmer OCR Pipeline)',
-        corrected: true
-    }
-];
-
 export const Annotator = () => {
-    const [items, setItems] = useState(SAMPLE_ITEMS);
-    const [activeKey, setActiveKey] = useState(SAMPLE_ITEMS[0]?.image || '');
-    const [filter, setFilter] = useState('unsaved'); // 'unsaved' | 'saved'
+    const navigate = useNavigate();
+
+    // Data State from Database & Cloudflare R2
+    const [items, setItems] = useState([]);
+    const [activeKey, setActiveKey] = useState(null); // numeric image id
+    const [filter, setFilter] = useState('all'); // 'all' | 'unsaved' | 'saved'
     const [searchQuery, setSearchQuery] = useState('');
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState({ page: 1, limit: 5, totalFiltered: 0, totalPages: 1 });
+    const [stats, setStats] = useState({ total: 0, completed: 0, unsaved: 0 });
+    const [assignedRanges, setAssignedRanges] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+
+    // Editing State
     const [transcription, setTranscription] = useState('');
-    const [fontSize, setFontSize] = useState(14);
+    const [originalText, setOriginalText] = useState('');
+    const [showOriginal, setShowOriginal] = useState(false);
+    const [fontSize, setFontSize] = useState(15);
     const [zoom, setZoom] = useState(100);
     const [isSaving, setIsSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState('');
-    const [textPanelWidth, setTextPanelWidth] = useState(480);
+    const [textPanelWidth, setTextPanelWidth] = useState(500);
     const [isResizing, setIsResizing] = useState(false);
+
+    // Current User
+    const [currentUser, setCurrentUser] = useState(null);
 
     const viewerBodyRef = useRef(null);
     const textEditorRef = useRef(null);
 
+    // Load current user from localStorage
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem('user');
+            if (raw) setCurrentUser(JSON.parse(raw));
+        } catch {
+            // ignore
+        }
+    }, []);
+
+    // Load assigned images from Backend API & Cloudflare R2
+    // If isAppend is true, newly fetched images are appended to items (they do NOT replace or wipe out previous ones)
+    const loadImages = useCallback(async ({
+        targetPage = 1,
+        isAppend = false,
+        selectFirstNew = false,
+        targetFilter = filter,
+        search = searchQuery,
+    } = {}) => {
+        if (isAppend) {
+            setLoadingMore(true);
+        } else {
+            setLoading(true);
+        }
+
+        try {
+            const res = await api.get('/images/assigned', {
+                params: {
+                    page: targetPage,
+                    limit: 5,
+                    filter: targetFilter,
+                    search: search.trim(),
+                },
+            });
+
+            const data = res.data;
+            const fetched = data.items || [];
+
+            if (isAppend) {
+                // Append without duplicates - previous images remain in memory and do not disappear
+                setItems((prevItems) => {
+                    const existingIds = new Set(prevItems.map((it) => it.id));
+                    const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
+                    return [...prevItems, ...uniqueNew];
+                });
+
+                if (selectFirstNew && fetched.length > 0) {
+                    setActiveKey(fetched[0].id);
+                }
+            } else {
+                setItems(fetched);
+                if (fetched.length > 0) {
+                    setActiveKey((prevKey) => {
+                        const stillExists = fetched.some((it) => it.id === prevKey);
+                        return stillExists ? prevKey : fetched[0].id;
+                    });
+                } else {
+                    setActiveKey(null);
+                }
+            }
+
+            setPage(targetPage);
+            setPagination(data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 });
+            if (data.stats) setStats(data.stats);
+            if (data.assignments) {
+                setAssignedRanges(
+                    data.assignments.map((a) =>
+                        a.assigneeName && currentUser?.role === 'ADMIN'
+                            ? `${a.range} (${a.assigneeName})`
+                            : a.range
+                    )
+                );
+            }
+            return fetched;
+        } catch (err) {
+            console.error('Failed to load assigned images:', err);
+            const msg = err.response?.data?.message || 'Could not load assigned images from database.';
+            toast.error(msg);
+            return [];
+        } finally {
+            setLoading(false);
+            setLoadingMore(false);
+        }
+    }, [filter, searchQuery, currentUser?.role]);
+
+    // Handle filter tab click (resets list to page 1 for the new filter)
+    const handleFilterChange = (newFilter) => {
+        if (newFilter === filter) return;
+        setFilter(newFilter);
+        setPage(1);
+        loadImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, search: searchQuery });
+    };
+
+    // Load next 5 images without disappearing existing ones
+    const handleLoadNext5 = useCallback(async (autoSelectFirst = false) => {
+        if (loadingMore || loading) return;
+        const nextPage = page + 1;
+        await loadImages({
+            targetPage: nextPage,
+            isAppend: true,
+            selectFirstNew: autoSelectFirst,
+            targetFilter: filter,
+            search: searchQuery,
+        });
+    }, [loadingMore, loading, page, loadImages, filter, searchQuery]);
+
+    // Initial load on mount
+    useEffect(() => {
+        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'all', search: '' });
+    }, []);
+
+    // Search with debounce
+    useEffect(() => {
+        const handler = setTimeout(() => {
+            setPage(1);
+            loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
+        }, 350);
+        return () => clearTimeout(handler);
+    }, [searchQuery]);
+
     // Active item calculation
-    const activeItem = items.find((it) => it.image === activeKey);
+    const activeItem = items.find((it) => it.id === activeKey) || items[0] || null;
 
     // Sync transcription text when active item changes
     useEffect(() => {
         if (activeItem) {
-            setTranscription(activeItem.corrected_output || activeItem.text || '');
+            setTranscription(activeItem.corrected_output || activeItem.originalText || '');
+            setOriginalText(activeItem.originalText || '');
             setSaveMessage('');
             setZoom(100);
+        } else {
+            setTranscription('');
+            setOriginalText('');
         }
-    }, [activeKey]);
+    }, [activeKey, activeItem?.id]);
 
-    // Stats calculations
-    const totalCount = items.length;
-    const correctedCount = items.filter((i) => i.corrected).length;
-    const unsavedCount = totalCount - correctedCount;
-
-    // Filtered items based on filter tab and search query
-    const filteredItems = items.filter((it) => {
-        const matchesFilter = filter === 'saved' ? it.corrected : !it.corrected;
-        const filename = it.image.split('/').pop().toLowerCase();
-        const matchesSearch = searchQuery ? filename.includes(searchQuery.toLowerCase()) : true;
-        return matchesFilter && matchesSearch;
-    });
-
-    // Save action
+    // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
-        if (!activeKey) return;
+        if (!activeItem) return;
         setIsSaving(true);
-        setSaveMessage('Saving…');
+        setSaveMessage('Saving to database…');
 
         try {
-            // Attempt to sync with backend API if running
-            await fetch('/api/correct', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ image: activeKey, corrected_output: transcription }),
-            }).catch(() => {
-                // Backend not connected, will update local state
+            await api.post('/images/save-annotation', {
+                imageId: activeItem.id,
+                correctedContent: transcription,
+                status: 'COMPLETED',
             });
 
-            // Update local state
-            setItems((prevItems) => {
-                return prevItems.map((item) => {
-                    if (item.image === activeKey) {
+            // Update item locally
+            setItems((prevItems) =>
+                prevItems.map((item) => {
+                    if (item.id === activeItem.id) {
                         return {
                             ...item,
                             corrected_output: transcription,
                             corrected: true,
+                            status: 'COMPLETED',
                         };
                     }
                     return item;
-                });
-            });
+                })
+            );
 
-            setSaveMessage('✓ Saved');
+            // Update global stats
+            setStats((prev) => ({
+                ...prev,
+                completed: prev.completed + (activeItem.corrected ? 0 : 1),
+                unsaved: Math.max(0, prev.unsaved - (activeItem.corrected ? 0 : 1)),
+            }));
 
-            // If in "unsaved" tab, advance to next visible unsaved item
-            if (filter === 'unsaved') {
-                const currentIndex = filteredItems.findIndex((it) => it.image === activeKey);
-                const nextItem = filteredItems[currentIndex + 1] || filteredItems[currentIndex - 1];
-                if (nextItem) {
-                    setActiveKey(nextItem.image);
-                }
+            setSaveMessage('✓ Saved to Database');
+            toast.success(`Image #${activeItem.id} saved to annotation table!`);
+
+            // Advance to next image in current loaded list, or auto-fetch next 5 if at end
+            const currentIndex = items.findIndex((it) => it.id === activeKey);
+            if (currentIndex >= 0 && currentIndex < items.length - 1) {
+                setActiveKey(items[currentIndex + 1].id);
+            } else if (items.length < (pagination.totalFiltered || 0)) {
+                handleLoadNext5(true);
             }
         } catch (err) {
+            console.error('Error saving annotation:', err);
             setSaveMessage('Error saving');
+            toast.error(err.response?.data?.message || 'Failed to save annotation to database.');
         } finally {
             setIsSaving(false);
         }
-    }, [activeKey, transcription, filter, filteredItems]);
+    }, [activeItem, activeKey, transcription, items, pagination.totalFiltered, handleLoadNext5]);
 
     // Keyboard shortcut: Ctrl + S to save
     useEffect(() => {
@@ -163,17 +278,40 @@ export const Annotator = () => {
         }
     };
 
-    // Navigation buttons
-    const activeIndex = filteredItems.findIndex((it) => it.image === activeKey);
-    const hasPrev = activeIndex > 0;
-    const hasNext = activeIndex >= 0 && activeIndex < filteredItems.length - 1;
+    // Navigation buttons: zero network requests when switching previously loaded images
+    const activeIndex = items.findIndex((it) => it.id === activeKey);
+    const hasPrevItem = activeIndex > 0;
+    const canLoadMore = items.length < (pagination.totalFiltered || 0);
+    const hasNextItem = (activeIndex >= 0 && activeIndex < items.length - 1) || canLoadMore;
 
-    const goToPrev = () => {
-        if (hasPrev) setActiveKey(filteredItems[activeIndex - 1].image);
+    const goToPrevItem = () => {
+        if (hasPrevItem) {
+            // Instant navigation to previous image from memory cache (no refetch)
+            setActiveKey(items[activeIndex - 1].id);
+        }
     };
 
-    const goToNext = () => {
-        if (hasNext) setActiveKey(filteredItems[activeIndex + 1].image);
+    const goToNextItem = async () => {
+        if (activeIndex >= 0 && activeIndex < items.length - 1) {
+            // Instant navigation to next already-loaded image (no refetch)
+            setActiveKey(items[activeIndex + 1].id);
+        } else if (canLoadMore) {
+            // At the end of currently loaded batch: fetch next 5 and activate the next image
+            await handleLoadNext5(true);
+        } else {
+            toast('You have reached the last assigned image.', { icon: 'ℹ️' });
+        }
+    };
+
+    // Logout
+    const handleLogout = async () => {
+        try {
+            await api.post('/auth/logout').catch(() => null);
+        } finally {
+            localStorage.removeItem('user');
+            toast.success('Signed out successfully.');
+            navigate('/login');
+        }
     };
 
     return (
@@ -184,27 +322,54 @@ export const Annotator = () => {
                     <svg className="annotator-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                         <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
                     </svg>
-                    <h1 className="annotator-title">Khmer Edu Doc &ndash; Annotation Review</h1>
+                    <h1 className="annotator-title">Khmer OCR &ndash; Annotation Workspace</h1>
+                    {assignedRanges.length > 0 && (
+                        <div className="annotator-assigned-badge" title="Image ranges assigned by admin">
+                            <span>Ranges:</span>
+                            <strong>{assignedRanges.join(', ')}</strong>
+                        </div>
+                    )}
                 </div>
 
                 <div className="annotator-topbar-right">
                     <div className="annotator-stats">
-                        <div className="stat-item">
-                            <span>Total:</span>
-                            <span className="stat-value">{totalCount}</span>
+                        <div className="stat-item" title="Total images assigned to you">
+                            <span>Assigned:</span>
+                            <span className="stat-value">{stats.total.toLocaleString()}</span>
                         </div>
                         <span>|</span>
-                        <div className="stat-item">
+                        <div className="stat-item" title="Images awaiting your review">
                             <span>Unsaved:</span>
-                            <span className="stat-value">{unsavedCount}</span>
+                            <span className="stat-value">{stats.unsaved.toLocaleString()}</span>
                         </div>
                         <span>|</span>
-                        <div className="stat-item">
-                            <span>Corrected:</span>
-                            <span className="stat-value highlight">{correctedCount}</span>
+                        <div className="stat-item" title="Completed ground-truth records">
+                            <span>Completed:</span>
+                            <span className="stat-value highlight">{stats.completed.toLocaleString()}</span>
                         </div>
                     </div>
+
+                    {currentUser?.role === 'ADMIN' && (
+                        <button
+                            type="button"
+                            className="annotator-nav-link"
+                            onClick={() => navigate('/admin')}
+                            title="Return to Admin Overview"
+                        >
+                            Admin Dashboard
+                        </button>
+                    )}
+
                     <ThemeToggle />
+
+                    <button
+                        type="button"
+                        className="annotator-logout-btn"
+                        onClick={handleLogout}
+                        title="Sign Out"
+                    >
+                        Sign Out
+                    </button>
                 </div>
             </header>
 
@@ -221,7 +386,7 @@ export const Annotator = () => {
                             <input
                                 type="text"
                                 className="sidebar-search-input"
-                                placeholder="Search filename…"
+                                placeholder="Search ID, book, or content…"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                             />
@@ -230,48 +395,70 @@ export const Annotator = () => {
                         <div className="sidebar-filter-tabs">
                             <button
                                 type="button"
-                                className={`filter-tab ${filter === 'unsaved' ? 'active' : ''}`}
-                                onClick={() => setFilter('unsaved')}
+                                className={`filter-tab ${filter === 'all' ? 'active' : ''}`}
+                                onClick={() => handleFilterChange('all')}
                             >
-                                Unsaved ({unsavedCount})
+                                All ({stats.total})
+                            </button>
+                            <button
+                                type="button"
+                                className={`filter-tab ${filter === 'unsaved' ? 'active' : ''}`}
+                                onClick={() => handleFilterChange('unsaved')}
+                            >
+                                Unsaved ({stats.unsaved})
                             </button>
                             <button
                                 type="button"
                                 className={`filter-tab ${filter === 'saved' ? 'active' : ''}`}
-                                onClick={() => setFilter('saved')}
+                                onClick={() => handleFilterChange('saved')}
                             >
-                                Saved ({correctedCount})
+                                Saved ({stats.completed})
                             </button>
                         </div>
                     </div>
 
                     <div className="sidebar-info">
-                        <span>{filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'} found</span>
+                        <span>
+                            {loading ? 'Loading…' : `${pagination.totalFiltered} images found`}
+                        </span>
+                        <span className="text-xs opacity-75">
+                            Batch: 5 per page
+                        </span>
                     </div>
 
                     <div className="sidebar-list">
-                        {filteredItems.length === 0 ? (
-                            <div className="sidebar-empty">No items match your filter.</div>
+                        {loading ? (
+                            <div className="sidebar-empty">Fetching assigned images from R2…</div>
+                        ) : items.length === 0 ? (
+                            <div className="sidebar-empty">
+                                {assignedRanges.length === 0
+                                    ? 'No image ranges have been assigned to your account yet. Contact an administrator.'
+                                    : 'No images match the current filter or search.'}
+                            </div>
                         ) : (
-                            filteredItems.map((item) => {
-                                const filename = item.image.split('/').pop();
-                                const isActive = item.image === activeKey;
+                            items.map((item) => {
+                                const isActive = item.id === activeKey;
                                 return (
                                     <div
-                                        key={item.image}
+                                        key={item.id}
                                         className={`sidebar-item ${isActive ? 'active' : ''}`}
-                                        onClick={() => setActiveKey(item.image)}
+                                        onClick={() => setActiveKey(item.id)}
                                     >
                                         <img
-                                            src={item.image.replace('./images/', '/images/')}
-                                            alt=""
+                                            src={item.imageUrl}
+                                            alt={`Image ${item.id}`}
                                             className="sidebar-item-thumb"
                                             onError={(e) => {
-                                                e.target.style.display = 'none';
+                                                e.target.style.opacity = '0.3';
                                             }}
                                         />
                                         <div className="sidebar-item-meta">
-                                            <div className="sidebar-item-name">{filename}</div>
+                                            <div className="sidebar-item-name">
+                                                Image #{item.id} {item.filename ? `· ${item.filename}` : ''}
+                                            </div>
+                                            <div className="sidebar-item-sub">
+                                                {item.bookId ? `Book: ${item.bookId}` : ''}
+                                            </div>
                                             <div className="sidebar-item-sub">
                                                 {item.corrected ? '✓ Corrected' : 'Pending review'}
                                             </div>
@@ -281,6 +468,38 @@ export const Annotator = () => {
                                 );
                             })
                         )}
+                    </div>
+
+                    {/* Cumulative pagination: load next 5 without disappearing earlier images */}
+                    <div className="sidebar-pagination">
+                        <div className="sidebar-count-info">
+                            <span>
+                                Loaded <strong>{items.length}</strong> of <strong>{pagination.totalFiltered}</strong>
+                            </span>
+                            <span className="text-xs opacity-60">5 / batch</span>
+                        </div>
+                        {canLoadMore ? (
+                            <button
+                                type="button"
+                                className="btn-load-more"
+                                disabled={loadingMore || loading}
+                                onClick={() => handleLoadNext5(false)}
+                                title="Fetch next 5 assigned images without losing previous ones"
+                            >
+                                {loadingMore ? (
+                                    <>
+                                        <span className="load-more-spinner" />
+                                        Loading next 5…
+                                    </>
+                                ) : (
+                                    <>+ Load Next 5 Images</>
+                                )}
+                            </button>
+                        ) : pagination.totalFiltered > 0 ? (
+                            <div className="sidebar-all-loaded">
+                                ✓ All assigned images loaded
+                            </div>
+                        ) : null}
                     </div>
                 </aside>
 
@@ -293,16 +512,24 @@ export const Annotator = () => {
                                 <circle cx="8.5" cy="8.5" r="1.5" />
                                 <polyline points="21 15 16 10 5 21" />
                             </svg>
-                            <p>Select an image from the sidebar to review annotations</p>
+                            <p>
+                                {assignedRanges.length === 0
+                                    ? 'No image ranges currently assigned to your account. Please ask the administrator to assign an index range to you.'
+                                    : 'Select an image from the sidebar to start reviewing annotations.'}
+                            </p>
                         </div>
                     ) : (
                         <div className="annotator-viewer">
                             {/* Viewer Header */}
                             <div className="viewer-header">
                                 <div className="viewer-header-left">
-                                    <span className="viewer-key">{activeItem.image}</span>
-                                    {activeItem.corrected && (
-                                        <span className="badge-corrected">✓ Corrected</span>
+                                    <span className="viewer-key">
+                                        Image #{activeItem.id} &ndash; {activeItem.path}
+                                    </span>
+                                    {activeItem.corrected ? (
+                                        <span className="badge-corrected">✓ Corrected in Database</span>
+                                    ) : (
+                                        <span className="text-xs text-amber-500 font-semibold">● Pending Review</span>
                                     )}
                                 </div>
 
@@ -310,41 +537,51 @@ export const Annotator = () => {
                                     <button
                                         type="button"
                                         className="viewer-nav-btn"
-                                        disabled={!hasPrev}
-                                        onClick={goToPrev}
-                                        title="Previous item"
+                                        disabled={!hasPrevItem}
+                                        onClick={goToPrevItem}
+                                        title="Previous image (instant, no refetch)"
                                     >
-                                        &larr; Prev
+                                        &larr; Prev Image
                                     </button>
                                     <button
                                         type="button"
                                         className="viewer-nav-btn"
-                                        disabled={!hasNext}
-                                        onClick={goToNext}
-                                        title="Next item"
+                                        disabled={!hasNextItem || loadingMore}
+                                        onClick={goToNextItem}
+                                        title={
+                                            activeIndex === items.length - 1 && canLoadMore
+                                                ? 'Fetch & open next assigned image'
+                                                : 'Next image'
+                                        }
                                     >
-                                        Next &rarr;
+                                        {loadingMore ? 'Loading…' : 'Next Image \u2192'}
                                     </button>
                                 </div>
                             </div>
 
                             {/* Viewer Body with Splitter */}
                             <div className="viewer-body" ref={viewerBodyRef}>
-                                {/* Left Panel: Image */}
+                                {/* Left Panel: Image from Cloudflare R2 */}
                                 <div className="viewer-img-panel" onWheel={handleImageWheel}>
                                     <div className="viewer-img-container">
-                                        <img
-                                            src={activeItem.image.replace('./images/', '/images/')}
-                                            alt={activeItem.image}
-                                            className="viewer-img"
-                                            style={{
-                                                width: `${zoom}%`,
-                                                maxWidth: zoom === 100 ? '100%' : 'none',
-                                            }}
-                                            onError={(e) => {
-                                                e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">Image preview unavailable</text></svg>';
-                                            }}
-                                        />
+                                        {activeItem.imageUrl ? (
+                                            <img
+                                                src={activeItem.imageUrl}
+                                                alt={`Image ${activeItem.id}`}
+                                                className="viewer-img"
+                                                style={{
+                                                    width: `${zoom}%`,
+                                                    maxWidth: zoom === 100 ? '100%' : 'none',
+                                                }}
+                                                onError={(e) => {
+                                                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Unavailable</text></svg>';
+                                                }}
+                                            />
+                                        ) : (
+                                            <div className="p-8 text-center text-xs opacity-60">
+                                                Image path: {activeItem.path}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Zoom Floating Toolbar */}
@@ -353,7 +590,7 @@ export const Annotator = () => {
                                             type="button"
                                             className="zoom-btn"
                                             onClick={() => setZoom((z) => Math.max(30, z - 15))}
-                                            title="Zoom Out"
+                                            title="Zoom Out (Ctrl+Wheel)"
                                         >
                                             -
                                         </button>
@@ -362,7 +599,7 @@ export const Annotator = () => {
                                             type="button"
                                             className="zoom-btn"
                                             onClick={() => setZoom((z) => Math.min(600, z + 15))}
-                                            title="Zoom In"
+                                            title="Zoom In (Ctrl+Wheel)"
                                         >
                                             +
                                         </button>
@@ -370,7 +607,7 @@ export const Annotator = () => {
                                             type="button"
                                             className="zoom-btn"
                                             onClick={() => setZoom(100)}
-                                            title="Reset Zoom"
+                                            title="Reset to 100%"
                                         >
                                             Fit
                                         </button>
@@ -386,12 +623,20 @@ export const Annotator = () => {
                                 {/* Right Panel: Transcription Editor */}
                                 <div className="viewer-text-panel" style={{ width: `${textPanelWidth}px` }}>
                                     <div className="text-panel-header">
-                                        <span className="text-panel-title">Transcription</span>
+                                        <span className="text-panel-title">Ground-Truth Text (Khmer)</span>
                                         <div className="font-controls">
                                             <button
                                                 type="button"
+                                                className="btn-toggle-original"
+                                                onClick={() => setShowOriginal(!showOriginal)}
+                                                title="Toggle view of original uncorrected OCR text"
+                                            >
+                                                {showOriginal ? 'Hide Original OCR' : 'Show Original OCR'}
+                                            </button>
+                                            <button
+                                                type="button"
                                                 className="font-btn"
-                                                onClick={() => setFontSize((s) => Math.max(10, s - 1))}
+                                                onClick={() => setFontSize((s) => Math.max(11, s - 1))}
                                                 title="Decrease font size"
                                             >
                                                 A-
@@ -407,6 +652,27 @@ export const Annotator = () => {
                                         </div>
                                     </div>
 
+                                    {/* Optional Original OCR reference box */}
+                                    {showOriginal && (
+                                        <div className="original-ocr-box">
+                                            <div className="original-ocr-label">
+                                                <span>Original Machine OCR Content</span>
+                                                <button
+                                                    type="button"
+                                                    className="btn-copy-original"
+                                                    onClick={() => {
+                                                        setTranscription(originalText);
+                                                        toast.success('Reset text to original OCR content.');
+                                                    }}
+                                                    title="Copy into editor"
+                                                >
+                                                    Reset to Original
+                                                </button>
+                                            </div>
+                                            <p>{originalText || 'No original OCR text stored for this image.'}</p>
+                                        </div>
+                                    )}
+
                                     <textarea
                                         ref={textEditorRef}
                                         className="text-editor"
@@ -414,7 +680,7 @@ export const Annotator = () => {
                                         value={transcription}
                                         onChange={(e) => setTranscription(e.target.value)}
                                         spellCheck={false}
-                                        placeholder="Type or correct transcription text here..."
+                                        placeholder="Enter accurate Khmer ground-truth transcription here..."
                                     />
 
                                     <div className="text-panel-footer">
@@ -424,14 +690,15 @@ export const Annotator = () => {
                                                 className="save-btn"
                                                 disabled={isSaving}
                                                 onClick={handleSave}
+                                                title="Save corrected ground truth into database"
                                             >
-                                                {isSaving ? 'Saving…' : 'Save'}
+                                                {isSaving ? 'Saving…' : 'Save Annotation'}
                                             </button>
                                             {saveMessage && (
                                                 <span className="save-status-msg">{saveMessage}</span>
                                             )}
                                         </div>
-                                        <span className="save-shortcut-hint">Ctrl + S to save</span>
+                                        <span className="save-shortcut-hint">Ctrl + S to save to database</span>
                                     </div>
                                 </div>
                             </div>

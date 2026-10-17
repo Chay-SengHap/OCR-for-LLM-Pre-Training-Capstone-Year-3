@@ -63,8 +63,11 @@ const Login = () => {
 
         setBusy(true);
         try {
-            // Axios throws on 4xx/5xx — no need to check res.ok manually
             const { data } = await api.post('/auth/login', { email, password });
+
+            if (data.user) {
+                localStorage.setItem('user', JSON.stringify(data.user));
+            }
 
             toast.success(`Welcome back, ${data.user.firstName}!`);
 
