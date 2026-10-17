@@ -5,10 +5,14 @@ import { readFile } from "node:fs/promises";
 import { PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { r2, bucketName } from "../config/r2.js";
 import prisma from "../config/prisma.js";
+import { optimizeImage } from "../utils/imageOptimizer.js";
 
 const DATASET_DIR = path.resolve(import.meta.dirname, "../test", "Test 100 dataset");
 const JSONL_PATH = path.join(DATASET_DIR, "test-labels.jsonl");
 const IMAGES_DIR = path.join(DATASET_DIR, "images");
+
+// Allow forced re-upload and overwrite via CLI flag: node scripts/import_dataset.js --overwrite-r2
+const OVERWRITE_R2 = process.argv.includes("--overwrite-r2");
 
 // Concurrency limit for uploads
 const CONCURRENCY = 5;
@@ -26,18 +30,21 @@ async function checkObjectExists(key) {
 }
 
 async function uploadToR2(localFilePath, objectKey) {
-  const fileBuffer = await readFile(localFilePath);
-  const ext = path.extname(localFilePath).toLowerCase();
-  const contentType = ext === ".png" ? "image/png" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "application/octet-stream";
+  const rawBuffer = await readFile(localFilePath);
+
+  // Optimize with Sharp (lossless PNG)
+  const { buffer: optimizedBuffer, savedPercent } = await optimizeImage(rawBuffer);
 
   await r2.send(
     new PutObjectCommand({
       Bucket: bucketName,
       Key: objectKey,
-      Body: fileBuffer,
-      ContentType: contentType,
+      Body: optimizedBuffer,
+      ContentType: "image/png",
     })
   );
+
+  return savedPercent;
 }
 
 async function runWorker(tasks, workerId) {
@@ -51,11 +58,11 @@ async function runWorker(tasks, workerId) {
     const r2Key = `images/${fileName}`;
 
     try {
-      // 1. Upload to R2 if not already uploaded
+      // 1. Upload to R2 (overwrite if OVERWRITE_R2 is true, or if not yet in R2)
       const exists = await checkObjectExists(r2Key);
-      if (!exists) {
-        await uploadToR2(localImgPath, r2Key);
-        console.log(`[${index}/${total}] (Worker ${workerId}) ☁️  Uploaded to R2: ${r2Key}`);
+      if (!exists || OVERWRITE_R2) {
+        const savedPercent = await uploadToR2(localImgPath, r2Key);
+        console.log(`[${index}/${total}] (Worker ${workerId}) ☁️  Uploaded to R2: ${r2Key} (saved ${savedPercent})`);
       } else {
         console.log(`[${index}/${total}] (Worker ${workerId}) ⏩ Already in R2: ${r2Key}`);
       }
@@ -91,6 +98,8 @@ async function runWorker(tasks, workerId) {
 async function main() {
   console.log("=== Starting Import of 100 Dataset ===");
   console.log("Target R2 Bucket:", bucketName);
+  console.log("Sharp Optimization: ENABLED (Lossless PNG)");
+  if (OVERWRITE_R2) console.log("Mode: OVERWRITE R2 enabled (--overwrite-r2)");
 
   if (!fs.existsSync(JSONL_PATH)) {
     throw new Error(`JSONL file not found at: ${JSONL_PATH}`);
