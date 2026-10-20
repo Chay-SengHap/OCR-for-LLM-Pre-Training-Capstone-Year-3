@@ -12,6 +12,25 @@
     box-sizing: border-box;
 }
 
+/* Admin-matched Dark Theme Scoped Overrides */
+[data-theme="dark"] .annotator-sidebar,
+[data-theme="dark"] .sidebar-pagination {
+    background: #1F1F23;
+}
+
+[data-theme="dark"] .annotator-topbar {
+    background: #18181B;
+}
+
+[data-theme="dark"] .sidebar-search-input,
+[data-theme="dark"] .sidebar-filter-tabs {
+    background: #18181B;
+}
+
+[data-theme="dark"] .filter-tab.active {
+    background: #27272A;
+}
+
 /* Topbar */
 .annotator-topbar {
     height: 52px;
@@ -692,12 +711,15 @@
     justify-content: space-between;
     flex-shrink: 0;
     background: var(--card);
+    gap: 12px;
 }
 
 .save-action-group {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex: 1;
+    min-width: 0;
 }
 
 .save-btn {
@@ -739,6 +761,17 @@
 .save-shortcut-hint {
     font-size: 11px;
     color: var(--muted);
+    text-align: center;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.text-panel-footer-right {
+    flex: 1;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    min-width: 0;
 }
 
 /* Sidebar Pagination & Load More */

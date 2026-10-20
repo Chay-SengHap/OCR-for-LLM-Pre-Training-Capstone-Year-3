@@ -428,7 +428,6 @@ export default function Dashboard() {
               <span>Statistics</span>
             </button>
           </nav>
-
           <div className="nd-sidebar-quick">
             <div className="nd-quick-card">
               <div className="nd-quick-header">

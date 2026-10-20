@@ -40,14 +40,14 @@ const MoonIcon = () => (
     </svg>
 );
 
-export const ThemeToggle = () => {
+export const ThemeToggle = ({ className = '' }) => {
     const { theme, toggleTheme } = useTheme();
     const isDark = theme === 'dark';
 
     return (
         <button
             type="button"
-            className="theme-toggle-btn"
+            className={`theme-toggle-btn ${className}`.trim()}
             onClick={toggleTheme}
             aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
             title={`Switch to ${isDark ? 'light' : 'dark'} mode`}

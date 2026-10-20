@@ -1,55 +1,59 @@
 @import "tailwindcss";
 
 :root {
-    --page: #f1f0ff;
-    --card: #ffffff;
-    --ink: #0d0d12;
-    --muted: #80808c;
-    --line: #c9c9d1;
-    --brand: #4a3aff;
-    --brand-ink: #ffffff;
-    --chip: #dcdce0;
-    --err: #c62828;
-    --shadow: 0 20px 60px rgba(98, 78, 255, .18);
+    --page: #F0F2F5;
+    --card: #FFFFFF;
+    --ink: #1F2937;
+    --muted: #6B7280;
+    --line: #E5E7EB;
+    --brand: #84CC16;
+    --brand-ink: #FFFFFF;
+    --chip: #F3F4F6;
+    --err: #EF4444;
+    --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-        --page: #12101f;
-        --card: #1b1830;
-        --ink: #f3f2fb;
-        --muted: #9f9db3;
-        --line: #3b3860;
-        --chip: #2c2a48;
-        --err: #ff8a80;
-        --shadow: 0 20px 60px rgba(0, 0, 0, .5);
+        --page: #18181B;
+        --card: #27272A;
+        --ink: #F9FAFB;
+        --muted: #A1A1AA;
+        --line: #3F3F46;
+        --brand: #BEF264;
+        --brand-ink: #18181B;
+        --chip: #2E2E33;
+        --err: #EF4444;
+        --shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
     }
 }
 
 :root[data-theme="dark"],
 [data-theme="dark"] {
-    --page: #12101f;
-    --card: #1b1830;
-    --ink: #f3f2fb;
-    --muted: #9f9db3;
-    --line: #3b3860;
-    --chip: #2c2a48;
-    --err: #ff8a80;
-    --shadow: 0 20px 60px rgba(0, 0, 0, .5);
+    --page: #18181B;
+    --card: #27272A;
+    --ink: #F9FAFB;
+    --muted: #A1A1AA;
+    --line: #3F3F46;
+    --brand: #BEF264;
+    --brand-ink: #18181B;
+    --chip: #2E2E33;
+    --err: #EF4444;
+    --shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
 }
 
 :root[data-theme="light"],
 [data-theme="light"] {
-    --page: #f1f0ff;
-    --card: #ffffff;
-    --ink: #0d0d12;
-    --muted: #80808c;
-    --line: #c9c9d1;
-    --brand: #4a3aff;
-    --brand-ink: #ffffff;
-    --chip: #dcdce0;
-    --err: #c62828;
-    --shadow: 0 20px 60px rgba(98, 78, 255, .18);
+    --page: #F0F2F5;
+    --card: #FFFFFF;
+    --ink: #1F2937;
+    --muted: #6B7280;
+    --line: #E5E7EB;
+    --brand: #84CC16;
+    --brand-ink: #FFFFFF;
+    --chip: #F3F4F6;
+    --err: #EF4444;
+    --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
 }
 
 html,

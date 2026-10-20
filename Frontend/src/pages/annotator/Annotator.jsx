@@ -13,7 +13,7 @@ export const Annotator = () => {
     // Data State from Database & Cloudflare R2
     const [items, setItems] = useState([]);
     const [activeKey, setActiveKey] = useState(null); // numeric image id
-    const [filter, setFilter] = useState('all'); // 'all' | 'unsaved' | 'saved'
+    const [filter, setFilter] = useState('unsaved'); // 'unsaved' | 'saved'
     const [searchQuery, setSearchQuery] = useState('');
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState({ page: 1, limit: 5, totalFiltered: 0, totalPages: 1 });
@@ -143,7 +143,7 @@ export const Annotator = () => {
 
     // Initial load on mount
     useEffect(() => {
-        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'all', search: '' });
+        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
     }, []);
 
     // Search with debounce
@@ -472,12 +472,6 @@ export const Annotator = () => {
                         <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
                     </svg>
                     <h1 className="annotator-title">Khmer OCR &ndash; Annotation Workspace</h1>
-                    {assignedRanges.length > 0 && (
-                        <div className="annotator-assigned-badge" title="Image ranges assigned by admin">
-                            <span>Ranges:</span>
-                            <strong>{assignedRanges.join(', ')}</strong>
-                        </div>
-                    )}
                 </div>
 
                 <div className="annotator-topbar-right">
@@ -508,8 +502,6 @@ export const Annotator = () => {
                             Admin Dashboard
                         </button>
                     )}
-
-                    <ThemeToggle />
 
                     <button
                         type="button"
@@ -542,13 +534,6 @@ export const Annotator = () => {
                         </div>
 
                         <div className="sidebar-filter-tabs">
-                            <button
-                                type="button"
-                                className={`filter-tab ${filter === 'all' ? 'active' : ''}`}
-                                onClick={() => handleFilterChange('all')}
-                            >
-                                All ({stats.total})
-                            </button>
                             <button
                                 type="button"
                                 className={`filter-tab ${filter === 'unsaved' ? 'active' : ''}`}
@@ -881,6 +866,9 @@ export const Annotator = () => {
                                             )}
                                         </div>
                                         <span className="save-shortcut-hint">Ctrl + S to save to database</span>
+                                        <div className="text-panel-footer-right">
+                                            <ThemeToggle />
+                                        </div>
                                     </div>
                                 </div>
                             </div>

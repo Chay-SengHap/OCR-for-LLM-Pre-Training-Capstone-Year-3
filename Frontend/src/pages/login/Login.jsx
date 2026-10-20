@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api.js';
 import { useAuth } from '../../context/AuthContext';
+import ThemeToggle from '../../components/ThemeToggle';
 import './Login.css';
 
 const Asterisk = ({ className }) => (
@@ -89,32 +90,41 @@ const Login = () => {
 
     return (
         <div className="login-page">
+            <ThemeToggle className="login-theme-toggle" />
             <main className="login-shell">
                 <aside className="login-hero">
-                    <Asterisk className="mark" />
-                    <div>
-                        <p className="lead">You can easily</p>
-                        <h2>Get access your personal hub for clarity and productivity</h2>
+                    <div className="login-hero-top">
+                        <span className="login-hero-badge">CADT &bull; Capstone 2026</span>
+                        <Asterisk className="mark" />
+                    </div>
+                    <div className="login-hero-content">
+                        <p className="lead">Khmer OCR Dataset Platform</p>
+                        <h2>Building Ground-Truth Datasets for Khmer LLM Pre-Training</h2>
+                        <p className="hero-desc">
+                            Digitizing printed Khmer literature and physical archives into verified, high-quality tokens to empower low-resource Khmer language AI.
+                        </p>
+                    </div>
+                    <div className="login-hero-footer">
+                        <span>Group 12 &bull; Faculty of Digital Engineering</span>
                     </div>
                 </aside>
 
                 <section className="login-panel">
                     <form className="login-form" onSubmit={handleSubmit} noValidate>
                         <Asterisk className="mark" />
-                        <h1>Welcome back</h1>
+                        <h1>Sign In</h1>
                         <p className="sub">
-                            Access your tasks, notes, and projects anytime, anywhere - and keep
-                            everything flowing in one place.
+                            Log in with your assigned account to access image batches, transcribe ground-truth text, or manage annotations.
                         </p>
 
                         <div className="login-field">
-                            <label htmlFor="email">Your email</label>
+                            <label htmlFor="email">Email address</label>
                             <input
                                 id="email"
                                 className="login-input"
                                 type="email"
                                 autoComplete="email"
-                                placeholder="name@example.com"
+                                placeholder="name@cadt.edu.kh"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 aria-invalid={!!errors.email}
@@ -157,7 +167,7 @@ const Login = () => {
                         )}
 
                         <button className="login-cta" type="submit" disabled={busy}>
-                            {busy ? 'Signing in…' : 'Sign In'}
+                            {busy ? 'Signing in…' : 'Sign In to Workspace'}
                         </button>
                     </form>
                 </section>

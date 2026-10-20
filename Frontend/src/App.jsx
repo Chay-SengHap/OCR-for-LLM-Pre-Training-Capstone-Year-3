@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
-import ThemeToggle from './components/ThemeToggle'
 import Login from './pages/login/Login.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
@@ -31,7 +30,6 @@ const App = () => {
           },
         }}
       />
-      <ThemeToggle />
       <BrowserRouter>
         <Routes>
           <Route
