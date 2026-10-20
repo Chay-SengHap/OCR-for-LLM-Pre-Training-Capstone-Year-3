@@ -46,7 +46,7 @@ export default function Dashboard() {
   const isDark = theme === "dark";
 
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "annotators" | "assignments" | "statistics"
-  
+
   // Data State - Connected to Database
   const [annotators, setAnnotators] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -385,11 +385,6 @@ export default function Dashboard() {
         {/* Left Sidebar */}
         <aside className="nd-sidebar">
           <div className="nd-brand">
-            <div className="nd-brand-icon">
-              <svg width="22" height="20" viewBox="0 0 26 22" fill="none" aria-hidden="true">
-                <path d="M2 20 9 2M9 20 16 2M16 20 23 2" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
-              </svg>
-            </div>
             <div>
               <span className="nd-brand-title">Khmer OCR</span>
               <span className="nd-brand-sub">LLM Pre-training</span>
@@ -459,9 +454,9 @@ export default function Dashboard() {
                 <small className="nd-role-tag">SYSTEM ADMIN</small>
               </div>
             </div>
-            
+
             <div className="nd-footer-actions">
-              <button 
+              <button
                 className="nd-theme-switch-btn"
                 onClick={toggleTheme}
                 title={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
@@ -607,107 +602,57 @@ export default function Dashboard() {
                 </div>
               </section>
 
-              {/* Two-Column Mid Section */}
-              <div className="nd-grid-2col">
-                {/* Annotator Progress Chart */}
-                <section className="nd-card nd-chart-card">
-                  <div className="nd-card-header">
-                    <div>
-                      <h2>Annotator Progress Comparison</h2>
-                      <p className="nd-card-subtitle">Completed vs remaining images per team member</p>
+              {/* Annotator Progress Chart (Full-width clean view) */}
+              <section className="nd-card nd-chart-card">
+                <div className="nd-card-header">
+                  <div>
+                    <h2>Annotator Progress Comparison</h2>
+                    <p className="nd-card-subtitle">Completed vs remaining images per team member</p>
+                  </div>
+                  <button className="nd-pill-btn" onClick={() => setActiveTab("statistics")}>
+                    View Analytics
+                  </button>
+                </div>
+                <div className="nd-chart-container">
+                  {chartData.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
+                      <Users size={28} className="mb-2 opacity-40" />
+                      <span>No annotators in database yet to display comparison chart.</span>
                     </div>
-                    <button className="nd-pill-btn" onClick={() => setActiveTab("statistics")}>
-                      View Analytics
-                    </button>
-                  </div>
-                  <div className="nd-chart-container">
-                    {chartData.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
-                        <Users size={28} className="mb-2 opacity-40" />
-                        <span>No annotators in database yet to display comparison chart.</span>
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height={220}>
-                        <BarChart data={chartData} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <CartesianGrid vertical={false} strokeDasharray="3 4" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
-                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
-                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
-                          <Tooltip
-                            contentStyle={{
-                              background: isDark ? "#27272A" : "#FFFFFF",
-                              borderRadius: "10px",
-                              border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
-                              fontSize: "12px",
-                              color: isDark ? "#F9FAFB" : "#1F2937",
-                              boxShadow: "0 8px 24px rgba(0,0,0,0.12)"
-                            }}
-                          />
-                          <Legend iconType="circle" wrapperStyle={{ fontSize: "11px", paddingTop: "8px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
-                          <Bar 
-                            dataKey="Completed" 
-                            fill={isDark ? "#BEF264" : "#84CC16"} 
-                            radius={[4, 4, 0, 0]} 
-                            barSize={12} 
-                          />
-                          <Bar 
-                            dataKey="Remaining" 
-                            fill={isDark ? "#A78BFA" : "#CBD5E1"} 
-                            radius={[4, 4, 0, 0]} 
-                            barSize={12} 
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </section>
-
-                {/* Range Distribution & Quick Actions */}
-                <section className="nd-card nd-actions-card">
-                  <div className="nd-card-header">
-                    <div>
-                      <h2>Image Range Coverage</h2>
-                      <p className="nd-card-subtitle">Active partitions across {totalDatasetImages.toLocaleString()} images</p>
-                    </div>
-                    <button className="nd-pill-btn" onClick={() => setIsAssignRangeOpen(true)}>
-                      <Plus size={11} /> New Range
-                    </button>
-                  </div>
-
-                  <div className="nd-range-blocks">
-                    {assignments.length === 0 ? (
-                      <div className="p-4 text-center text-xs nd-text-muted">
-                        No image range assignments in database yet.
-                      </div>
-                    ) : (
-                      assignments.slice(0, 6).map((asg) => {
-                        const count = asg.endIndex - asg.startIndex + 1;
-                        const matchingAnn = annotators.find((a) => a.id === asg.assigneeId);
-                        const completed = matchingAnn?.completedCount || 0;
-                        const pct = count > 0 ? Math.min(100, Math.round((completed / count) * 100)) : 0;
-                        return (
-                          <div key={asg.id} className="nd-range-row">
-                            <div className="nd-range-info">
-                              <strong>#{asg.startIndex.toLocaleString()}–#{asg.endIndex.toLocaleString()}</strong>
-                              <span>{asg.assigneeName || matchingAnn?.name || "Annotator"}</span>
-                            </div>
-                            <div className="nd-range-bar-box">
-                              <div className="nd-range-bar-track">
-                                <div className="nd-range-bar-fill" style={{ width: `${pct}%` }} />
-                              </div>
-                              <span className="nd-range-pct">{pct}%</span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <div className="nd-guideline-box">
-                    <FileText size={14} className="nd-guideline-icon" />
-                    <span>Khmer OCR Ground-Truth Annotation Guideline v1.4 is active.</span>
-                  </div>
-                </section>
-              </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height={240}>
+                      <BarChart data={chartData} barGap={6} margin={{ top: 12, right: 16, left: -16, bottom: 4 }}>
+                        <CartesianGrid vertical={false} strokeDasharray="3 4" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
+                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
+                        <Tooltip
+                          contentStyle={{
+                            background: isDark ? "#27272A" : "#FFFFFF",
+                            borderRadius: "10px",
+                            border: `1px solid ${isDark ? "#3F3F46" : "#E5E7EB"}`,
+                            fontSize: "12px",
+                            color: isDark ? "#F9FAFB" : "#1F2937",
+                            boxShadow: "0 8px 24px rgba(0,0,0,0.12)"
+                          }}
+                        />
+                        <Legend iconType="circle" wrapperStyle={{ fontSize: "11px", paddingTop: "8px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
+                        <Bar
+                          dataKey="Completed"
+                          fill={isDark ? "#BEF264" : "#84CC16"}
+                          radius={[4, 4, 0, 0]}
+                          barSize={18}
+                        />
+                        <Bar
+                          dataKey="Remaining"
+                          fill={isDark ? "#A78BFA" : "#CBD5E1"}
+                          radius={[4, 4, 0, 0]}
+                          barSize={18}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </section>
 
               {/* Quick Summary Table */}
               <section className="nd-card nd-table-card">
@@ -716,21 +661,35 @@ export default function Dashboard() {
                     <h2>Annotator Performance Snapshot</h2>
                     <p className="nd-card-subtitle">Latest completion rates and progress tracking</p>
                   </div>
-                  <button className="nd-pill-btn" onClick={() => setActiveTab("annotators")}>
-                    Manage All Annotators →
-                  </button>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      className="nd-pill-btn"
+                      onClick={() => setIsAssignRangeOpen(true)}
+                    >
+                      <Plus size={12} strokeWidth={2.5} />
+                      <span>New Range</span>
+                    </button>
+                    <button
+                      className="nd-pill-btn "
+                      onClick={() => setActiveTab("annotators")}
+                    >
+                      <span>Manage All Annotators</span>
+                      <ArrowRight size={12} strokeWidth={2.5} />
+                    </button>
+                  </div>
                 </div>
                 <div className="nd-table-wrap">
                   <table className="nd-table">
                     <thead>
                       <tr>
                         <th>Annotator</th>
-                        <th>Assigned Range</th>
-                        <th>Assigned</th>
-                        <th>Completed</th>
-                        <th>Remaining</th>
+                        <th className="text-center">Assigned Range</th>
+                        <th className="text-center">Assigned</th>
+                        <th className="text-center">Completed</th>
+                        <th className="text-center">Remaining</th>
                         <th>Progress</th>
-                        <th>Status</th>
+                        <th className="text-center">Status</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -741,7 +700,7 @@ export default function Dashboard() {
                           </td>
                         </tr>
                       ) : (
-                        annotators.slice(0, 4).map((a) => (
+                        annotators.map((a) => (
                           <tr key={a.id}>
                             <td>
                               <div className="nd-user-cell">
@@ -752,12 +711,12 @@ export default function Dashboard() {
                                 </div>
                               </div>
                             </td>
-                            <td>
-                              <span className="nd-range-tag">{a.assignedRange}</span>
+                            <td className="text-center">
+                              <span className="">{a.assignedRange}</span>
                             </td>
-                            <td>{(a.assignedCount || 0).toLocaleString()}</td>
-                            <td className="nd-text-highlight font-semibold">{(a.completedCount || 0).toLocaleString()}</td>
-                            <td className="nd-text-muted">{(a.remainingCount || 0).toLocaleString()}</td>
+                            <td className="text-center font-medium">{(a.assignedCount || 0).toLocaleString()}</td>
+                            <td className="text-center nd-text-highlight font-semibold">{(a.completedCount || 0).toLocaleString()}</td>
+                            <td className="text-center nd-text-muted">{(a.remainingCount || 0).toLocaleString()}</td>
                             <td>
                               <div className="nd-tbl-progress">
                                 <div className="nd-tbl-track">
@@ -766,7 +725,7 @@ export default function Dashboard() {
                                 <span className="nd-tbl-pct">{a.progress || 0}%</span>
                               </div>
                             </td>
-                            <td>
+                            <td className="text-center">
                               <span className={`nd-status-badge is-${(a.status || "NOT_STARTED").toLowerCase()}`}>
                                 {a.status === "COMPLETED" && "Completed"}
                                 {a.status === "IN_PROGRESS" && "In Progress"}
@@ -843,12 +802,12 @@ export default function Dashboard() {
                       <tr>
                         <th>Annotator</th>
                         <th>Email / Username</th>
-                        <th>Assigned Range</th>
-                        <th>Assigned</th>
-                        <th>Completed</th>
-                        <th>Remaining</th>
+                        <th className="text-center">Assigned Range</th>
+                        <th className="text-center">Assigned</th>
+                        <th className="text-center">Completed</th>
+                        <th className="text-center">Remaining</th>
                         <th>Progress</th>
-                        <th>Status</th>
+                        <th className="text-center">Status</th>
                         <th className="text-right">Actions</th>
                       </tr>
                     </thead>
@@ -874,12 +833,12 @@ export default function Dashboard() {
                             <td>
                               <span className="text-xs nd-text-muted">{ann.email}</span>
                             </td>
-                            <td>
+                            <td className="text-center">
                               <span className="nd-range-tag">{ann.assignedRange}</span>
                             </td>
-                            <td>{ann.assignedCount.toLocaleString()}</td>
-                            <td className="nd-text-highlight font-semibold">{ann.completedCount.toLocaleString()}</td>
-                            <td className="nd-text-muted">{ann.remainingCount.toLocaleString()}</td>
+                            <td className="text-center font-medium">{ann.assignedCount.toLocaleString()}</td>
+                            <td className="text-center nd-text-highlight font-semibold">{ann.completedCount.toLocaleString()}</td>
+                            <td className="text-center nd-text-muted">{ann.remainingCount.toLocaleString()}</td>
                             <td>
                               <div className="nd-tbl-progress">
                                 <div className="nd-tbl-track">
@@ -888,12 +847,12 @@ export default function Dashboard() {
                                 <span className="nd-tbl-pct">{ann.progress}%</span>
                               </div>
                             </td>
-                            <td>
+                            <td className="text-center">
                               <span className={`nd-status-badge is-${ann.status.toLowerCase()}`}>
                                 {!ann.isActive ? "Inactive" : ann.status.replace("_", " ")}
                               </span>
                             </td>
-                            <td>
+                            <td className="text-right">
                               <div className="nd-action-buttons">
                                 <button
                                   className="nd-btn-icon"
@@ -1110,17 +1069,17 @@ export default function Dashboard() {
                           }}
                         />
                         <Legend wrapperStyle={{ paddingTop: "14px", color: isDark ? "#A1A1AA" : "#6B7280" }} />
-                        <Bar 
-                          dataKey="Completed" 
-                          fill={isDark ? "#BEF264" : "#84CC16"} 
-                          name="Completed Annotations" 
-                          radius={[4, 4, 0, 0]} 
+                        <Bar
+                          dataKey="Completed"
+                          fill={isDark ? "#BEF264" : "#84CC16"}
+                          name="Completed Annotations"
+                          radius={[4, 4, 0, 0]}
                         />
-                        <Bar 
-                          dataKey="Remaining" 
-                          fill={isDark ? "#A78BFA" : "#CBD5E1"} 
-                          name="Remaining Assigned" 
-                          radius={[4, 4, 0, 0]} 
+                        <Bar
+                          dataKey="Remaining"
+                          fill={isDark ? "#A78BFA" : "#CBD5E1"}
+                          name="Remaining Assigned"
+                          radius={[4, 4, 0, 0]}
                         />
                       </BarChart>
                     </ResponsiveContainer>
@@ -1714,9 +1673,9 @@ const dualThemeStyles = `
 
 .nd-brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px 14px;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -2119,8 +2078,9 @@ const dualThemeStyles = `
 .nd-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   margin-bottom: 16px;
+  gap: 12px;
 }
 
 .nd-card-header h2 {
@@ -2137,14 +2097,31 @@ const dualThemeStyles = `
 }
 
 .nd-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: var(--accent-lime);
   color: var(--accent-lime-active);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 5px 12px;
+  padding: 8px 16px;
   border-radius: 8px;
   border: none;
   cursor: pointer;
+  white-space: nowrap;
+  line-height: 1;
+  transition: all 0.18s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.nd-pill-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.nd-pill-btn:active {
+  transform: translateY(0);
 }
 
 /* Tab Panes & Vertical Rhythm */
@@ -2396,7 +2373,7 @@ const dualThemeStyles = `
 
 .nd-table th {
   text-align: left;
-  padding: 10px 12px;
+  padding: 10px 14px;
   font-weight: 600;
   color: var(--text-muted);
   font-size: 11px;
@@ -2404,8 +2381,18 @@ const dualThemeStyles = `
   white-space: nowrap;
 }
 
+.nd-table th.text-center,
+.nd-table td.text-center {
+  text-align: center;
+}
+
+.nd-table th.text-right,
+.nd-table td.text-right {
+  text-align: right;
+}
+
 .nd-table td {
-  padding: 12px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
@@ -2417,10 +2404,30 @@ const dualThemeStyles = `
 .nd-user-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.nd-user-cell > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nd-user-cell strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.nd-user-cell small {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.2;
 }
 
 .nd-range-tag {
+  display: inline-block;
   background: var(--bg-card-subtle);
   border: 1px solid var(--border-color);
   padding: 3px 8px;
@@ -2479,19 +2486,15 @@ const dualThemeStyles = `
 }
 
 .nd-status-badge.is-completed {
-  background: var(--tag-unique-bg);
   color: var(--tag-unique-text);
 }
 
 .nd-status-badge.is-in_progress {
-  background: var(--stat-bg-3);
   color: var(--stat-dot-3);
 }
 
 .nd-status-badge.is-not_started {
-  background: var(--bg-card-subtle);
   color: var(--text-muted);
-  border: 1px solid var(--border-color);
 }
 
 .nd-action-buttons {
