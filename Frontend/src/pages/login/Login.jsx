@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api.js';
+import { useAuth } from '../../context/AuthContext';
 import './Login.css';
 
 const Asterisk = ({ className }) => (
@@ -38,6 +39,7 @@ const Eye = ({ off }) => (
 
 const Login = () => {
     const navigate = useNavigate();
+    const { loginUser } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [show, setShow] = useState(false);
@@ -64,11 +66,7 @@ const Login = () => {
         setBusy(true);
         try {
             const { data } = await api.post('/auth/login', { email, password });
-
-            if (data.user) {
-                localStorage.setItem('user', JSON.stringify(data.user));
-            }
-
+            loginUser(data.user);
             toast.success(`Welcome back, ${data.user.firstName}!`);
 
             // Route based on user role

@@ -2,15 +2,18 @@ import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from './context/ThemeContext'
+import { AuthProvider } from './context/AuthContext'
 import ThemeToggle from './components/ThemeToggle'
 import Login from './pages/login/Login.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
+import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute.jsx'
 
 const App = () => {
   return (
     <ThemeProvider>
-      <Toaster
+      <AuthProvider>
+        <Toaster
         position="top-right"
         toastOptions={{
           duration: 4000,
@@ -31,13 +34,42 @@ const App = () => {
       <ThemeToggle />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Login />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/admin" element={<Dashboard />} />
-          <Route path="/annotator" element={<Annotator />} />
+          <Route
+            path="/"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/annotator"
+            element={
+              <ProtectedRoute allowedRoles={['ANNOTATOR']}>
+                <Annotator />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </ThemeProvider>
   )
 }

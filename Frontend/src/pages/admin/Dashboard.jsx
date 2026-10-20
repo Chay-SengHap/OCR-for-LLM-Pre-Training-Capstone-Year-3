@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../../api.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const DEFAULT_TOTAL_IMAGES = 6000;
 
@@ -40,6 +41,7 @@ function Avatar({ name, size = 32 }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { user: currentUser, logoutUser } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
 
@@ -50,12 +52,6 @@ export default function Dashboard() {
   const [assignments, setAssignments] = useState([]);
   const [overviewStats, setOverviewStats] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [currentUser, setCurrentUser] = useState({
-    firstName: "Admin",
-    lastName: "User",
-    email: "admin@khmerocr.org",
-    role: "ADMIN"
-  });
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -93,19 +89,6 @@ export default function Dashboard() {
     annotatorId: "ALL",
     deduplicate: true,
   });
-
-  // Load Admin user profile from localStorage if present
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("user");
-      if (stored) {
-        const u = JSON.parse(stored);
-        if (u) setCurrentUser(u);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   // Fetch real data from backend API
   const fetchBackendData = async () => {
@@ -220,8 +203,7 @@ export default function Dashboard() {
   // Handle Logout
   const handleLogout = async () => {
     try {
-      await api.post("/auth/logout").catch(() => null);
-      localStorage.removeItem("user");
+      await logoutUser();
       toast.success("Logged out successfully");
       navigate("/login");
     } catch {

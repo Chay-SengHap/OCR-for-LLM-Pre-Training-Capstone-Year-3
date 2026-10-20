@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api.js';
 import './Annotator.css';
 import ThemeToggle from '../../components/ThemeToggle';
+import { useAuth } from '../../context/AuthContext';
 
 export const Annotator = () => {
     const navigate = useNavigate();
+    const { user: currentUser, logoutUser } = useAuth();
 
     // Data State from Database & Cloudflare R2
     const [items, setItems] = useState([]);
@@ -26,26 +28,22 @@ export const Annotator = () => {
     const [showOriginal, setShowOriginal] = useState(false);
     const [fontSize, setFontSize] = useState(15);
     const [zoom, setZoom] = useState(100);
+    const [pan, setPan] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState('');
     const [textPanelWidth, setTextPanelWidth] = useState(500);
     const [isResizing, setIsResizing] = useState(false);
 
-    // Current User
-    const [currentUser, setCurrentUser] = useState(null);
-
     const viewerBodyRef = useRef(null);
+    const viewerImgPanelRef = useRef(null);
     const textEditorRef = useRef(null);
 
-    // Load current user from localStorage
-    useEffect(() => {
-        try {
-            const raw = localStorage.getItem('user');
-            if (raw) setCurrentUser(JSON.parse(raw));
-        } catch {
-            // ignore
-        }
-    }, []);
+    const zoomRef = useRef(100);
+    const panRef = useRef({ x: 0, y: 0 });
+    const isDraggingRef = useRef(false);
+    const dragStartRef = useRef({ x: 0, y: 0 });
+    const panStartRef = useRef({ x: 0, y: 0 });
 
     // Load assigned images from Backend API & Cloudflare R2
     // If isAppend is true, newly fetched images are appended to items (they do NOT replace or wipe out previous ones)
@@ -167,6 +165,9 @@ export const Annotator = () => {
             setOriginalText(activeItem.originalText || '');
             setSaveMessage('');
             setZoom(100);
+            setPan({ x: 0, y: 0 });
+            zoomRef.current = 100;
+            panRef.current = { x: 0, y: 0 };
         } else {
             setTranscription('');
             setOriginalText('');
@@ -269,14 +270,162 @@ export const Annotator = () => {
         };
     }, [isResizing]);
 
-    // Image Zoom via Ctrl + Wheel
-    const handleImageWheel = (e) => {
-        if (e.ctrlKey || e.metaKey) {
+    // Zoom & Pan Actions
+    const handleZoomIn = useCallback(() => {
+        setZoom((prevZoom) => {
+            const newZoom = Math.min(800, Math.round(prevZoom * 1.25));
+            const scaleRatio = newZoom / prevZoom;
+            setPan((prevPan) => {
+                const nextPan = {
+                    x: Math.round(prevPan.x * scaleRatio),
+                    y: Math.round(prevPan.y * scaleRatio),
+                };
+                panRef.current = nextPan;
+                return nextPan;
+            });
+            zoomRef.current = newZoom;
+            return newZoom;
+        });
+    }, []);
+
+    const handleZoomOut = useCallback(() => {
+        setZoom((prevZoom) => {
+            const newZoom = Math.max(30, Math.round(prevZoom / 1.25));
+            const scaleRatio = newZoom / prevZoom;
+            setPan((prevPan) => {
+                const nextPan = {
+                    x: Math.round(prevPan.x * scaleRatio),
+                    y: Math.round(prevPan.y * scaleRatio),
+                };
+                panRef.current = nextPan;
+                return nextPan;
+            });
+            zoomRef.current = newZoom;
+            return newZoom;
+        });
+    }, []);
+
+    const handleResetZoom = useCallback(() => {
+        setZoom(100);
+        setPan({ x: 0, y: 0 });
+        zoomRef.current = 100;
+        panRef.current = { x: 0, y: 0 };
+    }, []);
+
+    // Non-passive wheel event listener to support smooth cursor-centered zoom & trackpad pinch
+    // while completely preventing browser whole-page zoom or scrolling
+    useEffect(() => {
+        const container = viewerImgPanelRef.current;
+        if (!container) return;
+
+        const handleWheel = (e) => {
             e.preventDefault();
-            const delta = e.deltaY > 0 ? -10 : 10;
-            setZoom((prev) => Math.min(600, Math.max(30, prev + delta)));
-        }
+            e.stopPropagation();
+
+            const rect = container.getBoundingClientRect();
+            // Mouse position relative to center of image container
+            const mouseX = e.clientX - (rect.left + rect.width / 2);
+            const mouseY = e.clientY - (rect.top + rect.height / 2);
+
+            const currentZoom = zoomRef.current;
+            const currentPan = panRef.current;
+
+            // Exponential zoom scaling for smooth response across physical mouse wheels & precision touchpads
+            const zoomDelta = -e.deltaY;
+            const clampedDelta = Math.max(-180, Math.min(180, zoomDelta));
+            const factor = Math.exp(clampedDelta * 0.002);
+
+            const newZoom = Math.max(30, Math.min(800, Math.round(currentZoom * factor)));
+            if (newZoom === currentZoom) return;
+
+            const scaleRatio = newZoom / currentZoom;
+
+            // Anchor zoom strictly under the mouse cursor
+            const newPan = {
+                x: Math.round(mouseX - (mouseX - currentPan.x) * scaleRatio),
+                y: Math.round(mouseY - (mouseY - currentPan.y) * scaleRatio),
+            };
+
+            zoomRef.current = newZoom;
+            panRef.current = newPan;
+            setZoom(newZoom);
+            setPan(newPan);
+        };
+
+        container.addEventListener('wheel', handleWheel, { passive: false });
+        return () => {
+            container.removeEventListener('wheel', handleWheel);
+        };
+    }, [activeItem?.id]);
+
+    // Pan via Mouse Dragging
+    const handleMouseDownPan = (e) => {
+        // Only trigger on primary or middle button
+        if (e.button !== 0 && e.button !== 1) return;
+        // Ignore if clicking on buttons or toolbar
+        if (e.target.closest('.viewer-zoom-toolbar') || e.target.closest('button')) return;
+
+        e.preventDefault();
+        isDraggingRef.current = true;
+        setIsDragging(true);
+        dragStartRef.current = { x: e.clientX, y: e.clientY };
+        panStartRef.current = { ...panRef.current };
     };
+
+    useEffect(() => {
+        const handleMouseMove = (e) => {
+            if (!isDraggingRef.current) return;
+            const dx = e.clientX - dragStartRef.current.x;
+            const dy = e.clientY - dragStartRef.current.y;
+            const newPan = {
+                x: panStartRef.current.x + dx,
+                y: panStartRef.current.y + dy,
+            };
+            panRef.current = newPan;
+            setPan(newPan);
+        };
+
+        const handleMouseUp = () => {
+            if (isDraggingRef.current) {
+                isDraggingRef.current = false;
+                setIsDragging(false);
+            }
+        };
+
+        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener('mouseup', handleMouseUp);
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, []);
+
+    // Double click on viewer canvas to reset zoom and pan
+    const handleCanvasDoubleClick = (e) => {
+        if (e.target.closest('.viewer-zoom-toolbar') || e.target.closest('button')) return;
+        handleResetZoom();
+    };
+
+    // Keyboard shortcuts for zooming (+, -, 0) when not typing in the text editor
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            const isEditing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+            if (isEditing) return;
+
+            if (e.key === '+' || e.key === '=') {
+                e.preventDefault();
+                handleZoomIn();
+            } else if (e.key === '-' || e.key === '_') {
+                e.preventDefault();
+                handleZoomOut();
+            } else if (e.key === '0') {
+                e.preventDefault();
+                handleResetZoom();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleZoomIn, handleZoomOut, handleResetZoom]);
 
     // Navigation buttons: zero network requests when switching previously loaded images
     const activeIndex = items.findIndex((it) => it.id === activeKey);
@@ -306,10 +455,10 @@ export const Annotator = () => {
     // Logout
     const handleLogout = async () => {
         try {
-            await api.post('/auth/logout').catch(() => null);
-        } finally {
-            localStorage.removeItem('user');
+            await logoutUser();
             toast.success('Signed out successfully.');
+            navigate('/login');
+        } catch {
             navigate('/login');
         }
     };
@@ -562,17 +711,33 @@ export const Annotator = () => {
                             {/* Viewer Body with Splitter */}
                             <div className="viewer-body" ref={viewerBodyRef}>
                                 {/* Left Panel: Image from Cloudflare R2 */}
-                                <div className="viewer-img-panel" onWheel={handleImageWheel}>
-                                    <div className="viewer-img-container">
+                                <div
+                                    className={`viewer-img-panel ${isDragging ? 'is-dragging' : ''}`}
+                                    ref={viewerImgPanelRef}
+                                    onMouseDown={handleMouseDownPan}
+                                    onDoubleClick={handleCanvasDoubleClick}
+                                >
+                                    <div className="viewer-hint-badge">
+                                        <span>Scroll to zoom</span>
+                                        <span className="hint-dot">•</span>
+                                        <span>Drag to pan</span>
+                                    </div>
+
+                                    <div
+                                        className="viewer-img-viewport"
+                                        style={{
+                                            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
+                                            transformOrigin: 'center center',
+                                            transition: isDragging ? 'none' : 'transform 0.08s ease-out',
+                                        }}
+                                    >
                                         {activeItem.imageUrl ? (
                                             <img
                                                 src={activeItem.imageUrl}
                                                 alt={`Image ${activeItem.id}`}
                                                 className="viewer-img"
-                                                style={{
-                                                    width: `${zoom}%`,
-                                                    maxWidth: zoom === 100 ? '100%' : 'none',
-                                                }}
+                                                draggable={false}
+                                                onDragStart={(e) => e.preventDefault()}
                                                 onError={(e) => {
                                                     e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Unavailable</text></svg>';
                                                 }}
@@ -585,31 +750,48 @@ export const Annotator = () => {
                                     </div>
 
                                     {/* Zoom Floating Toolbar */}
-                                    <div className="viewer-zoom-toolbar">
+                                    <div className="viewer-zoom-toolbar" onClick={(e) => e.stopPropagation()}>
                                         <button
                                             type="button"
                                             className="zoom-btn"
-                                            onClick={() => setZoom((z) => Math.max(30, z - 15))}
-                                            title="Zoom Out (Ctrl+Wheel)"
+                                            onClick={handleZoomOut}
+                                            title="Zoom Out (- or Scroll Down)"
                                         >
-                                            -
-                                        </button>
-                                        <span className="zoom-label">{zoom}%</span>
-                                        <button
-                                            type="button"
-                                            className="zoom-btn"
-                                            onClick={() => setZoom((z) => Math.min(600, z + 15))}
-                                            title="Zoom In (Ctrl+Wheel)"
-                                        >
-                                            +
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                <line x1="5" y1="12" x2="19" y2="12" />
+                                            </svg>
                                         </button>
                                         <button
                                             type="button"
-                                            className="zoom-btn"
-                                            onClick={() => setZoom(100)}
-                                            title="Reset to 100%"
+                                            className="zoom-label-btn"
+                                            onClick={handleResetZoom}
+                                            title="Reset to 100% (0)"
                                         >
-                                            Fit
+                                            {zoom}%
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="zoom-btn"
+                                            onClick={handleZoomIn}
+                                            title="Zoom In (+ or Scroll Up)"
+                                        >
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                <line x1="12" y1="5" x2="12" y2="19" />
+                                                <line x1="5" y1="12" x2="19" y2="12" />
+                                            </svg>
+                                        </button>
+                                        <span className="zoom-divider" />
+                                        <button
+                                            type="button"
+                                            className="zoom-btn fit-btn"
+                                            onClick={handleResetZoom}
+                                            title="Fit to Screen / Center (Double-click)"
+                                        >
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                                <path d="M3 3v5h5" />
+                                            </svg>
+                                            <span>Fit</span>
                                         </button>
                                     </div>
                                 </div>
