@@ -1,4 +1,4 @@
-import { Database, CheckCircle2, Clock, Users, FileText, Plus } from 'lucide-react';
+import { Users } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, Legend,
 } from 'recharts';
@@ -57,32 +57,24 @@ export default function OverviewTab({
       {/* ── Metric Cards ── */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          icon={Database}
           label="Total Dataset"
           value={totalDatasetImages.toLocaleString()}
-          subtitle={`Printed Khmer images (1–${totalDatasetImages.toLocaleString()})`}
-          variant={0}
+          subtitle={`Standard printed Khmer images (1–${totalDatasetImages.toLocaleString()})`}
         />
         <MetricCard
-          icon={CheckCircle2}
           label="Completed"
           value={uniqueCompletedImages.toLocaleString()}
           subtitle={`${overallProgressPercentage}% of full training corpus`}
-          variant={1}
         />
         <MetricCard
-          icon={Clock}
           label="Pending Work"
           value={pendingImages.toLocaleString()}
           subtitle="Images awaiting text correction"
-          variant={3}
         />
         <MetricCard
-          icon={Users}
           label="Active Team"
           value={String(activeAnnotatorsCount)}
           subtitle={`${annotators.length} total annotators onboarded`}
-          variant={2}
         />
       </section>
 
