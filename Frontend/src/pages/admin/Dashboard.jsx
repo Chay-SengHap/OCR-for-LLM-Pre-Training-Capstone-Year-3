@@ -557,45 +557,33 @@ export default function Dashboard() {
 
               {/* Statistic Cards */}
               <section className="nd-stats-grid" aria-label="Key metrics">
-                <div className="nd-stat-card nd-stat-1">
+                <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-dot">
-                      <Database size={12} />
-                    </span>
-                    <span>Total Dataset</span>
+                    <span className="nd-stat-label">Total Dataset</span>
                   </div>
                   <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
                   <small>Standard printed Khmer images (1–{totalDatasetImages.toLocaleString()})</small>
                 </div>
 
-                <div className="nd-stat-card nd-stat-2">
+                <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-dot">
-                      <CheckCircle2 size={12} />
-                    </span>
-                    <span>Completed</span>
+                    <span className="nd-stat-label">Completed</span>
                   </div>
                   <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
                   <small>{overallProgressPercentage}% of full training corpus</small>
                 </div>
 
-                <div className="nd-stat-card nd-stat-3">
+                <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-dot">
-                      <Clock size={12} />
-                    </span>
-                    <span>Pending Work</span>
+                    <span className="nd-stat-label">Pending Work</span>
                   </div>
                   <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
                   <small>Images awaiting text correction</small>
                 </div>
 
-                <div className="nd-stat-card nd-stat-4">
+                <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-dot">
-                      <Users size={12} />
-                    </span>
-                    <span>Active Team</span>
+                    <span className="nd-stat-label">Active Team</span>
                   </div>
                   <strong className="nd-stat-val">{activeAnnotatorsCount}</strong>
                   <small>{annotators.length} total annotators onboarded</small>
@@ -1539,10 +1527,10 @@ const dualThemeStyles = `
   --accent-lime-active: #1F2937;
   --accent-violet: #A78BFA;
   --accent-violet-bg: #F5F3FF;
-  --stat-bg-1: #F8FAFC;
-  --stat-bg-2: #F0FDF4;
-  --stat-bg-3: #EFF6FF;
-  --stat-bg-4: #FFFBEB;
+  --stat-bg-1: var(--bg-card);
+  --stat-bg-2: var(--bg-card);
+  --stat-bg-3: var(--bg-card);
+  --stat-bg-4: var(--bg-card);
   --stat-dot-1: #64748B;
   --stat-dot-2: #84CC16;
   --stat-dot-3: #3B82F6;
@@ -1591,10 +1579,10 @@ const dualThemeStyles = `
   --accent-lime-active: #18181B;
   --accent-violet: #A78BFA;
   --accent-violet-bg: #2E1F4D;
-  --stat-bg-1: #202024;
-  --stat-bg-2: #1B2B1B;
-  --stat-bg-3: #1A2536;
-  --stat-bg-4: #2D2316;
+  --stat-bg-1: var(--bg-card);
+  --stat-bg-2: var(--bg-card);
+  --stat-bg-3: var(--bg-card);
+  --stat-bg-4: var(--bg-card);
   --stat-dot-1: #A1A1AA;
   --stat-dot-2: #BEF264;
   --stat-dot-3: #60A5FA;
@@ -2225,56 +2213,84 @@ const dualThemeStyles = `
 .nd-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .nd-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .nd-stats-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .nd-stat-card {
-  border-radius: 18px;
-  padding: 20px 22px;
+  background: var(--bg-card);
+  border-radius: 14px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   border: 1px solid var(--border-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.nd-stat-1 { background: var(--stat-bg-1); }
-.nd-stat-2 { background: var(--stat-bg-2); }
-.nd-stat-3 { background: var(--stat-bg-3); }
-.nd-stat-4 { background: var(--stat-bg-4); }
+.nd-stat-card:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+.dark .nd-stat-card:hover,
+:root[data-theme="dark"] .nd-stat-card:hover {
+  border-color: rgba(167, 139, 250, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.nd-stat-1,
+.nd-stat-2,
+.nd-stat-3,
+.nd-stat-4 {
+  background: var(--bg-card);
+}
 
 .nd-stat-card-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
 }
 
-.nd-stat-1 .nd-stat-dot { background: var(--stat-dot-1); color: #fff; }
-.nd-stat-2 .nd-stat-dot { background: var(--stat-dot-2); color: var(--accent-lime-active); }
-.nd-stat-3 .nd-stat-dot { background: var(--stat-dot-3); color: #fff; }
-.nd-stat-4 .nd-stat-dot { background: var(--stat-dot-4); color: #fff; }
+.nd-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
 
 .nd-stat-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+  display: none;
 }
 
 .nd-stat-val {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
   margin-top: 2px;
   color: var(--text-main);
+  font-variant-numeric: tabular-nums;
 }
 
 .nd-stat-card small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
+  line-height: 1.4;
+  opacity: 0.85;
 }
 
 /* Two Column Grid */
