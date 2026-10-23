@@ -7,40 +7,139 @@ const TOTAL_DATASET_IMAGES = 6000;
  * GET /api/admin/overview
  * Returns top-level statistics and dataset progress
  */
+/**
+ * Data fetcher for overview metrics (used by API route and real-time broadcasts)
+ */
+export async function getOverviewData() {
+  const [totalImagesInDb, totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
+    prisma.image.count(),
+    prisma.annotation.count({ where: { status: "COMPLETED" } }),
+    prisma.annotation.count(),
+    prisma.user.count({ where: { role: "ANNOTATOR", isActive: true } }),
+    prisma.assignment.findMany({
+      include: {
+        assignee: {
+          select: { id: true, firstName: true, lastName: true, username: true }
+        }
+      }
+    })
+  ]);
+
+  const totalImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+  const completedImages = totalCompleted;
+  const pendingImages = Math.max(0, totalImages - completedImages);
+  const overallProgress = totalImages > 0 ? Number(((completedImages / totalImages) * 100).toFixed(1)) : 0;
+
+  return {
+    totalImages,
+    totalImagesInDb,
+    completedImages,
+    pendingImages,
+    activeAnnotators: activeAnnotatorsCount,
+    overallProgress,
+    totalAssignments: assignments.length,
+  };
+}
+
+/**
+ * GET /api/admin/overview
+ * Returns top-level statistics and dataset progress
+ */
 export async function getOverview(req, res) {
   try {
-    const [totalImagesInDb, totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
-      prisma.image.count(),
-      prisma.annotation.count({ where: { status: "COMPLETED" } }),
-      prisma.annotation.count(),
-      prisma.user.count({ where: { role: "ANNOTATOR", isActive: true } }),
-      prisma.assignment.findMany({
-        include: {
-          assignee: {
-            select: { id: true, firstName: true, lastName: true, username: true }
-          }
-        }
-      })
-    ]);
-
-    const totalImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
-    const completedImages = totalCompleted;
-    const pendingImages = Math.max(0, totalImages - completedImages);
-    const overallProgress = totalImages > 0 ? Number(((completedImages / totalImages) * 100).toFixed(1)) : 0;
-
-    return res.status(200).json({
-      totalImages,
-      totalImagesInDb,
-      completedImages,
-      pendingImages,
-      activeAnnotators: activeAnnotatorsCount,
-      overallProgress,
-      totalAssignments: assignments.length,
-    });
+    const data = await getOverviewData();
+    return res.status(200).json(data);
   } catch (error) {
     console.error("Admin overview error:", error);
     return res.status(500).json({ message: "Failed to fetch admin overview statistics." });
   }
+}
+
+/**
+ * Data fetcher for annotators list with progress stats
+ */
+export async function getAnnotatorsData() {
+  const annotators = await prisma.user.findMany({
+    where: { role: "ANNOTATOR" },
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      isActive: true,
+      createdAt: true,
+      receivedAssignments: {
+        select: {
+          id: true,
+          startIndex: true,
+          endIndex: true,
+          createdAt: true,
+        },
+        orderBy: { startIndex: "asc" }
+      },
+      _count: {
+        select: {
+          annotations: true,
+        }
+      }
+    },
+    orderBy: { createdAt: "desc" }
+  });
+
+  // Compute range and completed stats for each annotator
+  return await Promise.all(
+    annotators.map(async (u) => {
+      // Total assigned images across all their assignments
+      let totalAssigned = 0;
+      const rangeConditions = [];
+      const ranges = u.receivedAssignments.map((a) => {
+        const count = a.endIndex - a.startIndex + 1;
+        totalAssigned += count;
+        rangeConditions.push({ imageId: { gte: a.startIndex, lte: a.endIndex } });
+        return `${a.startIndex}–${a.endIndex}`;
+      });
+
+      // Count annotations that are COMPLETED either by this user or within their assigned ranges
+      const completedCount = await prisma.annotation.count({
+        where: {
+          status: "COMPLETED",
+          OR: [
+            { userId: u.id },
+            ...(rangeConditions.length > 0 ? rangeConditions : []),
+          ],
+        },
+      });
+
+      const remaining = Math.max(0, totalAssigned - completedCount);
+      const progress = totalAssigned > 0 
+        ? Number(((completedCount / totalAssigned) * 100).toFixed(1)) 
+        : 0;
+
+      let status = "NOT_STARTED";
+      if (completedCount >= totalAssigned && totalAssigned > 0) {
+        status = "COMPLETED";
+      } else if (completedCount > 0) {
+        status = "IN_PROGRESS";
+      }
+
+      return {
+        id: u.id,
+        name: `${u.firstName} ${u.lastName}`.trim() || u.username,
+        username: u.username,
+        email: u.email,
+        isActive: u.isActive,
+        assignedRange: ranges.length > 0 ? ranges.join(", ") : "None",
+        assignments: u.receivedAssignments,
+        assignedCount: totalAssigned,
+        completedCount,
+        remainingCount: remaining,
+        progress,
+        status,
+        createdAt: u.createdAt,
+      };
+    })
+  );
 }
 
 /**
@@ -49,79 +148,7 @@ export async function getOverview(req, res) {
  */
 export async function getAnnotators(req, res) {
   try {
-    const annotators = await prisma.user.findMany({
-      where: { role: "ANNOTATOR" },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isActive: true,
-        createdAt: true,
-        receivedAssignments: {
-          select: {
-            id: true,
-            startIndex: true,
-            endIndex: true,
-            createdAt: true,
-          },
-          orderBy: { startIndex: "asc" }
-        },
-        _count: {
-          select: {
-            annotations: true,
-          }
-        }
-      },
-      orderBy: { createdAt: "desc" }
-    });
-
-    // Compute range and completed stats for each annotator
-    const formatted = await Promise.all(
-      annotators.map(async (u) => {
-        const completedCount = await prisma.annotation.count({
-          where: { userId: u.id, status: "COMPLETED" }
-        });
-
-        // Total assigned images across all their assignments
-        let totalAssigned = 0;
-        const ranges = u.receivedAssignments.map((a) => {
-          const count = a.endIndex - a.startIndex + 1;
-          totalAssigned += count;
-          return `${a.startIndex}–${a.endIndex}`;
-        });
-
-        const remaining = Math.max(0, totalAssigned - completedCount);
-        const progress = totalAssigned > 0 
-          ? Number(((completedCount / totalAssigned) * 100).toFixed(1)) 
-          : 0;
-
-        let status = "NOT_STARTED";
-        if (completedCount >= totalAssigned && totalAssigned > 0) {
-          status = "COMPLETED";
-        } else if (completedCount > 0) {
-          status = "IN_PROGRESS";
-        }
-
-        return {
-          id: u.id,
-          name: `${u.firstName} ${u.lastName}`.trim() || u.username,
-          username: u.username,
-          email: u.email,
-          isActive: u.isActive,
-          assignedRange: ranges.length > 0 ? ranges.join(", ") : "None",
-          assignments: u.receivedAssignments,
-          assignedCount: totalAssigned,
-          completedCount,
-          remainingCount: remaining,
-          progress,
-          status,
-          createdAt: u.createdAt,
-        };
-      })
-    );
-
+    const formatted = await getAnnotatorsData();
     return res.status(200).json({ annotators: formatted });
   } catch (error) {
     console.error("Admin annotators error:", error);

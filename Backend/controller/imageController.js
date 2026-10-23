@@ -2,6 +2,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { r2, bucketName } from "../config/r2.js";
 import prisma from "../config/prisma.js";
+import { getOverviewData, getAnnotatorsData } from "./adminController.js";
 
 /**
  * GET /api/images/assigned
@@ -205,11 +206,24 @@ export async function getAssignedImages(req, res) {
 export async function saveAnnotation(req, res) {
   try {
     const { imageId, correctedContent, status = "COMPLETED" } = req.body;
-    const userId = req.user.userId;
+    let userId = req.user.userId;
 
     const imgId = parseInt(imageId, 10);
     if (isNaN(imgId)) {
       return res.status(400).json({ message: "Valid numeric imageId is required." });
+    }
+
+    // If an Admin saves an image that is assigned to an annotator, credit the assigned annotator
+    if (req.user.role === "ADMIN") {
+      const assignment = await prisma.assignment.findFirst({
+        where: {
+          startIndex: { lte: imgId },
+          endIndex: { gte: imgId },
+        },
+      });
+      if (assignment?.assigneeId) {
+        userId = assignment.assigneeId;
+      }
     }
 
     // Verify image exists
@@ -253,6 +267,28 @@ export async function saveAnnotation(req, res) {
       });
     } catch (historyErr) {
       console.warn("Could not write annotation history:", historyErr.message);
+    }
+
+    // Notify connected clients (e.g. Admin Dashboard) in real-time with updated stats
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        const [freshOverview, freshAnnotators] = await Promise.all([
+          getOverviewData().catch(() => null),
+          getAnnotatorsData().catch(() => null),
+        ]);
+
+        io.emit("annotation_saved", {
+          userId,
+          imageId: imgId,
+          status: status || "COMPLETED",
+          overview: freshOverview,
+          annotators: freshAnnotators,
+          timestamp: new Date(),
+        });
+      }
+    } catch (socketErr) {
+      console.warn("Could not emit Socket.IO event:", socketErr.message);
     }
 
     return res.status(200).json({

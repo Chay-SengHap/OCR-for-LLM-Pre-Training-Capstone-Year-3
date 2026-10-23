@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, Legend
 } from "recharts";
@@ -11,6 +11,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../../api.js";
+import { socket } from "../../socket.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 
@@ -90,14 +91,24 @@ export default function Dashboard() {
     deduplicate: true,
   });
 
-  // Fetch real data from backend API
+  // Fetch real data from backend API (with cache-busting to prevent stale 304 responses)
   const fetchBackendData = async () => {
     setLoading(true);
     try {
+      const ts = Date.now();
       const [overviewRes, annotatorsRes, assignmentsRes] = await Promise.all([
-        api.get("/admin/overview").catch(() => null),
-        api.get("/admin/annotators").catch(() => null),
-        api.get("/admin/assignments").catch(() => null),
+        api.get("/admin/overview", { params: { _t: ts } }).catch((err) => {
+          console.error("Failed to fetch /admin/overview:", err);
+          return null;
+        }),
+        api.get("/admin/annotators", { params: { _t: ts } }).catch((err) => {
+          console.error("Failed to fetch /admin/annotators:", err);
+          return null;
+        }),
+        api.get("/admin/assignments", { params: { _t: ts } }).catch((err) => {
+          console.error("Failed to fetch /admin/assignments:", err);
+          return null;
+        }),
       ]);
 
       if (overviewRes?.data) {
@@ -117,8 +128,45 @@ export default function Dashboard() {
     }
   };
 
+  // Real-time updates with debounce
+  const debounceTimerRef = useRef(null);
+
   useEffect(() => {
     fetchBackendData();
+
+    const handleAnnotationSaved = (data) => {
+      console.log("[Socket.IO] annotation_saved event received:", data);
+
+      // 1. Immediately apply fresh stats from WebSocket payload (0ms lag!)
+      if (data?.overview) {
+        setOverviewStats(data.overview);
+      }
+      if (Array.isArray(data?.annotators) && data.annotators.length > 0) {
+        setAnnotators(data.annotators);
+      }
+
+      // 2. Debounced background sync for all other tables/assignments
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+
+      debounceTimerRef.current = setTimeout(() => {
+        fetchBackendData();
+        toast.success("Annotator progress updated in real time", {
+          id: "realtime-progress-toast",
+          duration: 2500,
+        });
+      }, 800);
+    };
+
+    socket.on("annotation_saved", handleAnnotationSaved);
+
+    return () => {
+      socket.off("annotation_saved", handleAnnotationSaved);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
   }, []);
 
   // Dynamic calculations derived from database records
@@ -198,6 +246,11 @@ export default function Dashboard() {
       Remaining: a.remainingCount || 0,
       Total: a.assignedCount || 0,
     }));
+  }, [annotators]);
+
+  // Dynamic key to force Recharts to redraw bars in real time when WebSocket pushes new counts
+  const chartKey = useMemo(() => {
+    return `chart-${annotators.map((a) => `${a.id || a.username}:${a.completedCount || 0}`).join("-")}`;
   }, [annotators]);
 
   // Handle Logout
@@ -609,7 +662,7 @@ export default function Dashboard() {
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height={240}>
-                      <BarChart data={chartData} barGap={6} margin={{ top: 12, right: 16, left: -16, bottom: 4 }}>
+                      <BarChart key={chartKey} data={chartData} barGap={6} margin={{ top: 12, right: 16, left: -16, bottom: 4 }}>
                         <CartesianGrid vertical={false} strokeDasharray="3 4" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#6B7280" }} />
@@ -629,12 +682,16 @@ export default function Dashboard() {
                           fill={isDark ? "#BEF264" : "#84CC16"}
                           radius={[4, 4, 0, 0]}
                           barSize={18}
+                          isAnimationActive={true}
+                          animationDuration={350}
                         />
                         <Bar
                           dataKey="Remaining"
                           fill={isDark ? "#A78BFA" : "#CBD5E1"}
                           radius={[4, 4, 0, 0]}
                           barSize={18}
+                          isAnimationActive={true}
+                          animationDuration={350}
                         />
                       </BarChart>
                     </ResponsiveContainer>
@@ -1043,7 +1100,7 @@ export default function Dashboard() {
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                      <BarChart key={`analytics-${chartKey}`} data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#3F3F46" : "#E5E7EB"} />
                         <XAxis dataKey="name" tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
                         <YAxis tick={{ fill: isDark ? "#A1A1AA" : "#6B7280", fontSize: 12 }} />
@@ -1062,12 +1119,16 @@ export default function Dashboard() {
                           fill={isDark ? "#BEF264" : "#84CC16"}
                           name="Completed Annotations"
                           radius={[4, 4, 0, 0]}
+                          isAnimationActive={true}
+                          animationDuration={350}
                         />
                         <Bar
                           dataKey="Remaining"
                           fill={isDark ? "#A78BFA" : "#CBD5E1"}
                           name="Remaining Assigned"
                           radius={[4, 4, 0, 0]}
+                          isAnimationActive={true}
+                          animationDuration={350}
                         />
                       </BarChart>
                     </ResponsiveContainer>
