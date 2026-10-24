@@ -4,6 +4,31 @@ import { r2, bucketName } from "../config/r2.js";
 import prisma from "../config/prisma.js";
 import { getOverviewData, getAnnotatorsData } from "./adminController.js";
 
+// In-memory cache for presigned URLs (key: image path, value: { url, expiresAt })
+// Reuses the exact same URL string for 12 hours and sets ResponseCacheControl for 24h browser caching
+const presignedUrlCache = new Map();
+
+async function getStablePresignedUrl(imagePath) {
+  const cached = presignedUrlCache.get(imagePath);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+
+  const command = new GetObjectCommand({
+    Bucket: bucketName,
+    Key: imagePath,
+    ResponseCacheControl: "private, max-age=86400", // Instructs annotator browser to cache locally for 24h
+  });
+
+  const url = await getSignedUrl(r2, command, { expiresIn: 86400 }); // 24-hour token
+  // Cache for 12 hours in server memory
+  presignedUrlCache.set(imagePath, {
+    url,
+    expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+  });
+  return url;
+}
+
 /**
  * GET /api/images/assigned
  * Fetches images assigned to the logged-in annotator (5 at a time),
@@ -138,16 +163,12 @@ export async function getAssignedImages(req, res) {
       take: limit,
     });
 
-    // 6. Generate Cloudflare R2 presigned URLs
+    // 6. Generate Cloudflare R2 presigned URLs (cached & stable)
     const items = await Promise.all(
       images.map(async (img) => {
         let imageUrl = "";
         try {
-          const command = new GetObjectCommand({
-            Bucket: bucketName,
-            Key: img.path,
-          });
-          imageUrl = await getSignedUrl(r2, command, { expiresIn: 3600 });
+          imageUrl = await getStablePresignedUrl(img.path);
         } catch (r2Err) {
           console.error(`Error generating R2 signed URL for ${img.path}:`, r2Err.message);
         }

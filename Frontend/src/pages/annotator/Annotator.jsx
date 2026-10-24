@@ -45,6 +45,13 @@ export const Annotator = () => {
     const dragStartRef = useRef({ x: 0, y: 0 });
     const panStartRef = useRef({ x: 0, y: 0 });
 
+    // In-memory tab cache (lives purely in RAM during active browser session)
+    // Avoids redundant network and Cloudflare R2 requests when switching between 'unsaved' and 'saved'
+    const tabsCacheRef = useRef({
+        unsaved: null,
+        saved: null,
+    });
+
     // Load assigned images from Backend API & Cloudflare R2
     // If isAppend is true, newly fetched images are appended to items (they do NOT replace or wipe out previous ones)
     const loadImages = useCallback(async ({
@@ -78,7 +85,17 @@ export const Annotator = () => {
                 setItems((prevItems) => {
                     const existingIds = new Set(prevItems.map((it) => it.id));
                     const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
-                    return [...prevItems, ...uniqueNew];
+                    const updated = [...prevItems, ...uniqueNew];
+                    // Update in-memory tab cache with appended items
+                    if (!search.trim()) {
+                        tabsCacheRef.current[targetFilter] = {
+                            items: updated,
+                            page: targetPage,
+                            pagination: data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 },
+                            activeKey: selectFirstNew && fetched.length > 0 ? fetched[0].id : activeKey,
+                        };
+                    }
+                    return updated;
                 });
 
                 if (selectFirstNew && fetched.length > 0) {
@@ -86,13 +103,25 @@ export const Annotator = () => {
                 }
             } else {
                 setItems(fetched);
+                let nextActiveKey = null;
                 if (fetched.length > 0) {
                     setActiveKey((prevKey) => {
                         const stillExists = fetched.some((it) => it.id === prevKey);
-                        return stillExists ? prevKey : fetched[0].id;
+                        nextActiveKey = stillExists ? prevKey : fetched[0].id;
+                        return nextActiveKey;
                     });
                 } else {
                     setActiveKey(null);
+                }
+
+                // Cache page 1 in memory for this filter
+                if (!search.trim()) {
+                    tabsCacheRef.current[targetFilter] = {
+                        items: fetched,
+                        page: targetPage,
+                        pagination: data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 },
+                        activeKey: nextActiveKey || (fetched[0]?.id ?? null),
+                    };
                 }
             }
 
@@ -118,12 +147,35 @@ export const Annotator = () => {
             setLoading(false);
             setLoadingMore(false);
         }
-    }, [filter, searchQuery, currentUser?.role]);
+    }, [filter, searchQuery, currentUser?.role, activeKey]);
 
-    // Handle filter tab click (resets list to page 1 for the new filter)
+    // Handle filter tab click (switches tab, restoring from in-memory cache if available with 0 network calls)
     const handleFilterChange = (newFilter) => {
         if (newFilter === filter) return;
+
+        // 1. Save current active tab state into in-memory cache before leaving
+        if (!searchQuery.trim()) {
+            tabsCacheRef.current[filter] = {
+                items,
+                page,
+                pagination,
+                activeKey,
+            };
+        }
+
         setFilter(newFilter);
+
+        // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
+        if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
+            const cached = tabsCacheRef.current[newFilter];
+            setItems(cached.items || []);
+            setPage(cached.page || 1);
+            setPagination(cached.pagination || { page: 1, limit: 5, totalFiltered: 0, totalPages: 1 });
+            setActiveKey(cached.activeKey);
+            return;
+        }
+
+        // 3. Otherwise, fetch page 1 from backend for the first time
         setPage(1);
         loadImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, search: searchQuery });
     };
@@ -188,19 +240,37 @@ export const Annotator = () => {
             });
 
             // Update item locally
+            const updatedActiveItem = {
+                ...activeItem,
+                corrected_output: transcription,
+                corrected: true,
+                status: 'COMPLETED',
+            };
+
             setItems((prevItems) =>
                 prevItems.map((item) => {
                     if (item.id === activeItem.id) {
-                        return {
-                            ...item,
-                            corrected_output: transcription,
-                            corrected: true,
-                            status: 'COMPLETED',
-                        };
+                        return updatedActiveItem;
                     }
                     return item;
                 })
             );
+
+            // Synchronize in-memory tab cache so switching to 'saved' tab immediately includes it
+            if (tabsCacheRef.current.unsaved?.items) {
+                tabsCacheRef.current.unsaved.items = tabsCacheRef.current.unsaved.items.map((it) =>
+                    it.id === activeItem.id ? updatedActiveItem : it
+                );
+            }
+
+            if (tabsCacheRef.current.saved?.items) {
+                const existingIdx = tabsCacheRef.current.saved.items.findIndex((it) => it.id === activeItem.id);
+                if (existingIdx >= 0) {
+                    tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
+                } else {
+                    tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                }
+            }
 
             // Update global stats
             setStats((prev) => ({
@@ -582,6 +652,8 @@ export const Annotator = () => {
                                             src={item.imageUrl}
                                             alt={`Image ${item.id}`}
                                             className="sidebar-item-thumb"
+                                            loading="lazy"
+                                            decoding="async"
                                             onError={(e) => {
                                                 e.target.style.opacity = '0.3';
                                             }}

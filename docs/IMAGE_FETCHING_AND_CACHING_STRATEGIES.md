@@ -137,3 +137,16 @@ For maximum security and complete peace of mind regarding the Cloudflare free ti
 
 1. **Deploy Approach B on the Backend:** Protects data behind JWT authentication; ensures each unique image is downloaded from Cloudflare R2 at most once.
 2. **Deploy Approach C on the Frontend:** Gives annotators an instant, lag-free UI experience when switching tabs or reviewing corrected pages.
+
+---
+
+## 4. Implementation Status
+
+✅ **Active & Implemented:**
+- In-memory tab caching (`tabsCacheRef`) deployed in [`Frontend/src/pages/annotator/Annotator.jsx`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/annotator/Annotator.jsx).
+- Stable 12-hour Presigned URL caching with `ResponseCacheControl: "private, max-age=86400"` deployed in [`Backend/controller/imageController.js`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Backend/controller/imageController.js).
+- Thumbnail lazy loading (`loading="lazy"`) added to the annotator sidebar.
+
+Detailed architecture, code snippets, and verification steps are documented in:  
+📄 [`docs/IN_MEMORY_CACHING_IMPLEMENTATION.md`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/docs/IN_MEMORY_CACHING_IMPLEMENTATION.md)
+
