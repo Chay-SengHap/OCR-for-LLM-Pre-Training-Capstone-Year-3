@@ -5,7 +5,7 @@ import prisma from "../config/prisma.js";
 import { getOverviewData, getAnnotatorsData } from "./adminController.js";
 
 // In-memory cache for presigned URLs (key: image path, value: { url, expiresAt })
-// Reuses the exact same URL string for 12 hours and sets ResponseCacheControl for 24h browser caching
+// Reuses the exact same URL string for 3.5 hours and sets ResponseCacheControl for 4h browser caching
 const presignedUrlCache = new Map();
 
 async function getStablePresignedUrl(imagePath) {
@@ -17,28 +17,29 @@ async function getStablePresignedUrl(imagePath) {
   const command = new GetObjectCommand({
     Bucket: bucketName,
     Key: imagePath,
-    ResponseCacheControl: "private, max-age=86400", // Instructs annotator browser to cache locally for 24h
+    ResponseCacheControl: "private, max-age=14400", // Instructs annotator browser to cache locally for 4h
   });
 
-  const url = await getSignedUrl(r2, command, { expiresIn: 86400 }); // 24-hour token
-  // Cache for 12 hours in server memory
+  const url = await getSignedUrl(r2, command, { expiresIn: 14400 }); // 4-hour token
+  // Cache for 3.5 hours in server memory to ensure URLs are refreshed before 4h browser expiry
   presignedUrlCache.set(imagePath, {
     url,
-    expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+    expiresAt: Date.now() + 3.5 * 60 * 60 * 1000,
   });
   return url;
 }
 
 /**
  * GET /api/images/assigned
- * Fetches images assigned to the logged-in annotator (5 at a time),
+ * Fetches images assigned to the logged-in annotator (10 at a time),
  * generates Cloudflare R2 presigned URLs, and includes OCR content and annotation status.
  */
 export async function getAssignedImages(req, res) {
   try {
     const userId = req.user.userId;
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.max(1, parseInt(req.query.limit, 10) || 5);
+    // Enforce strict server ceiling of 15 to prevent mass-scraping of assigned images
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 10), 15);
     const filter = req.query.filter || "all"; // "all" | "unsaved" | "saved"
     const search = (req.query.search || "").trim();
 
@@ -95,19 +96,7 @@ export async function getAssignedImages(req, res) {
       id: { gte: a.startIndex, lte: a.endIndex },
     }));
 
-    // 2. Calculate overall stats for this annotator's assigned ranges
-    const totalAssigned = await prisma.image.count({
-      where: { OR: rangeConditions },
-    });
-
-    const completedCount = await prisma.annotation.count({
-      where: {
-        status: "COMPLETED",
-        image: { OR: rangeConditions },
-      },
-    });
-
-    // 3. Build query filter based on tab (all, unsaved, saved) and search
+    // 2. Build query filter based on tab (all, unsaved, saved) and search
     let whereCondition = {};
     if (filter === "saved") {
       whereCondition = {
@@ -149,19 +138,28 @@ export async function getAssignedImages(req, res) {
       };
     }
 
-    // 4. Count total matching filtered criteria
-    const totalFiltered = await prisma.image.count({ where: whereCondition });
-
-    // 5. Fetch page of images (5 per page)
-    const images = await prisma.image.findMany({
-      where: whereCondition,
-      include: {
-        annotation: true,
-      },
-      orderBy: { id: "asc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    // 3. Parallelize all 4 database queries via Promise.all to eliminate sequential network waterfall
+    const [totalAssigned, completedCount, totalFiltered, images] = await Promise.all([
+      prisma.image.count({
+        where: { OR: rangeConditions },
+      }),
+      prisma.annotation.count({
+        where: {
+          status: "COMPLETED",
+          image: { OR: rangeConditions },
+        },
+      }),
+      prisma.image.count({ where: whereCondition }),
+      prisma.image.findMany({
+        where: whereCondition,
+        include: {
+          annotation: true,
+        },
+        orderBy: { id: "asc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
 
     // 6. Generate Cloudflare R2 presigned URLs (cached & stable)
     const items = await Promise.all(

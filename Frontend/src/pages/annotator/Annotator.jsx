@@ -17,11 +17,12 @@ export const Annotator = () => {
     const [filter, setFilter] = useState('unsaved'); // 'unsaved' | 'saved'
     const [searchQuery, setSearchQuery] = useState('');
     const [page, setPage] = useState(1);
-    const [pagination, setPagination] = useState({ page: 1, limit: 5, totalFiltered: 0, totalPages: 1 });
+    const [pagination, setPagination] = useState({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
     const [stats, setStats] = useState({ total: 0, completed: 0, unsaved: 0 });
     const [assignedRanges, setAssignedRanges] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [autoFetchCount, setAutoFetchCount] = useState(0);
 
     // Editing State
     const [transcription, setTranscription] = useState('');
@@ -45,6 +46,9 @@ export const Annotator = () => {
     const isDraggingRef = useRef(false);
     const dragStartRef = useRef({ x: 0, y: 0 });
     const panStartRef = useRef({ x: 0, y: 0 });
+    const sentinelRef = useRef(null);
+    const lastFetchTimeRef = useRef(0);
+    const autoFetchCountRef = useRef(0);
 
     // In-memory tab cache (lives purely in RAM during active browser session)
     // Avoids redundant network and Cloudflare R2 requests when switching between 'unsaved' and 'saved'
@@ -72,7 +76,7 @@ export const Annotator = () => {
             const res = await api.get('/images/assigned', {
                 params: {
                     page: targetPage,
-                    limit: 5,
+                    limit: 10,
                     filter: targetFilter,
                     search: search.trim(),
                 },
@@ -92,7 +96,7 @@ export const Annotator = () => {
                         tabsCacheRef.current[targetFilter] = {
                             items: updated,
                             page: targetPage,
-                            pagination: data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 },
+                            pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
                             activeKey: selectFirstNew && fetched.length > 0 ? fetched[0].id : activeKey,
                         };
                     }
@@ -120,14 +124,14 @@ export const Annotator = () => {
                     tabsCacheRef.current[targetFilter] = {
                         items: fetched,
                         page: targetPage,
-                        pagination: data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 },
+                        pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
                         activeKey: nextActiveKey || (fetched[0]?.id ?? null),
                     };
                 }
             }
 
             setPage(targetPage);
-            setPagination(data.pagination || { page: targetPage, limit: 5, totalFiltered: 0, totalPages: 1 });
+            setPagination(data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 });
             if (data.stats) setStats(data.stats);
             if (data.assignments) {
                 setAssignedRanges(
@@ -165,13 +169,15 @@ export const Annotator = () => {
         }
 
         setFilter(newFilter);
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
 
         // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
         if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
             const cached = tabsCacheRef.current[newFilter];
             setItems(cached.items || []);
             setPage(cached.page || 1);
-            setPagination(cached.pagination || { page: 1, limit: 5, totalFiltered: 0, totalPages: 1 });
+            setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
             setActiveKey(cached.activeKey);
             return;
         }
@@ -181,8 +187,8 @@ export const Annotator = () => {
         loadImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, search: searchQuery });
     };
 
-    // Load next 5 images without disappearing existing ones
-    const handleLoadNext5 = useCallback(async (autoSelectFirst = false) => {
+    // Load next batch of images without disappearing existing ones
+    const handleLoadNext = useCallback(async (autoSelectFirst = false) => {
         if (loadingMore || loading) return;
         const nextPage = page + 1;
         await loadImages({
@@ -194,13 +200,20 @@ export const Annotator = () => {
         });
     }, [loadingMore, loading, page, loadImages, filter, searchQuery]);
 
+    const handleLoadNext5 = handleLoadNext; // Backward-compatibility alias
+
     // Initial load on mount
     useEffect(() => {
         loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
     }, []);
 
-    // Search with debounce
+    // Search with debounce (skips redundant duplicate fetch on initial mount)
+    const isFirstSearchRef = useRef(true);
     useEffect(() => {
+        if (isFirstSearchRef.current) {
+            isFirstSearchRef.current = false;
+            return;
+        }
         const handler = setTimeout(() => {
             setPage(1);
             loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
@@ -504,20 +517,90 @@ export const Annotator = () => {
     const canLoadMore = items.length < (pagination.totalFiltered || 0);
     const hasNextItem = (activeIndex >= 0 && activeIndex < items.length - 1) || canLoadMore;
 
+    // Background speculative preloading of Image N + 1 into browser cache
+    useEffect(() => {
+        if (!activeItem || items.length === 0) return;
+        const currentIndex = items.findIndex((it) => it.id === activeItem.id);
+        if (currentIndex >= 0 && currentIndex < items.length - 1) {
+            const nextItem = items[currentIndex + 1];
+            if (nextItem?.imageUrl) {
+                const prefetchImg = new Image();
+                prefetchImg.src = nextItem.imageUrl;
+            }
+        }
+    }, [activeItem?.id, items]);
+
+    // Stale URL resilience: silently re-fetch a fresh presigned URL if an image fails to load (e.g. after 4h expiry)
+    const handleImageError = useCallback(async (failedItem) => {
+        if (!failedItem?.id) return;
+        try {
+            const res = await api.get('/images/assigned', {
+                params: { page: 1, limit: 1, search: String(failedItem.id) },
+            });
+            const refreshed = res.data?.items?.[0];
+            if (refreshed?.imageUrl && refreshed.imageUrl !== failedItem.imageUrl) {
+                setItems((prev) =>
+                    prev.map((it) => (it.id === failedItem.id ? { ...it, imageUrl: refreshed.imageUrl } : it))
+                );
+            }
+        } catch (err) {
+            console.warn('Could not auto-refresh stale presigned URL for image #', failedItem.id, err);
+        }
+    }, []);
+
+    // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
+    useEffect(() => {
+        const sentinel = sentinelRef.current;
+        if (!sentinel || !canLoadMore || loadingMore || loading) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const now = Date.now();
+                // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
+                if (now - lastFetchTimeRef.current < 700) return;
+
+                // 2. Cap: pause after 3 consecutive auto-loads without annotator interaction
+                if (autoFetchCountRef.current >= 3) return;
+
+                if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
+                    lastFetchTimeRef.current = now;
+                    autoFetchCountRef.current += 1;
+                    setAutoFetchCount(autoFetchCountRef.current);
+                    handleLoadNext(false);
+                }
+            },
+            {
+                root: null,
+                rootMargin: '100px',
+                threshold: 0.1,
+            }
+        );
+
+        observer.observe(sentinel);
+        return () => {
+            observer.unobserve(sentinel);
+            observer.disconnect();
+        };
+    }, [canLoadMore, loadingMore, loading, handleLoadNext]);
+
     const goToPrevItem = () => {
         if (hasPrevItem) {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
             // Instant navigation to previous image from memory cache (no refetch)
             setActiveKey(items[activeIndex - 1].id);
         }
     };
 
     const goToNextItem = async () => {
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
         if (activeIndex >= 0 && activeIndex < items.length - 1) {
             // Instant navigation to next already-loaded image (no refetch)
             setActiveKey(items[activeIndex + 1].id);
         } else if (canLoadMore) {
-            // At the end of currently loaded batch: fetch next 5 and activate the next image
-            await handleLoadNext5(true);
+            // At the end of currently loaded batch: fetch next batch and activate the next image
+            await handleLoadNext(true);
         } else {
             toast('You have reached the last assigned image.', { icon: 'ℹ️' });
         }
@@ -647,7 +730,11 @@ export const Annotator = () => {
                                     <div
                                         key={item.id}
                                         className={`sidebar-item ${isActive ? 'active' : ''}`}
-                                        onClick={() => setActiveKey(item.id)}
+                                        onClick={() => {
+                                            autoFetchCountRef.current = 0;
+                                            setAutoFetchCount(0);
+                                            setActiveKey(item.id);
+                                        }}
                                     >
                                         <img
                                             src={item.imageUrl}
@@ -655,7 +742,11 @@ export const Annotator = () => {
                                             className="sidebar-item-thumb"
                                             loading="lazy"
                                             decoding="async"
+                                            fetchPriority="low"
+                                            draggable={false}
+                                            onContextMenu={(e) => e.preventDefault()}
                                             onError={(e) => {
+                                                handleImageError(item);
                                                 e.target.style.opacity = '0.3';
                                             }}
                                         />
@@ -675,31 +766,52 @@ export const Annotator = () => {
                                 );
                             })
                         )}
+
+                        {/* Sentinel element observed by IntersectionObserver for automatic infinite scroll */}
+                        {canLoadMore && (
+                            <div ref={sentinelRef} className="sidebar-scroll-sentinel">
+                                {loadingMore && (
+                                    <div className="sentinel-loading">
+                                        <span className="load-more-spinner" />
+                                        <span className="text-xs opacity-75">Loading next batch…</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
-                    {/* Cumulative pagination: load next 5 without disappearing earlier images */}
+                    {/* Cumulative pagination: load next 10 without disappearing earlier images */}
                     <div className="sidebar-pagination">
                         <div className="sidebar-count-info">
                             <span>
                                 Loaded <strong>{items.length}</strong> of <strong>{pagination.totalFiltered}</strong>
                             </span>
-                            <span className="text-xs opacity-60">5 / batch</span>
+                            <span className="text-xs opacity-60">10 / batch</span>
                         </div>
+                        {autoFetchCount >= 3 && canLoadMore && (
+                            <div className="sidebar-auto-paused-notice">
+                                Auto-scroll paused. Click below to continue loading.
+                            </div>
+                        )}
                         {canLoadMore ? (
                             <button
                                 type="button"
                                 className="btn-load-more"
                                 disabled={loadingMore || loading}
-                                onClick={() => handleLoadNext5(false)}
-                                title="Fetch next 5 assigned images without losing previous ones"
+                                onClick={() => {
+                                    autoFetchCountRef.current = 0;
+                                    setAutoFetchCount(0);
+                                    handleLoadNext(false);
+                                }}
+                                title="Fetch next 10 assigned images without losing previous ones"
                             >
                                 {loadingMore ? (
                                     <>
                                         <span className="load-more-spinner" />
-                                        Loading next 5…
+                                        Loading next 10…
                                     </>
                                 ) : (
-                                    <>+ Load Next 5 Images</>
+                                    <>+ Load Next 10 Images</>
                                 )}
                             </button>
                         ) : pagination.totalFiltered > 0 ? (
@@ -774,6 +886,7 @@ export const Annotator = () => {
                                     ref={viewerImgPanelRef}
                                     onMouseDown={handleMouseDownPan}
                                     onDoubleClick={handleCanvasDoubleClick}
+                                    onContextMenu={(e) => e.preventDefault()}
                                 >
                                     <div className="viewer-hint-badge">
                                         <span>Scroll to zoom</span>
@@ -794,10 +907,13 @@ export const Annotator = () => {
                                                 src={activeItem.imageUrl}
                                                 alt={`Image ${activeItem.id}`}
                                                 className="viewer-img"
+                                                fetchPriority="high"
                                                 draggable={false}
                                                 onDragStart={(e) => e.preventDefault()}
+                                                onContextMenu={(e) => e.preventDefault()}
                                                 onError={(e) => {
-                                                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Unavailable</text></svg>';
+                                                    handleImageError(activeItem);
+                                                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Refreshing…</text></svg>';
                                                 }}
                                             />
                                         ) : (

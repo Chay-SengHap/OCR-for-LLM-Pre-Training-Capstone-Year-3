@@ -347,6 +347,39 @@
     padding: 4px 0;
 }
 
+.sidebar-scroll-sentinel {
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 6px 0;
+}
+
+.sentinel-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.sentinel-loading .load-more-spinner {
+    border-color: rgba(140, 140, 140, 0.25);
+    border-top-color: var(--brand);
+}
+
+.sidebar-auto-paused-notice {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    padding: 5px 8px;
+    background: color-mix(in srgb, var(--chip) 70%, transparent);
+    border: 1px dashed var(--line);
+    border-radius: 6px;
+    margin-bottom: 4px;
+    animation: fadeIn 0.2s ease-in;
+}
+
 /* Main Workspace */
 .annotator-main {
     flex: 1;
