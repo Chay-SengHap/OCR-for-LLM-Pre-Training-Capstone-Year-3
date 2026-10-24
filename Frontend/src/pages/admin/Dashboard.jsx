@@ -14,6 +14,8 @@ import api from "../../api.js";
 import { socket } from "../../socket.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { useTranslation } from "react-i18next";
+import LanguageToggle from "../../components/LanguageToggle.jsx";
 
 const DEFAULT_TOTAL_IMAGES = 6000;
 
@@ -42,6 +44,7 @@ function Avatar({ name, size = 32 }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { user: currentUser, logoutUser } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
@@ -450,14 +453,14 @@ export default function Dashboard() {
               onClick={() => setActiveTab("overview")}
             >
               <LayoutDashboard size={18} strokeWidth={2.2} />
-              <span>Overview</span>
+              <span>{t('dashboard.overview')}</span>
             </button>
             <button
               className={`nd-nav-btn ${activeTab === "annotators" ? "is-active" : ""}`}
               onClick={() => setActiveTab("annotators")}
             >
               <Users size={18} strokeWidth={2.2} />
-              <span>Annotators</span>
+              <span>{t('dashboard.annotators')}</span>
               <span className="nd-badge-count">{annotators.length}</span>
             </button>
             <button
@@ -465,7 +468,7 @@ export default function Dashboard() {
               onClick={() => setActiveTab("assignments")}
             >
               <Layers size={18} strokeWidth={2.2} />
-              <span>Image Ranges</span>
+              <span>{t('dashboard.imageRanges')}</span>
               <span className="nd-badge-count">{assignments.length}</span>
             </button>
             <button
@@ -473,28 +476,28 @@ export default function Dashboard() {
               onClick={() => setActiveTab("statistics")}
             >
               <BarChart3 size={18} strokeWidth={2.2} />
-              <span>Statistics</span>
+              <span>{t('dashboard.statistics')}</span>
             </button>
           </nav>
           <div className="nd-sidebar-quick">
             <div className="nd-quick-card">
               <div className="nd-quick-header">
                 <Database size={15} className="nd-quick-icon" />
-                <span>Dataset Status</span>
+                <span>{t('dashboard.datasetStatus')}</span>
               </div>
               <div className="nd-quick-body">
                 <div className="nd-quick-stat">
                   <strong>{uniqueCompletedImages.toLocaleString()}</strong>
-                  <span className="nd-quick-sub">/ {totalDatasetImages.toLocaleString()} images</span>
+                  <span className="nd-quick-sub">/ {totalDatasetImages.toLocaleString()} {t('dashboard.images')}</span>
                 </div>
                 <div className="nd-progress-track">
                   <div className="nd-progress-fill" style={{ width: `${overallProgressPercentage}%` }} />
                 </div>
-                <span className="nd-quick-pct">{overallProgressPercentage}% Ground Truth</span>
+                <span className="nd-quick-pct">{overallProgressPercentage}% {t('dashboard.groundTruth')}</span>
               </div>
               <button className="nd-btn-export-quick" onClick={() => setIsExportJsonlOpen(true)}>
                 <Download size={13} />
-                Export JSONL
+                {t('dashboard.exportJsonl')}
               </button>
             </div>
           </div>
@@ -504,7 +507,7 @@ export default function Dashboard() {
               <Avatar name={`${currentUser.firstName} ${currentUser.lastName}`} size={38} />
               <div className="nd-admin-info">
                 <strong>{currentUser.firstName} {currentUser.lastName}</strong>
-                <small className="nd-role-tag">SYSTEM ADMIN</small>
+                <small className="nd-role-tag">{t('dashboard.systemAdmin')}</small>
               </div>
             </div>
 
@@ -515,12 +518,12 @@ export default function Dashboard() {
                 title={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
               >
                 {isDark ? <Sun size={15} /> : <Moon size={15} />}
-                <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
+                <span>{isDark ? t('common.lightMode') : t('common.darkMode')}</span>
               </button>
 
               <button className="nd-nav-btn nd-logout-btn" onClick={handleLogout}>
                 <LogOut size={16} strokeWidth={2} />
-                <span>Sign Out</span>
+                <span>{t('common.signOut')}</span>
               </button>
             </div>
           </div>
@@ -532,21 +535,25 @@ export default function Dashboard() {
           <header className="nd-topbar">
             <div>
               <div className="nd-breadcrumbs">
-                <span>OCR Management</span>
+                <span>{t('dashboard.ocrManagement')}</span>
                 <span className="nd-crumb-sep">/</span>
                 <span className="nd-crumb-active">
-                  {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+                  {activeTab === "overview" && t('dashboard.overview')}
+                  {activeTab === "annotators" && t('dashboard.annotators')}
+                  {activeTab === "assignments" && t('dashboard.imageRanges')}
+                  {activeTab === "statistics" && t('dashboard.statistics')}
                 </span>
               </div>
               <h1 className="nd-page-title">
-                {activeTab === "overview" && "OCR Dataset Overview"}
-                {activeTab === "annotators" && "Annotator Team Management"}
-                {activeTab === "assignments" && "Image Range Assignments"}
-                {activeTab === "statistics" && "Annotation Progress Analytics"}
+                {activeTab === "overview" && t('dashboard.overviewTitle')}
+                {activeTab === "annotators" && t('dashboard.annotatorsTitle')}
+                {activeTab === "assignments" && t('dashboard.assignmentsTitle')}
+                {activeTab === "statistics" && t('dashboard.statisticsTitle')}
               </h1>
             </div>
 
             <div className="nd-topbar-actions">
+              <LanguageToggle />
               <button
                 className="nd-btn-outline"
                 onClick={fetchBackendData}
@@ -554,7 +561,7 @@ export default function Dashboard() {
                 title="Refresh latest progress from server"
               >
                 <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-                <span>Sync</span>
+                <span>{t('dashboard.sync')}</span>
               </button>
 
               <button
@@ -562,7 +569,7 @@ export default function Dashboard() {
                 onClick={() => setIsAssignRangeOpen(true)}
               >
                 <Layers size={15} />
-                <span>Assign Range</span>
+                <span>{t('dashboard.assignRange')}</span>
               </button>
 
               <button
@@ -570,7 +577,7 @@ export default function Dashboard() {
                 onClick={() => setIsCreateAnnotatorOpen(true)}
               >
                 <Plus size={15} />
-                <span>New Annotator</span>
+                <span>{t('dashboard.newAnnotator')}</span>
               </button>
 
               <button
@@ -578,7 +585,7 @@ export default function Dashboard() {
                 onClick={() => setIsExportJsonlOpen(true)}
               >
                 <Download size={15} />
-                <span>Export JSONL</span>
+                <span>{t('dashboard.exportJsonl')}</span>
               </button>
             </div>
           </header>
@@ -1611,7 +1618,7 @@ const dualThemeStyles = `
   --tag-unique-text: #15803D;
   --avatar-bg: #E2E8F0;
   --avatar-text: #1E293B;
-  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-family: 'Outfit', 'Kantumruy Pro', 'Koh Santepheap', system-ui, -apple-system, sans-serif;
   color: var(--text-main);
   background: var(--bg-app);
   height: 100vh;
@@ -1621,6 +1628,14 @@ const dualThemeStyles = `
   position: fixed;
   inset: 0;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+:root[data-lang="km"] .nd-root,
+[data-lang="km"] .nd-root,
+:root[data-lang="km"] .nd-root button,
+:root[data-lang="km"] .nd-root input,
+:root[data-lang="km"] .nd-root select {
+  font-family: 'Kantumruy Pro', 'Koh Santepheap', 'Battambang', system-ui, sans-serif !important;
 }
 
 /* Dark Theme */

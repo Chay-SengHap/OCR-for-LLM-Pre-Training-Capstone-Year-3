@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import api from '../../api.js';
 import './Annotator.css';
 import ThemeToggle from '../../components/ThemeToggle';
+import LanguageToggle from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
 
 export const Annotator = () => {
@@ -938,7 +939,8 @@ export const Annotator = () => {
                                             )}
                                         </div>
                                         <span className="save-shortcut-hint">Ctrl + S to save to database</span>
-                                        <div className="text-panel-footer-right">
+                                        <div className="text-panel-footer-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <LanguageToggle />
                                             <ThemeToggle />
                                         </div>
                                     </div>

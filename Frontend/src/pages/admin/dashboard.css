@@ -63,7 +63,12 @@
   overflow: hidden;
   background: var(--surface-0);
   color: var(--ink);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: inherit;
+}
+
+:root[data-lang="km"] .db-shell,
+[data-lang="km"] .db-shell {
+  font-family: 'Kantumruy Pro', 'Koh Santepheap', 'Battambang', system-ui, sans-serif !important;
 }
 
 /* ---------- Sidebar ---------- */
