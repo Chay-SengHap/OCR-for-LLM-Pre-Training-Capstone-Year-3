@@ -1,3 +1,4 @@
+import path from "node:path";
 import bcrypt from "bcryptjs";
 import prisma from "../config/prisma.js";
 
@@ -403,7 +404,8 @@ export async function deleteAssignment(req, res) {
 
 /**
  * GET /api/admin/export-jsonl
- * Export completed Khmer OCR ground truth annotations as JSONL
+ * Export Khmer OCR ground truth annotations as standardized JSONL for LLM/VLM pre-training.
+ * Attributes: book_id, path, content, corrected_output
  */
 export async function exportJsonl(req, res) {
   try {
@@ -413,55 +415,63 @@ export async function exportJsonl(req, res) {
     if (status && status !== "ALL") where.status = status;
     if (annotatorId && annotatorId !== "ALL") where.userId = annotatorId;
 
+    // Single optimized query joining Image
     const annotations = await prisma.annotation.findMany({
       where,
       include: {
-        user: {
-          select: { id: true, firstName: true, lastName: true, username: true }
-        }
+        image: true,
       },
-      orderBy: { imageId: "asc" }
+      orderBy: { imageId: "asc" },
     });
 
-    // Also get image path info if available
-    const imageIds = annotations.map(a => a.imageId);
-    const images = await prisma.image.findMany({
-      where: { id: { in: imageIds } }
-    });
-    const imageMap = new Map(images.map(img => [img.id, img]));
+    let records = [];
+    for (const ann of annotations) {
+      if (!ann.image) continue;
 
-    let records = annotations.map((ann) => {
-      const img = imageMap.get(ann.imageId);
-      const annotatorName = ann.user 
-        ? `${ann.user.firstName} ${ann.user.lastName}`.trim() || ann.user.username 
-        : "unknown";
+      const rawPath = ann.image.path || "";
+      const fileName = path.basename(rawPath);
+      const normalizedPath = `./images/${fileName}`;
 
-      return {
-        image_id: `img_${String(ann.imageId).padStart(6, "0")}`,
-        image_index: ann.imageId,
-        image_url: img?.path || `https://storage.ocr-project.com/images/${ann.imageId}.jpg`,
-        ground_truth_text: ann.correctedContent || img?.content || "",
-        annotator_id: ann.userId || "unassigned",
-        annotator_name: annotatorName,
-        status: ann.status.toLowerCase(),
-        updated_at: ann.updatedAt?.toISOString() || new Date().toISOString()
-      };
-    });
+      const rawContent = ann.image.content || "";
+      // Fallback rule: if correctedContent is empty/null, use original content (no trimming/stripping)
+      const correctedOutput =
+        ann.correctedContent !== null &&
+        ann.correctedContent !== undefined &&
+        ann.correctedContent !== ""
+          ? ann.correctedContent
+          : rawContent;
 
+      records.push({
+        _imageId: ann.imageId,
+        book_id: ann.image.bookId || "",
+        path: normalizedPath,
+        content: rawContent,
+        corrected_output: correctedOutput,
+      });
+    }
+
+    // Deduplicate by image ID if requested
     if (deduplicate === "true") {
       const seen = new Set();
-      records = records.filter(r => {
-        if (seen.has(r.image_index)) return false;
-        seen.add(r.image_index);
+      records = records.filter((r) => {
+        if (seen.has(r._imageId)) return false;
+        seen.add(r._imageId);
         return true;
       });
     }
 
-    // Convert to JSONL string with one JSON per line
-    const jsonlContent = records.map(r => JSON.stringify(r)).join("\n");
+    // Remove internal tracking field before emitting JSONL
+    const finalRecords = records.map(({ _imageId, ...record }) => record);
 
+    // Convert to JSONL string with one JSON per line (UTF-8)
+    const jsonlContent = finalRecords.map((r) => JSON.stringify(r)).join("\n");
+
+    const dateStr = new Date().toISOString().slice(0, 10);
     res.setHeader("Content-Type", "application/x-jsonlines; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="khmer_ocr_groundtruth_${Date.now()}.jsonl"`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="khmer_ocr_groundtruth_${dateStr}.jsonl"`
+    );
 
     return res.status(200).send(jsonlContent);
   } catch (error) {

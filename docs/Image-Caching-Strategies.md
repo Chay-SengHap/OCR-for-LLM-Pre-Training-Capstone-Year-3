@@ -143,10 +143,10 @@ For maximum security and complete peace of mind regarding the Cloudflare free ti
 ## 4. Implementation Status
 
 ✅ **Active & Implemented:**
-- In-memory tab caching (`tabsCacheRef`) deployed in [`Frontend/src/pages/annotator/Annotator.jsx`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/annotator/Annotator.jsx).
-- Stable 12-hour Presigned URL caching with `ResponseCacheControl: "private, max-age=86400"` deployed in [`Backend/controller/imageController.js`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Backend/controller/imageController.js).
+- In-memory tab caching (`tabsCacheRef`) deployed in [`Frontend/src/pages/annotator/Annotator.jsx`](../Frontend/src/pages/annotator/Annotator.jsx).
+- Stable 12-hour Presigned URL caching with `ResponseCacheControl: "private, max-age=86400"` deployed in [`Backend/controller/imageController.js`](../Backend/controller/imageController.js).
 - Thumbnail lazy loading (`loading="lazy"`) added to the annotator sidebar.
 
 Detailed architecture, code snippets, and verification steps are documented in:  
-📄 [`docs/IN_MEMORY_CACHING_IMPLEMENTATION.md`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/docs/IN_MEMORY_CACHING_IMPLEMENTATION.md)
+📄 [`docs/In-Memory-Caching-Guide.md`](./In-Memory-Caching-Guide.md)
 

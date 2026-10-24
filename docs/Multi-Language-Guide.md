@@ -7,12 +7,12 @@
 
 ## 1. Key Files
 
-- **Config**: [`Frontend/src/i18n.js`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/i18n.js)
+- **Config**: [`Frontend/src/i18n.js`](../Frontend/src/i18n.js)
 - **Translations**:
-  - English: [`Frontend/src/locales/en.json`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/locales/en.json)
-  - Khmer: [`Frontend/src/locales/km.json`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/locales/km.json)
-- **Toggle Component**: [`Frontend/src/components/LanguageToggle.jsx`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/components/LanguageToggle.jsx)
-- **Fonts**: `Koh Santepheap` & `Kantumruy Pro` via [`Frontend/index.html`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/index.html) and [`Frontend/src/index.css`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/index.css)
+  - English: [`Frontend/src/locales/en.json`](../Frontend/src/locales/en.json)
+  - Khmer: [`Frontend/src/locales/km.json`](../Frontend/src/locales/km.json)
+- **Toggle Component**: [`Frontend/src/components/LanguageToggle.jsx`](../Frontend/src/components/LanguageToggle.jsx)
+- **Fonts**: `Koh Santepheap` & `Kantumruy Pro` via [`Frontend/index.html`](../Frontend/index.html) and [`Frontend/src/index.css`](../Frontend/src/index.css)
 
 ---
 

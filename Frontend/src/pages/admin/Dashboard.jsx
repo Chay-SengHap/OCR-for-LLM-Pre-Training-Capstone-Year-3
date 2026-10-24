@@ -418,7 +418,7 @@ export default function Dashboard() {
       const link = document.createElement("a");
       const timestamp = new Date().toISOString().slice(0, 10);
       link.href = url;
-      link.setAttribute("download", `khmer_ocr_dataset_export_${timestamp}.jsonl`);
+      link.setAttribute("download", `khmer_ocr_groundtruth_${timestamp}.jsonl`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1505,7 +1505,7 @@ export default function Dashboard() {
                 </div>
                 <pre className="nd-jsonl-code">
                   <code className="block overflow-x-auto">
-                    {`{"image_id":"img_000001","image_index":1,"image_url":"https://.../img_000001.jpg","ground_truth_text":"អត្ថបទគំរូភាសាខ្មែរដែលបានផ្ទៀងផ្ទាត់រួច...","annotator_id":"${annotators[0]?.id || "ann-id"}","annotator_name":"${annotators[0]?.name || "Annotator"}","status":"completed","updated_at":"${new Date().toISOString()}"}`}
+                    {`{"book_id":"655ea1ca8936848736e522f9","path":"./images/655ea1ca8936848736e522f9_9.png","content":"<h>សកម្មភាពទី១</h>\\nមេរៀនទី១...","corrected_output":"<h>សកម្មភាពទី១</h>\\nមេរៀនទី១..."}`}
                   </code>
                 </pre>
               </div>

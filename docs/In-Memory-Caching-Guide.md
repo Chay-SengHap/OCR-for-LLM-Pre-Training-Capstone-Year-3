@@ -3,8 +3,8 @@
 **Project:** Khmer OCR for LLM Pre-Training (Capstone Year 3)  
 **Status:** Implemented & Verified  
 **Files Modified:**  
-- [`Frontend/src/pages/annotator/Annotator.jsx`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/annotator/Annotator.jsx)
-- [`Backend/controller/imageController.js`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Backend/controller/imageController.js)
+- [`Frontend/src/pages/annotator/Annotator.jsx`](../Frontend/src/pages/annotator/Annotator.jsx)
+- [`Backend/controller/imageController.js`](../Backend/controller/imageController.js)
 
 ---
 
@@ -52,7 +52,7 @@ sequenceDiagram
 
 ## 3. Implementation Details
 
-### A. Frontend In-Memory Tab Caching ([`Annotator.jsx`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/annotator/Annotator.jsx))
+### A. Frontend In-Memory Tab Caching ([`Annotator.jsx`](../Frontend/src/pages/annotator/Annotator.jsx))
 
 #### 1. In-Memory Cache Reference
 ```javascript
@@ -113,7 +113,7 @@ Added native browser lazy loading to prevent off-screen images from triggering r
 
 ---
 
-### B. Backend Presigned URL Caching ([`imageController.js`](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Backend/controller/imageController.js))
+### B. Backend Presigned URL Caching ([`imageController.js`](../Backend/controller/imageController.js))
 
 To guarantee that even when new items are fetched or reloads occur, duplicate R2 requests are prevented:
 
