@@ -28,6 +28,9 @@ enum AnnotationStatus {
   IN_PROGRESS
   COMPLETED
   REJECTED
+  SUBMITTED
+  APPROVED
+  NEEDS_REVISION
 }
 
 // ───────────────────────── Models ─────────────────────────

@@ -122,20 +122,27 @@ export async function getAssignedImages(req, res) {
     }
 
     // Search filter
+    let searchedIndex = null;
     if (search) {
-      const searchNum = parseInt(search, 10);
-      const searchOr = [
-        { path: { contains: search, mode: "insensitive" } },
-        { bookId: { contains: search, mode: "insensitive" } },
-        { content: { contains: search, mode: "insensitive" } },
-      ];
-      if (!isNaN(searchNum)) {
-        searchOr.push({ id: searchNum });
-      }
+      const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+      const exactIndex = indexMatch ? parseInt(indexMatch[1], 10) : null;
+      searchedIndex = exactIndex;
 
-      whereCondition = {
-        AND: [whereCondition, { OR: searchOr }],
-      };
+      if (exactIndex !== null) {
+        // Prioritize exact numeric Image ID match over loose content substring
+        whereCondition = {
+          AND: [whereCondition, { id: exactIndex }],
+        };
+      } else {
+        const searchOr = [
+          { path: { contains: search, mode: "insensitive" } },
+          { bookId: { contains: search, mode: "insensitive" } },
+          { content: { contains: search, mode: "insensitive" } },
+        ];
+        whereCondition = {
+          AND: [whereCondition, { OR: searchOr }],
+        };
+      }
     }
 
     // 3. Parallelize all 4 database queries via Promise.all to eliminate sequential network waterfall
@@ -210,6 +217,10 @@ export async function getAssignedImages(req, res) {
           ? `${a.assignee.firstName || ""} ${a.assignee.lastName || ""}`.trim() || a.assignee.username
           : "Annotator",
       })),
+      searchMeta: {
+        searchedIndex,
+        isIndexSearch: searchedIndex !== null,
+      },
     });
   } catch (error) {
     console.error("Get assigned images error:", error);

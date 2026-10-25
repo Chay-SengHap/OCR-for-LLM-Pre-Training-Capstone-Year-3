@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import api from '../../api.js';
 import './Annotator.css';
@@ -9,6 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const Annotator = () => {
     const navigate = useNavigate();
+    const { t } = useTranslation();
     const { user: currentUser, logoutUser } = useAuth();
 
     // Data State from Database & Cloudflare R2
@@ -20,6 +22,7 @@ export const Annotator = () => {
     const [pagination, setPagination] = useState({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
     const [stats, setStats] = useState({ total: 0, completed: 0, unsaved: 0 });
     const [assignedRanges, setAssignedRanges] = useState([]);
+    const [assignmentsData, setAssignmentsData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [autoFetchCount, setAutoFetchCount] = useState(0);
@@ -119,11 +122,20 @@ export const Annotator = () => {
                 setItems(fetched);
                 let nextActiveKey = null;
                 if (fetched.length > 0) {
-                    setActiveKey((prevKey) => {
-                        const stillExists = fetched.some((it) => it.id === prevKey);
-                        nextActiveKey = stillExists ? prevKey : fetched[0].id;
-                        return nextActiveKey;
-                    });
+                    const indexMatch = search.trim().match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+                    const searchedId = indexMatch ? parseInt(indexMatch[1], 10) : null;
+                    const matchedItem = searchedId ? fetched.find((it) => it.id === searchedId) : null;
+
+                    if (matchedItem) {
+                        nextActiveKey = matchedItem.id;
+                        setActiveKey(matchedItem.id);
+                    } else {
+                        setActiveKey((prevKey) => {
+                            const stillExists = fetched.some((it) => it.id === prevKey);
+                            nextActiveKey = stillExists ? prevKey : fetched[0].id;
+                            return nextActiveKey;
+                        });
+                    }
                 } else {
                     setActiveKey(null);
                 }
@@ -143,6 +155,7 @@ export const Annotator = () => {
             setPagination(data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 });
             if (data.stats) setStats(data.stats);
             if (data.assignments) {
+                setAssignmentsData(data.assignments);
                 setAssignedRanges(
                     data.assignments.map((a) =>
                         a.assigneeName && currentUser?.role === 'ADMIN'
@@ -238,15 +251,44 @@ export const Annotator = () => {
             return;
         }
 
+        // Fast Client-Side Quick Jump: If exact index is already in memory, select it immediately
+        const match = trimmed.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+        if (match) {
+            const targetId = parseInt(match[1], 10);
+            const foundInItems = items.find((it) => it.id === targetId);
+            if (foundInItems) {
+                setActiveKey(targetId);
+            }
+        }
+
         const handler = setTimeout(() => {
             setPage(1);
             loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
-        }, 350);
+        }, 300);
         return () => clearTimeout(handler);
-    }, [searchQuery, filter, loadImages]);
+    }, [searchQuery, filter, loadImages, items]);
 
     // Active item calculation
     const activeItem = items.find((it) => it.id === activeKey) || items[0] || null;
+
+    // Smooth-scroll active item in sidebar into view
+    useEffect(() => {
+        if (activeKey) {
+            const el = document.getElementById(`item-${activeKey}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+    }, [activeKey]);
+
+    // Check if searched index is outside the annotator's assigned partition
+    const indexSearchMatch = searchQuery.trim().match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+    const searchedIndex = indexSearchMatch ? parseInt(indexSearchMatch[1], 10) : null;
+
+    const isOutOfRange = useMemo(() => {
+        if (searchedIndex === null || assignmentsData.length === 0) return false;
+        return !assignmentsData.some((a) => searchedIndex >= a.startIndex && searchedIndex <= a.endIndex);
+    }, [searchedIndex, assignmentsData]);
 
     // Sync transcription text when active item changes
     useEffect(() => {
@@ -268,7 +310,7 @@ export const Annotator = () => {
     const handleSave = useCallback(async () => {
         if (!activeItem) return;
         setIsSaving(true);
-        setSaveMessage('Saving to database…');
+        setSaveMessage(t('annotator.savingToDb', 'Saving to database…'));
 
         try {
             await api.post('/images/save-annotation', {
@@ -386,12 +428,12 @@ export const Annotator = () => {
                 }));
             }
 
-            setSaveMessage('✓ Saved to Database');
-            toast.success(`Image #${activeItem.id} saved to annotation table!`);
+            setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
+            toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
         } catch (err) {
             console.error('Error saving annotation:', err);
-            setSaveMessage('Error saving');
-            toast.error(err.response?.data?.message || 'Failed to save annotation to database.');
+            setSaveMessage(t('annotator.errorSaving', 'Error saving'));
+            toast.error(err.response?.data?.message || t('annotator.toastSaveError', { error: err.message, defaultValue: 'Failed to save annotation to database.' }));
         } finally {
             setIsSaving(false);
         }
@@ -405,6 +447,7 @@ export const Annotator = () => {
         filter,
         loadImages,
         searchQuery,
+        t,
     ]);
 
     // Keyboard shortcut: Ctrl + S to save
@@ -720,25 +763,32 @@ export const Annotator = () => {
                     <svg className="annotator-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                         <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
                     </svg>
-                    <h1 className="annotator-title">Khmer OCR &ndash; Annotation Workspace</h1>
+                    <h1 className="annotator-title">{t('annotator.workspaceTitle')}</h1>
+                </div>
+
+                <div className="annotator-topbar-center">
+                    <div className="annotator-stats">
+                        <div className="stat-item" title={t('annotator.assignedTooltip')}>
+                            <span>{t('annotator.assigned')}</span>
+                            <span className="stat-value">{stats.total.toLocaleString()}</span>
+                        </div>
+                        <span className="stat-divider">|</span>
+                        <div className="stat-item" title={t('annotator.unsavedTooltip')}>
+                            <span>{t('annotator.unsaved')}</span>
+                            <span className="stat-value">{stats.unsaved.toLocaleString()}</span>
+                        </div>
+                        <span className="stat-divider">|</span>
+                        <div className="stat-item" title={t('annotator.completedTooltip')}>
+                            <span>{t('annotator.completed')}</span>
+                            <span className="stat-value highlight">{stats.completed.toLocaleString()}</span>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="annotator-topbar-right">
-                    <div className="annotator-stats">
-                        <div className="stat-item" title="Total images assigned to you">
-                            <span>Assigned:</span>
-                            <span className="stat-value">{stats.total.toLocaleString()}</span>
-                        </div>
-                        <span>|</span>
-                        <div className="stat-item" title="Images awaiting your review">
-                            <span>Unsaved:</span>
-                            <span className="stat-value">{stats.unsaved.toLocaleString()}</span>
-                        </div>
-                        <span>|</span>
-                        <div className="stat-item" title="Completed ground-truth records">
-                            <span>Completed:</span>
-                            <span className="stat-value highlight">{stats.completed.toLocaleString()}</span>
-                        </div>
+                    <div className="annotator-topbar-actions">
+                        <ThemeToggle />
+                        <LanguageToggle />
                     </div>
 
                     {currentUser?.role === 'ADMIN' && (
@@ -746,9 +796,9 @@ export const Annotator = () => {
                             type="button"
                             className="annotator-nav-link"
                             onClick={() => navigate('/admin')}
-                            title="Return to Admin Overview"
+                            title={t('annotator.adminDashboard')}
                         >
-                            Admin Dashboard
+                            {t('annotator.adminDashboard')}
                         </button>
                     )}
 
@@ -756,9 +806,9 @@ export const Annotator = () => {
                         type="button"
                         className="annotator-logout-btn"
                         onClick={handleLogout}
-                        title="Sign Out"
+                        title={t('annotator.signOut')}
                     >
-                        Sign Out
+                        {t('annotator.signOut')}
                     </button>
                 </div>
             </header>
@@ -776,11 +826,41 @@ export const Annotator = () => {
                             <input
                                 type="text"
                                 className="sidebar-search-input"
-                                placeholder="Search ID, book, or content…"
+                                placeholder={t('annotator.searchPlaceholder')}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                             />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    className="sidebar-search-clear"
+                                    onClick={() => setSearchQuery('')}
+                                    title={t('annotator.searchClear')}
+                                    aria-label={t('annotator.searchClear')}
+                                >
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                        <line x1="18" y1="6" x2="6" y2="18" />
+                                        <line x1="6" y1="6" x2="18" y2="18" />
+                                    </svg>
+                                </button>
+                            )}
                         </div>
+
+                        {isOutOfRange && (
+                            <div className="search-boundary-notice" role="alert">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <line x1="12" y1="8" x2="12" y2="12" />
+                                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                                </svg>
+                                <span>
+                                    {t('annotator.searchOutOfRange', {
+                                        index: searchedIndex,
+                                        ranges: assignedRanges.join(', '),
+                                    })}
+                                </span>
+                            </div>
+                        )}
 
                         <div className="sidebar-filter-tabs">
                             <button
@@ -788,14 +868,14 @@ export const Annotator = () => {
                                 className={`filter-tab ${filter === 'unsaved' ? 'active' : ''}`}
                                 onClick={() => handleFilterChange('unsaved')}
                             >
-                                Unsaved ({stats.unsaved})
+                                {t('annotator.tabUnsaved', { count: stats.unsaved })}
                             </button>
                             <button
                                 type="button"
                                 className={`filter-tab ${filter === 'saved' ? 'active' : ''}`}
                                 onClick={() => handleFilterChange('saved')}
                             >
-                                Saved ({stats.completed})
+                                {t('annotator.tabSaved', { count: stats.completed })}
                             </button>
                         </div>
                     </div>
@@ -803,30 +883,31 @@ export const Annotator = () => {
                     <div className="sidebar-info">
                         <span>
                             {loading
-                                ? 'Loading…'
-                                : `${pagination.totalFiltered} ${pagination.totalFiltered === 1 ? 'image' : 'images'} found`}
+                                ? t('common.loading')
+                                : t('annotator.imagesFound', { count: pagination.totalFiltered })}
                         </span>
                         <span className="text-xs opacity-75">
-                            Batch: {pagination.limit || 10} per page
+                            {t('annotator.batchSize', { size: pagination.limit || 10 })}
                         </span>
                     </div>
 
                     <div className="sidebar-list">
                         {loading ? (
-                            <div className="sidebar-empty">Fetching assigned images from R2…</div>
+                            <div className="sidebar-empty">{t('annotator.loadingInitial')}</div>
                         ) : items.length === 0 ? (
                             <div className="sidebar-empty">
                                 {assignedRanges.length === 0
-                                    ? 'No image ranges have been assigned to your account yet. Contact an administrator.'
+                                    ? t('annotator.emptyNoAssignments')
                                     : filter === 'unsaved' && stats.unsaved === 0
-                                    ? 'All assigned images have been saved and reviewed! 🎉'
-                                    : 'No images match the current filter or search.'}
+                                    ? t('annotator.allSavedPraise')
+                                    : t('annotator.emptyFilterList', { filter: filter === 'unsaved' ? t('annotator.statusPending') : t('annotator.statusCorrected') })}
                             </div>
                         ) : (
                             items.map((item) => {
                                 const isActive = item.id === activeKey;
                                 return (
                                     <div
+                                        id={`item-${item.id}`}
                                         key={item.id}
                                         className={`sidebar-item ${isActive ? 'active' : ''}`}
                                         onClick={() => {
@@ -851,13 +932,13 @@ export const Annotator = () => {
                                         />
                                         <div className="sidebar-item-meta">
                                             <div className="sidebar-item-name">
-                                                Image #{item.id} {item.filename ? `· ${item.filename}` : ''}
+                                                {t('annotator.cardImageIndex', { id: item.id })} {item.filename ? `· ${item.filename}` : ''}
                                             </div>
                                             <div className="sidebar-item-sub">
-                                                {item.bookId ? `Book: ${item.bookId}` : ''}
+                                                {item.bookId ? t('annotator.cardBook', { bookId: item.bookId }) : ''}
                                             </div>
                                             <div className="sidebar-item-sub">
-                                                {item.corrected ? '✓ Corrected' : 'Pending review'}
+                                                {item.corrected ? `✓ ${t('annotator.statusCorrected')}` : t('annotator.pendingReview')}
                                             </div>
                                         </div>
                                         {item.corrected && <span className="sidebar-item-badge">✓</span>}
@@ -872,7 +953,7 @@ export const Annotator = () => {
                                 {loadingMore && (
                                     <div className="sentinel-loading">
                                         <span className="load-more-spinner" />
-                                        <span className="text-xs opacity-75">Loading next batch…</span>
+                                        <span className="text-xs opacity-75">{t('annotator.loadingMore')}</span>
                                     </div>
                                 )}
                             </div>
@@ -883,13 +964,13 @@ export const Annotator = () => {
                     <div className="sidebar-pagination">
                         <div className="sidebar-count-info">
                             <span>
-                                Loaded <strong>{items.length}</strong> of <strong>{pagination.totalFiltered}</strong>
+                                {t('annotator.loadedProgress', { current: items.length, total: pagination.totalFiltered })}
                             </span>
                             <span className="text-xs opacity-60">10 / batch</span>
                         </div>
                         {autoFetchCount >= 3 && canLoadMore && (
                             <div className="sidebar-auto-paused-notice">
-                                Auto-scroll paused. Click below to continue loading.
+                                {t('annotator.autoPausedNotice')}
                             </div>
                         )}
                         {canLoadMore ? (
@@ -902,20 +983,20 @@ export const Annotator = () => {
                                     setAutoFetchCount(0);
                                     handleLoadNext(false);
                                 }}
-                                title="Fetch next 10 assigned images without losing previous ones"
+                                title={t('annotator.loadNextBatch', { count: 10 })}
                             >
                                 {loadingMore ? (
                                     <>
                                         <span className="load-more-spinner" />
-                                        Loading next 10…
+                                        {t('annotator.loadingMore')}
                                     </>
                                 ) : (
-                                    <>+ Load Next 10 Images</>
+                                    <>{t('annotator.loadNextBatch', { count: 10 })}</>
                                 )}
                             </button>
                         ) : pagination.totalFiltered > 0 ? (
                             <div className="sidebar-all-loaded">
-                                ✓ All assigned images loaded
+                                ✓ {t('annotator.allLoaded')}
                             </div>
                         ) : null}
                     </div>
@@ -932,10 +1013,10 @@ export const Annotator = () => {
                             </svg>
                             <p>
                                 {assignedRanges.length === 0
-                                    ? 'No image ranges currently assigned to your account. Please ask the administrator to assign an index range to you.'
+                                    ? t('annotator.emptyNoAssignments')
                                     : filter === 'unsaved' && stats.unsaved === 0
-                                    ? 'Great job! You have saved all assigned images.'
-                                    : 'Select an image from the sidebar to start reviewing annotations.'}
+                                    ? t('annotator.allSavedPraise')
+                                    : t('annotator.selectImagePrompt')}
                             </p>
                         </div>
                     ) : (
@@ -944,12 +1025,12 @@ export const Annotator = () => {
                             <div className="viewer-header">
                                 <div className="viewer-header-left">
                                     <span className="viewer-key">
-                                        Image #{activeItem.id} &ndash; {activeItem.path}
+                                        {t('annotator.activeHeader', { id: activeItem.id })} &ndash; {activeItem.path}
                                     </span>
                                     {activeItem.corrected ? (
-                                        <span className="badge-corrected">✓ Corrected in Database</span>
+                                        <span className="badge-corrected">✓ {t('annotator.statusInDb')}</span>
                                     ) : (
-                                        <span className="text-xs text-amber-500 font-semibold">● Pending Review</span>
+                                        <span className="text-xs text-amber-500 font-semibold">● {t('annotator.pendingReview')}</span>
                                     )}
                                 </div>
 
@@ -959,22 +1040,18 @@ export const Annotator = () => {
                                         className="viewer-nav-btn"
                                         disabled={!hasPrevItem}
                                         onClick={goToPrevItem}
-                                        title="Previous image (instant, no refetch)"
+                                        title={t('annotator.btnPrev')}
                                     >
-                                        &larr; Prev Image
+                                        &larr; {t('annotator.btnPrev')}
                                     </button>
                                     <button
                                         type="button"
                                         className="viewer-nav-btn"
                                         disabled={!hasNextItem || loadingMore}
                                         onClick={goToNextItem}
-                                        title={
-                                            activeIndex === items.length - 1 && canLoadMore
-                                                ? 'Fetch & open next assigned image'
-                                                : 'Next image'
-                                        }
+                                        title={t('annotator.btnNext')}
                                     >
-                                        {loadingMore ? 'Loading…' : 'Next Image \u2192'}
+                                        {loadingMore ? t('common.loading') : `${t('annotator.btnNext')} \u2192`}
                                     </button>
                                 </div>
                             </div>
@@ -990,9 +1067,9 @@ export const Annotator = () => {
                                     onContextMenu={(e) => e.preventDefault()}
                                 >
                                     <div className="viewer-hint-badge">
-                                        <span>Scroll to zoom</span>
+                                        <span>{t('annotator.viewerZoomTip')}</span>
                                         <span className="hint-dot">•</span>
-                                        <span>Drag to pan</span>
+                                        <span>{t('annotator.viewerPanTip')}</span>
                                     </div>
 
                                     <div
@@ -1060,13 +1137,13 @@ export const Annotator = () => {
                                             type="button"
                                             className="zoom-btn fit-btn"
                                             onClick={handleResetZoom}
-                                            title="Fit to Screen / Center (Double-click)"
+                                            title={t('annotator.btnFit')}
                                         >
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                                                 <path d="M3 3v5h5" />
                                             </svg>
-                                            <span>Fit</span>
+                                            <span>{t('annotator.btnFit')}</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1080,21 +1157,21 @@ export const Annotator = () => {
                                 {/* Right Panel: Transcription Editor */}
                                 <div className="viewer-text-panel" style={{ width: `${textPanelWidth}px` }}>
                                     <div className="text-panel-header">
-                                        <span className="text-panel-title">Ground-Truth Text (Khmer)</span>
+                                        <span className="text-panel-title">{t('annotator.editorTitle')}</span>
                                         <div className="font-controls">
                                             <button
                                                 type="button"
                                                 className="btn-toggle-original"
                                                 onClick={() => setShowOriginal(!showOriginal)}
-                                                title="Toggle view of original uncorrected OCR text"
+                                                title={showOriginal ? t('annotator.hideOriginal') : t('annotator.showOriginal')}
                                             >
-                                                {showOriginal ? 'Hide Original OCR' : 'Show Original OCR'}
+                                                {showOriginal ? t('annotator.hideOriginal') : t('annotator.showOriginal')}
                                             </button>
                                             <button
                                                 type="button"
                                                 className="font-btn"
                                                 onClick={() => setFontSize((s) => Math.max(11, s - 1))}
-                                                title="Decrease font size"
+                                                title={t('annotator.decreaseFont')}
                                             >
                                                 A-
                                             </button>
@@ -1102,7 +1179,7 @@ export const Annotator = () => {
                                                 type="button"
                                                 className="font-btn"
                                                 onClick={() => setFontSize((s) => Math.min(32, s + 1))}
-                                                title="Increase font size"
+                                                title={t('annotator.increaseFont')}
                                             >
                                                 A+
                                             </button>
@@ -1113,20 +1190,20 @@ export const Annotator = () => {
                                     {showOriginal && (
                                         <div className="original-ocr-box">
                                             <div className="original-ocr-label">
-                                                <span>Original Machine OCR Content</span>
+                                                <span>{t('annotator.originalOcrContent')}</span>
                                                 <button
                                                     type="button"
                                                     className="btn-copy-original"
                                                     onClick={() => {
                                                         setTranscription(originalText);
-                                                        toast.success('Reset text to original OCR content.');
+                                                        toast.success(t('annotator.toastResetOcr'));
                                                     }}
-                                                    title="Copy into editor"
+                                                    title={t('annotator.resetToOriginal')}
                                                 >
-                                                    Reset to Original
+                                                    {t('annotator.resetToOriginal')}
                                                 </button>
                                             </div>
-                                            <p>{originalText || 'No original OCR text stored for this image.'}</p>
+                                            <p>{originalText || t('annotator.noOriginalOcr')}</p>
                                         </div>
                                     )}
 
@@ -1137,7 +1214,7 @@ export const Annotator = () => {
                                         value={transcription}
                                         onChange={(e) => setTranscription(e.target.value)}
                                         spellCheck={false}
-                                        placeholder="Enter accurate Khmer ground-truth transcription here..."
+                                        placeholder={t('annotator.editorPlaceholder')}
                                     />
 
                                     <div className="text-panel-footer">
@@ -1147,19 +1224,15 @@ export const Annotator = () => {
                                                 className="save-btn"
                                                 disabled={isSaving}
                                                 onClick={handleSave}
-                                                title="Save corrected ground truth into database"
+                                                title={t('annotator.btnSave')}
                                             >
-                                                {isSaving ? 'Saving…' : 'Save Annotation'}
+                                                {isSaving ? t('annotator.btnSaving') : t('annotator.btnSave')}
                                             </button>
                                             {saveMessage && (
                                                 <span className="save-status-msg">{saveMessage}</span>
                                             )}
                                         </div>
-                                        <span className="save-shortcut-hint">Ctrl + S to save to database</span>
-                                        <div className="text-panel-footer-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <LanguageToggle />
-                                            <ThemeToggle />
-                                        </div>
+                                        <span className="save-shortcut-hint">{t('annotator.shortcutHint')}</span>
                                     </div>
                                 </div>
                             </div>
