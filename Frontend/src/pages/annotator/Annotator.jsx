@@ -49,6 +49,15 @@ export const Annotator = () => {
     const sentinelRef = useRef(null);
     const lastFetchTimeRef = useRef(0);
     const autoFetchCountRef = useRef(0);
+    const activeKeyRef = useRef(activeKey);
+
+    // Keep activeKeyRef and cached activeKey synchronized with current selection
+    useEffect(() => {
+        activeKeyRef.current = activeKey;
+        if (!searchQuery.trim() && tabsCacheRef.current[filter]) {
+            tabsCacheRef.current[filter].activeKey = activeKey;
+        }
+    }, [activeKey, filter, searchQuery]);
 
     // In-memory tab cache (lives purely in RAM during active browser session)
     // Avoids redundant network and Cloudflare R2 requests when switching between 'unsaved' and 'saved'
@@ -97,7 +106,7 @@ export const Annotator = () => {
                             items: updated,
                             page: targetPage,
                             pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
-                            activeKey: selectFirstNew && fetched.length > 0 ? fetched[0].id : activeKey,
+                            activeKey: selectFirstNew && fetched.length > 0 ? fetched[0].id : activeKeyRef.current,
                         };
                     }
                     return updated;
@@ -152,7 +161,7 @@ export const Annotator = () => {
             setLoading(false);
             setLoadingMore(false);
         }
-    }, [filter, searchQuery, currentUser?.role, activeKey]);
+    }, [filter, searchQuery, currentUser?.role]);
 
     // Handle filter tab click (switches tab, restoring from in-memory cache if available with 0 network calls)
     const handleFilterChange = (newFilter) => {
@@ -207,19 +216,34 @@ export const Annotator = () => {
         loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
     }, []);
 
-    // Search with debounce (skips redundant duplicate fetch on initial mount)
-    const isFirstSearchRef = useRef(true);
+    // Search with debounce (strictly triggers only when searchQuery changes)
+    const prevSearchQueryRef = useRef(searchQuery);
     useEffect(() => {
-        if (isFirstSearchRef.current) {
-            isFirstSearchRef.current = false;
+        // Strictly guard: only run if the search query string itself has actually changed
+        if (prevSearchQueryRef.current === searchQuery) {
             return;
         }
+        const wasSearching = prevSearchQueryRef.current.trim() !== '';
+        prevSearchQueryRef.current = searchQuery;
+
+        const trimmed = searchQuery.trim();
+
+        // If user was searching and just cleared the search input, restore clean cache instantly
+        if (!trimmed && wasSearching && tabsCacheRef.current[filter]) {
+            const cached = tabsCacheRef.current[filter];
+            setItems(cached.items || []);
+            setPage(cached.page || 1);
+            setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+            setActiveKey(cached.activeKey || cached.items?.[0]?.id || null);
+            return;
+        }
+
         const handler = setTimeout(() => {
             setPage(1);
             loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
         }, 350);
         return () => clearTimeout(handler);
-    }, [searchQuery]);
+    }, [searchQuery, filter, loadImages]);
 
     // Active item calculation
     const activeItem = items.find((it) => it.id === activeKey) || items[0] || null;
@@ -253,7 +277,7 @@ export const Annotator = () => {
                 status: 'COMPLETED',
             });
 
-            // Update item locally
+            // Newly saved item representation
             const updatedActiveItem = {
                 ...activeItem,
                 corrected_output: transcription,
@@ -261,48 +285,109 @@ export const Annotator = () => {
                 status: 'COMPLETED',
             };
 
-            setItems((prevItems) =>
-                prevItems.map((item) => {
-                    if (item.id === activeItem.id) {
-                        return updatedActiveItem;
+            const isNewlyCompleted = !activeItem.corrected && activeItem.status !== 'COMPLETED';
+
+            if (filter === 'unsaved') {
+                // 1. In 'unsaved' tab: image is now saved, so remove it from the unsaved list immediately
+                const currentIndex = items.findIndex((it) => it.id === activeKey);
+                const remainingItems = items.filter((item) => item.id !== activeItem.id);
+                setItems(remainingItems);
+
+                // 2. Decrement pagination totalFiltered immediately without re-fetching
+                const newTotalFiltered = Math.max(0, (pagination.totalFiltered || 0) - 1);
+                setPagination((prev) => ({
+                    ...prev,
+                    totalFiltered: newTotalFiltered,
+                    totalPages: Math.ceil(newTotalFiltered / (prev.limit || 10)) || 1,
+                }));
+
+                // 3. Update active item selection:
+                // Move smoothly to the next image in the remaining list
+                let nextActiveKey = null;
+                if (remainingItems.length > 0) {
+                    if (currentIndex >= 0 && currentIndex < remainingItems.length) {
+                        nextActiveKey = remainingItems[currentIndex].id;
+                    } else {
+                        nextActiveKey = remainingItems[remainingItems.length - 1].id;
                     }
-                    return item;
-                })
-            );
-
-            // Synchronize in-memory tab cache so switching to 'saved' tab immediately includes it
-            if (tabsCacheRef.current.unsaved?.items) {
-                tabsCacheRef.current.unsaved.items = tabsCacheRef.current.unsaved.items.map((it) =>
-                    it.id === activeItem.id ? updatedActiveItem : it
-                );
-            }
-
-            if (tabsCacheRef.current.saved?.items) {
-                const existingIdx = tabsCacheRef.current.saved.items.findIndex((it) => it.id === activeItem.id);
-                if (existingIdx >= 0) {
-                    tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
+                    setActiveKey(nextActiveKey);
                 } else {
-                    tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                    // No items left in the currently loaded batch
+                    if (newTotalFiltered > 0) {
+                        // More unsaved items still exist on the server: load page 1 seamlessly
+                        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: searchQuery });
+                    } else {
+                        setActiveKey(null);
+                    }
+                }
+
+                // 4. Auto-fetch next batch if user reached the end of loaded batch and more exist on server
+                if (remainingItems.length > 0 && currentIndex >= remainingItems.length && remainingItems.length < newTotalFiltered) {
+                    handleLoadNext5(true);
+                }
+
+                // 5. Update in-memory tab cache for 'unsaved'
+                if (tabsCacheRef.current.unsaved) {
+                    tabsCacheRef.current.unsaved.items = remainingItems;
+                    tabsCacheRef.current.unsaved.activeKey = nextActiveKey;
+                    if (tabsCacheRef.current.unsaved.pagination) {
+                        tabsCacheRef.current.unsaved.pagination.totalFiltered = newTotalFiltered;
+                        tabsCacheRef.current.unsaved.pagination.totalPages =
+                            Math.ceil(newTotalFiltered / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                    }
+                }
+
+                // 6. Pre-populate in-memory tab cache for 'saved' so switching tabs is instant and has this item
+                if (tabsCacheRef.current.saved) {
+                    const existingIdx = (tabsCacheRef.current.saved.items || []).findIndex((it) => it.id === activeItem.id);
+                    if (existingIdx >= 0) {
+                        tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
+                    } else {
+                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...(tabsCacheRef.current.saved.items || [])];
+                        if (tabsCacheRef.current.saved.pagination) {
+                            const updatedSavedTotal = (tabsCacheRef.current.saved.pagination.totalFiltered || 0) + 1;
+                            tabsCacheRef.current.saved.pagination.totalFiltered = updatedSavedTotal;
+                            tabsCacheRef.current.saved.pagination.totalPages =
+                                Math.ceil(updatedSavedTotal / (tabsCacheRef.current.saved.pagination.limit || 10)) || 1;
+                        }
+                    }
+                }
+            } else {
+                // When in 'saved' tab:
+                // Keep the item in the list and update its content in-place
+                setItems((prevItems) =>
+                    prevItems.map((item) => (item.id === activeItem.id ? updatedActiveItem : item))
+                );
+
+                if (tabsCacheRef.current.saved?.items) {
+                    const existingIdx = tabsCacheRef.current.saved.items.findIndex((it) => it.id === activeItem.id);
+                    if (existingIdx >= 0) {
+                        tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
+                    } else {
+                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                    }
+                }
+
+                // Advance to next image in loaded list or load next
+                const currentIndex = items.findIndex((it) => it.id === activeKey);
+                if (currentIndex >= 0 && currentIndex < items.length - 1) {
+                    setActiveKey(items[currentIndex + 1].id);
+                } else if (items.length < (pagination.totalFiltered || 0)) {
+                    handleLoadNext5(true);
                 }
             }
 
             // Update global stats
-            setStats((prev) => ({
-                ...prev,
-                completed: prev.completed + (activeItem.corrected ? 0 : 1),
-                unsaved: Math.max(0, prev.unsaved - (activeItem.corrected ? 0 : 1)),
-            }));
+            if (isNewlyCompleted) {
+                setStats((prev) => ({
+                    ...prev,
+                    completed: prev.completed + 1,
+                    unsaved: Math.max(0, prev.unsaved - 1),
+                }));
+            }
 
             setSaveMessage('✓ Saved to Database');
             toast.success(`Image #${activeItem.id} saved to annotation table!`);
-
-            // Advance to next image in current loaded list, or auto-fetch next 5 if at end
-            const currentIndex = items.findIndex((it) => it.id === activeKey);
-            if (currentIndex >= 0 && currentIndex < items.length - 1) {
-                setActiveKey(items[currentIndex + 1].id);
-            } else if (items.length < (pagination.totalFiltered || 0)) {
-                handleLoadNext5(true);
-            }
         } catch (err) {
             console.error('Error saving annotation:', err);
             setSaveMessage('Error saving');
@@ -310,7 +395,17 @@ export const Annotator = () => {
         } finally {
             setIsSaving(false);
         }
-    }, [activeItem, activeKey, transcription, items, pagination.totalFiltered, handleLoadNext5]);
+    }, [
+        activeItem,
+        activeKey,
+        transcription,
+        items,
+        pagination.totalFiltered,
+        handleLoadNext5,
+        filter,
+        loadImages,
+        searchQuery,
+    ]);
 
     // Keyboard shortcut: Ctrl + S to save
     useEffect(() => {
@@ -707,10 +802,12 @@ export const Annotator = () => {
 
                     <div className="sidebar-info">
                         <span>
-                            {loading ? 'Loading…' : `${pagination.totalFiltered} images found`}
+                            {loading
+                                ? 'Loading…'
+                                : `${pagination.totalFiltered} ${pagination.totalFiltered === 1 ? 'image' : 'images'} found`}
                         </span>
                         <span className="text-xs opacity-75">
-                            Batch: 5 per page
+                            Batch: {pagination.limit || 10} per page
                         </span>
                     </div>
 
@@ -721,6 +818,8 @@ export const Annotator = () => {
                             <div className="sidebar-empty">
                                 {assignedRanges.length === 0
                                     ? 'No image ranges have been assigned to your account yet. Contact an administrator.'
+                                    : filter === 'unsaved' && stats.unsaved === 0
+                                    ? 'All assigned images have been saved and reviewed! 🎉'
                                     : 'No images match the current filter or search.'}
                             </div>
                         ) : (
@@ -834,6 +933,8 @@ export const Annotator = () => {
                             <p>
                                 {assignedRanges.length === 0
                                     ? 'No image ranges currently assigned to your account. Please ask the administrator to assign an index range to you.'
+                                    : filter === 'unsaved' && stats.unsaved === 0
+                                    ? 'Great job! You have saved all assigned images.'
                                     : 'Select an image from the sidebar to start reviewing annotations.'}
                             </p>
                         </div>
