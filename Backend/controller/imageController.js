@@ -243,6 +243,21 @@ export async function saveAnnotation(req, res) {
       if (assignment?.assigneeId) {
         userId = assignment.assigneeId;
       }
+    } else {
+      // Security Enforcement: Non-admins can strictly only save images within their assigned ranges
+      const isAssigned = await prisma.assignment.findFirst({
+        where: {
+          assigneeId: userId,
+          startIndex: { lte: imgId },
+          endIndex: { gte: imgId },
+        },
+      });
+
+      if (!isAssigned) {
+        return res.status(403).json({
+          message: "Forbidden: You are not assigned to annotate this image.",
+        });
+      }
     }
 
     // Verify image exists

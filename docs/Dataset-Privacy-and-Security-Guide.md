@@ -164,7 +164,7 @@ Aligned the JSONL export tool in [adminController.js](file:///d:/CADT/Year3/Caps
 1. **Cap API `limit` Parameter:**  
    ✅ **Implemented & Verified:** Enforced `Math.min(Math.max(1, parseInt(req.query.limit, 10) || 10), 15)` in [`imageController.js`](../Backend/controller/imageController.js#L42). Any automated script requesting `limit=10000` is strictly clamped to a maximum of 15 records, preventing bulk dataset extraction.
 2. **Assignment Ownership Verification in `saveAnnotation`:**  
-   ⏳ **Decision Pending:** Reserved for future implementation upon project lead decision.
+   ✅ **Implemented & Verified:** Enforced assignment range check in [`imageController.js`](../Backend/controller/imageController.js#L248). Non-admin annotators attempting to save annotations for images outside their assigned ranges receive a strict `403 Forbidden` response.
 3. **Disable Right-Click on Viewer & Thumbnails:**  
    ✅ **Implemented & Verified:** Added `onContextMenu={(e) => e.preventDefault()}` and `draggable={false}` on the canvas viewer panel, viewer image, and sidebar thumbnails in [`Annotator.jsx`](../Frontend/src/pages/annotator/Annotator.jsx#L747, #L886, #L908). Completely blocks the browser context menu from offering `"Save image as..."` or `"Copy image"`.
 4. **Remove Unused `/page-1` Test Route:**  
