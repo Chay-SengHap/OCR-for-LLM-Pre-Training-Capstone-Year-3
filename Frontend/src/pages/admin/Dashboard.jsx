@@ -5,7 +5,7 @@ import {
 import {
   LayoutDashboard, Users, Layers, BarChart3, Download, LogOut, Bell,
   Plus, Search, Filter, AlertTriangle, CheckCircle2, X, Edit3, Trash2,
-  Shield, RefreshCw, ExternalLink, ArrowRight, UserCheck, UserX,
+  Shield, ExternalLink, ArrowRight, UserCheck, UserX,
   FileText, Database, Check, Clock, Sun, Moon, Sparkles
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -261,9 +261,9 @@ export default function Dashboard() {
     try {
       await logoutUser();
       toast.success("Logged out successfully");
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch {
-      navigate("/login");
+      navigate("/login", { replace: true });
     }
   };
 
@@ -554,16 +554,6 @@ export default function Dashboard() {
 
             <div className="nd-topbar-actions">
               <LanguageToggle />
-              <button
-                className="nd-btn-outline"
-                onClick={fetchBackendData}
-                disabled={loading}
-                title="Refresh latest progress from server"
-              >
-                <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-                <span>{t('dashboard.sync')}</span>
-              </button>
-
               <button
                 className="nd-btn-primary"
                 onClick={() => setIsAssignRangeOpen(true)}

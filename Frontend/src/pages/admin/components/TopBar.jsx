@@ -1,10 +1,8 @@
-import { RefreshCw, Layers, Plus, Download } from 'lucide-react';
+import { Layers, Plus, Download } from 'lucide-react';
 
 export default function TopBar({
   activeTab,
   navItems,
-  loading,
-  onRefresh,
   onAssignRange,
   onCreateAnnotator,
   onExportJsonl,
@@ -32,15 +30,6 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-2 flex-wrap db-topbar-actions">
-        <button
-          className="db-btn db-btn-outline"
-          onClick={onRefresh}
-          disabled={loading}
-          title="Refresh latest progress from server"
-        >
-          <RefreshCw size={14} className={loading ? 'db-spinning' : ''} />
-          <span>Sync</span>
-        </button>
 
         <button className="db-btn db-btn-primary" onClick={onAssignRange}>
           <Layers size={15} />

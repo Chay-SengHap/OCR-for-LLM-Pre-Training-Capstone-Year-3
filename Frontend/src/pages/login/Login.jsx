@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import api from '../../api.js';
@@ -42,20 +42,43 @@ const Eye = ({ off }) => (
 
 const Login = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { t } = useTranslation();
     const { loginUser } = useAuth();
+    const formRef = useRef(null);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [show, setShow] = useState(false);
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
+    // Start with readOnly=true on load so the browser does NOT force-fill credentials into the inputs
+    const [isReadOnly, setIsReadOnly] = useState(true);
 
-    const validate = () => {
+    // Ensure inputs are completely empty upon loading or returning after logout
+    useEffect(() => {
+        setIsReadOnly(true);
+        setEmail('');
+        setPassword('');
+        setShow(false);
+        setErrors({});
+        if (formRef.current) {
+            formRef.current.reset();
+        }
+    }, [location.key]);
+
+    // Unlock inputs as soon as the user interacts (clicks or focuses), enabling browser autofill on demand
+    const handleInteraction = () => {
+        if (isReadOnly) {
+            setIsReadOnly(false);
+        }
+    };
+
+    const validate = (em = email, pw = password) => {
         const errs = {};
-        if (!/^\S+@\S+\.\S+$/.test(email)) {
+        if (!/^\S+@\S+\.\S+$/.test(em)) {
             errs.email = t('login.errors.email');
         }
-        if (!password || password.length < 8) {
+        if (!pw || pw.length < 8) {
             errs.password = t('login.errors.password');
         }
         return errs;
@@ -63,14 +86,25 @@ const Login = () => {
 
     const handleSubmit = async (ev) => {
         ev.preventDefault();
-        const e = validate();
+        const currentEmail = (email || formRef.current?.elements?.email?.value || '').trim();
+        const currentPassword = password || formRef.current?.elements?.password?.value || '';
+
+        const e = validate(currentEmail, currentPassword);
         setErrors(e);
         if (Object.keys(e).length > 0) return;
 
         setBusy(true);
         try {
-            const { data } = await api.post('/auth/login', { email, password });
+            const { data } = await api.post('/auth/login', { email: currentEmail, password: currentPassword });
             loginUser(data.user);
+            setIsReadOnly(true);
+            setEmail('');
+            setPassword('');
+            setShow(false);
+            setErrors({});
+            if (formRef.current) {
+                formRef.current.reset();
+            }
             toast.success(t('login.errors.welcomeBack', { name: data.user.firstName }));
 
             // Route based on user role
@@ -116,7 +150,7 @@ const Login = () => {
                 </aside>
 
                 <section className="login-panel">
-                    <form className="login-form" onSubmit={handleSubmit} noValidate>
+                    <form ref={formRef} className="login-form" onSubmit={handleSubmit} noValidate>
                         <Asterisk className="mark" />
                         <h1>{t('login.title')}</h1>
                         <p className="sub">
@@ -127,12 +161,20 @@ const Login = () => {
                             <label htmlFor="email">{t('login.emailLabel')}</label>
                             <input
                                 id="email"
+                                name="email"
                                 className="login-input"
                                 type="email"
                                 autoComplete="email"
+                                readOnly={isReadOnly}
+                                onFocus={handleInteraction}
+                                onMouseDown={handleInteraction}
+                                onTouchStart={handleInteraction}
                                 placeholder="name@cadt.edu.kh"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={(e) => {
+                                    setIsReadOnly(false);
+                                    setEmail(e.target.value);
+                                }}
                                 aria-invalid={!!errors.email}
                                 aria-describedby={errors.email ? 'email-err' : undefined}
                             />
@@ -147,12 +189,20 @@ const Login = () => {
                             <label htmlFor="password">{t('login.passwordLabel')}</label>
                             <input
                                 id="password"
+                                name="password"
                                 className="login-input pw"
                                 type={show ? 'text' : 'password'}
                                 autoComplete="current-password"
+                                readOnly={isReadOnly}
+                                onFocus={handleInteraction}
+                                onMouseDown={handleInteraction}
+                                onTouchStart={handleInteraction}
                                 placeholder="••••••••••"
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={(e) => {
+                                    setIsReadOnly(false);
+                                    setPassword(e.target.value);
+                                }}
                                 aria-invalid={!!errors.password}
                                 aria-describedby={errors.password ? 'pw-err' : undefined}
                             />
@@ -160,6 +210,7 @@ const Login = () => {
                                 type="button"
                                 className="login-eye"
                                 onClick={() => setShow(!show)}
+                                disabled={!password}
                                 aria-label={show ? t('login.hidePassword') : t('login.showPassword')}
                                 aria-pressed={show}
                             >

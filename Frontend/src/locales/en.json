@@ -49,7 +49,6 @@
     "groundTruth": "Ground Truth",
     "images": "images",
     "ocrManagement": "OCR Management",
-    "sync": "Sync",
     "assignRange": "Assign Range",
     "newAnnotator": "New Annotator",
     "overviewTitle": "OCR Dataset Overview",

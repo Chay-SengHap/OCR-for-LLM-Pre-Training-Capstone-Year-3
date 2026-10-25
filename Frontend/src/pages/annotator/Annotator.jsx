@@ -611,9 +611,9 @@ export const Annotator = () => {
         try {
             await logoutUser();
             toast.success('Signed out successfully.');
-            navigate('/login');
+            navigate('/login', { replace: true });
         } catch {
-            navigate('/login');
+            navigate('/login', { replace: true });
         }
     };
 

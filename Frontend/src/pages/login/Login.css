@@ -270,8 +270,14 @@
     padding: 0;
 }
 
-.login-eye:hover {
+.login-eye:hover:not(:disabled) {
     color: var(--ink);
+}
+
+.login-eye:disabled {
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
 }
 
 .login-err {
