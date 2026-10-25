@@ -7,6 +7,7 @@ import {
   updateAnnotator,
   getAssignments,
   createAssignment,
+  updateAssignment,
   deleteAssignment,
   exportJsonl,
 } from "../controller/adminController.js";
@@ -23,6 +24,7 @@ adminRouter.patch("/annotators/:id", updateAnnotator);
 
 adminRouter.get("/assignments", getAssignments);
 adminRouter.post("/assignments", createAssignment);
+adminRouter.patch("/assignments/:id", updateAssignment);
 adminRouter.delete("/assignments/:id", deleteAssignment);
 
 adminRouter.get("/export-jsonl", exportJsonl);

@@ -2,35 +2,74 @@ import { Layers, Plus, AlertTriangle, Check, Trash2 } from 'lucide-react';
 import Avatar from '../Avatar';
 
 export default function AssignmentsTab({
-  totalDatasetImages,
-  assignments,
+  totalDatasetImages = 6000,
+  assignments = [],
   onAssignRange,
   onDeleteAssignment,
 }) {
+  const totalAssignedImages = assignments.reduce((acc, curr) => {
+    const s = parseInt(curr.startIndex, 10);
+    const e = parseInt(curr.endIndex, 10);
+    return !isNaN(s) && !isNaN(e) && e >= s ? acc + (e - s + 1) : acc;
+  }, 0);
+  const unassignedImagesCount = Math.max(0, totalDatasetImages - totalAssignedImages);
+  const allocationPercent = totalDatasetImages > 0 ? Math.min(100, Math.round((totalAssignedImages / totalDatasetImages) * 100)) : 0;
+
   return (
     <div className="p-6 space-y-4">
-      {/* Banner */}
-      <section className="db-card db-banner flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span
-              className="text-[11px] font-medium px-2 py-0.5 rounded inline-flex items-center gap-1"
-              style={{ background: 'var(--green-soft)', color: 'var(--green)' }}
-            >
-              <Layers size={11} />
-              {totalDatasetImages.toLocaleString()} Image Sequential Dataset
+      {/* Range Overview Status Bar */}
+      <section className="db-card p-4 flex items-center justify-between gap-5 flex-wrap">
+        <div className="flex items-center gap-6 flex-wrap flex-1">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
+              Index boundaries
+            </span>
+            <span className="text-[14px] font-semibold" style={{ color: 'var(--ink)' }}>
+              #1 — #{totalDatasetImages.toLocaleString()}
             </span>
           </div>
-          <h2 className="text-[16px] font-semibold mb-1">Manual Image Range Allocation</h2>
-          <p className="text-[13px] max-w-lg" style={{ color: 'var(--ink-muted)', lineHeight: 1.5 }}>
-            Assign discrete index windows (1 to {totalDatasetImages.toLocaleString()}) to individual
-            annotators. Overlapping ranges are supported for independent cross-annotation and quality
-            verification.
-          </p>
+
+          <div style={{ width: 1, height: 28, background: 'var(--border)' }} />
+
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
+              Corpus allocated
+            </span>
+            <span className="text-[14px] font-semibold" style={{ color: 'var(--ink)' }}>
+              {totalAssignedImages.toLocaleString()}{' '}
+              <span className="text-[11.5px] font-normal" style={{ color: 'var(--ink-muted)' }}>
+                / {totalDatasetImages.toLocaleString()} ({allocationPercent}%)
+              </span>
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 flex-1" style={{ minWidth: 140, maxWidth: 220 }}>
+            <div style={{ width: '100%', height: 4, background: 'var(--border)', borderRadius: 99, overflow: 'hidden' }}>
+              <div style={{ width: `${allocationPercent}%`, height: '100%', background: 'var(--brand)', borderRadius: 99 }} />
+            </div>
+            <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              {unassignedImagesCount.toLocaleString()} images unassigned
+            </span>
+          </div>
+
+          <div style={{ width: 1, height: 28, background: 'var(--border)' }} />
+
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--ink-muted)' }}>
+              Active partitions
+            </span>
+            <span className="text-[14px] font-semibold" style={{ color: 'var(--ink)' }}>
+              {assignments.length}{' '}
+              <span className="text-[11.5px] font-normal" style={{ color: 'var(--ink-muted)' }}>
+                {assignments.length === 1 ? 'segment' : 'segments'}
+              </span>
+            </span>
+          </div>
         </div>
+
         <button className="db-btn db-btn-primary" onClick={() => onAssignRange()}>
-          <Plus size={15} />
-          <span>Assign New Range</span>
+          <Plus size={14} strokeWidth={2.4} />
+          <span>Assign range</span>
         </button>
       </section>
 
@@ -62,7 +101,7 @@ export default function AssignmentsTab({
               {assignments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8" style={{ color: 'var(--ink-muted)' }}>
-                    No image ranges assigned yet. Click "Assign New Range" to create one.
+                    No image ranges assigned yet. Click "Assign Range" to create one.
                   </td>
                 </tr>
               ) : (
@@ -92,13 +131,13 @@ export default function AssignmentsTab({
                       <td>
                         {isOverlap ? (
                           <span className="db-tag-overlap">
-                            <AlertTriangle size={11} />
-                            Cross-Validation Overlap
+                            <AlertTriangle size={12} />
+                            <span>Cross-validation overlap</span>
                           </span>
                         ) : (
                           <span className="db-tag-unique">
-                            <Check size={11} />
-                            Unique Segment
+                            <Check size={13} strokeWidth={2.4} />
+                            <span>Unique segment</span>
                           </span>
                         )}
                       </td>

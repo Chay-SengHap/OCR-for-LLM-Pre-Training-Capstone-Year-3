@@ -218,7 +218,15 @@ export async function createAnnotator(req, res) {
 export async function updateAnnotator(req, res) {
   try {
     const { id } = req.params;
-    const { firstName, lastName, email, isActive } = req.body;
+    const { firstName, lastName, email, isActive, password } = req.body;
+
+    let passwordHash = undefined;
+    if (password && password.trim().length > 0) {
+      if (password.length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters long." });
+      }
+      passwordHash = await bcrypt.hash(password, 10);
+    }
 
     const updated = await prisma.user.update({
       where: { id },
@@ -227,6 +235,7 @@ export async function updateAnnotator(req, res) {
         ...(lastName !== undefined && { lastName }),
         ...(email !== undefined && { email }),
         ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+        ...(passwordHash !== undefined && { passwordHash }),
       },
       select: {
         id: true,
@@ -332,7 +341,7 @@ export async function createAssignment(req, res) {
       return res.status(404).json({ message: "Annotator user not found." });
     }
 
-    // Check for overlaps with existing assignments
+    // Check for overlaps with other existing assignments (strict disallow: cannot assign indices already assigned to others)
     const existingOverlaps = await prisma.assignment.findMany({
       where: {
         AND: [
@@ -347,13 +356,16 @@ export async function createAssignment(req, res) {
       }
     });
 
-    if (existingOverlaps.length > 0 && !confirmOverlap) {
+    if (existingOverlaps.length > 0) {
+      const overlapDetails = existingOverlaps
+        .map(o => `Images ${o.startIndex}–${o.endIndex} (${(o.assignee?.firstName + " " + (o.assignee?.lastName || "")).trim() || o.assignee?.username})`)
+        .join(", ");
       return res.status(409).json({
-        message: "Range overlaps with existing assignments. Please confirm intentional overlap.",
+        message: `Indices already assigned to another annotator: ${overlapDetails}. Overlapping index ranges cannot be assigned.`,
         overlaps: existingOverlaps.map(o => ({
           id: o.id,
           range: `${o.startIndex}–${o.endIndex}`,
-          assignee: `${o.assignee.firstName} ${o.assignee.lastName}`.trim() || o.assignee.username
+          assignee: `${o.assignee?.firstName} ${o.assignee?.lastName}`.trim() || o.assignee?.username
         }))
       });
     }
@@ -379,11 +391,99 @@ export async function createAssignment(req, res) {
         ...assignment,
         assigneeName: `${assignment.assignee.firstName} ${assignment.assignee.lastName}`.trim() || assignment.assignee.username
       },
-      hasOverlap: existingOverlaps.length > 0,
     });
   } catch (error) {
     console.error("Create assignment error:", error);
     return res.status(500).json({ message: "Failed to create assignment." });
+  }
+}
+
+/**
+ * PATCH /api/admin/assignments/:id
+ * Edit an existing image range assignment
+ */
+export async function updateAssignment(req, res) {
+  try {
+    const { id } = req.params;
+    const { startIndex, endIndex, assigneeId } = req.body;
+
+    const start = parseInt(startIndex, 10);
+    const end = parseInt(endIndex, 10);
+
+    const totalImagesInDb = await prisma.image.count();
+    const maxDatasetImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+
+    if (isNaN(start) || isNaN(end)) {
+      return res.status(400).json({ message: "Start index and end index must be valid integers." });
+    }
+    if (start < 1) {
+      return res.status(400).json({ message: "Start index must be at least 1." });
+    }
+    if (end > maxDatasetImages) {
+      return res.status(400).json({ message: `End index cannot exceed ${maxDatasetImages}.` });
+    }
+    if (start > end) {
+      return res.status(400).json({ message: "Start index must be less than or equal to end index." });
+    }
+
+    const currentAssignment = await prisma.assignment.findUnique({
+      where: { id }
+    });
+    if (!currentAssignment) {
+      return res.status(404).json({ message: "Assignment not found." });
+    }
+
+    // Check for overlaps with other assignments excluding this one
+    const otherOverlaps = await prisma.assignment.findMany({
+      where: {
+        AND: [
+          { id: { not: id } },
+          { startIndex: { lte: end } },
+          { endIndex: { gte: start } },
+        ]
+      },
+      include: {
+        assignee: {
+          select: { firstName: true, lastName: true, username: true }
+        }
+      }
+    });
+
+    if (otherOverlaps.length > 0) {
+      const overlapDetails = otherOverlaps
+        .map(o => `Images ${o.startIndex}–${o.endIndex} (${(o.assignee?.firstName + " " + (o.assignee?.lastName || "")).trim() || o.assignee?.username})`)
+        .join(", ");
+      return res.status(409).json({
+        message: `Indices already assigned to another annotator: ${overlapDetails}. Overlapping index ranges cannot be assigned.`,
+        overlaps: otherOverlaps.map(o => ({
+          id: o.id,
+          range: `${o.startIndex}–${o.endIndex}`,
+          assignee: `${o.assignee?.firstName} ${o.assignee?.lastName}`.trim() || o.assignee?.username
+        }))
+      });
+    }
+
+    const updated = await prisma.assignment.update({
+      where: { id },
+      data: {
+        startIndex: start,
+        endIndex: end,
+        ...(assigneeId && { assigneeId }),
+      },
+      include: {
+        assignee: {
+          select: { id: true, firstName: true, lastName: true, username: true }
+        }
+      }
+    });
+
+    return res.status(200).json({
+      message: "Assignment updated successfully.",
+      assignment: updated
+    });
+  } catch (error) {
+    console.error("Update assignment error:", error);
+    return res.status(500).json({ message: "Failed to update assignment." });
   }
 }
 

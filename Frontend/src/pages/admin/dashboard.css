@@ -876,37 +876,40 @@
 
 /* ---------- Tags ---------- */
 .db-range-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  color: inherit;
 }
 
 .db-tag-overlap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--amber-soft);
   color: var(--amber);
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
 }
 
 .db-tag-unique {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--green-soft);
   color: var(--green);
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.db-tag-unique svg {
+  color: var(--green);
+  flex-shrink: 0;
 }
 
 /* ---------- JSONL Preview ---------- */
