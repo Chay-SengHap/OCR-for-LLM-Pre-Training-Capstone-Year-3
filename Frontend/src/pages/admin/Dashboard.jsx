@@ -42,6 +42,20 @@ function Avatar({ name, size = 32 }) {
   );
 }
 
+function Skeleton({ width, height = "1em", className = "", style = {} }) {
+  return (
+    <span
+      className={`nd-skeleton ${className}`}
+      style={{
+        width: width !== undefined ? width : "100%",
+        height,
+        ...style,
+      }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -55,7 +69,7 @@ export default function Dashboard() {
   const [annotators, setAnnotators] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [overviewStats, setOverviewStats] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -82,6 +96,7 @@ export default function Dashboard() {
   });
 
   const [assignForm, setAssignForm] = useState({
+    assignmentId: null,
     assigneeId: "",
     startIndex: "",
     endIndex: "",
@@ -195,6 +210,17 @@ export default function Dashboard() {
     return overviewStats?.overallProgress ?? (totalDatasetImages > 0 ? Number(((uniqueCompletedImages / totalDatasetImages) * 100).toFixed(1)) : 0);
   }, [overviewStats, uniqueCompletedImages, totalDatasetImages]);
 
+  const totalAssignedImages = useMemo(() => {
+    return assignments.reduce((acc, curr) => {
+      const s = parseInt(curr.startIndex, 10);
+      const e = parseInt(curr.endIndex, 10);
+      return !isNaN(s) && !isNaN(e) && e >= s ? acc + (e - s + 1) : acc;
+    }, 0);
+  }, [assignments]);
+
+  const unassignedImagesCount = Math.max(0, totalDatasetImages - totalAssignedImages);
+  const allocationPercent = totalDatasetImages > 0 ? Math.min(100, Math.round((totalAssignedImages / totalDatasetImages) * 100)) : 0;
+
   // Range preview for assign modal
   const assignRangeCount = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
@@ -205,7 +231,7 @@ export default function Dashboard() {
     return 0;
   }, [assignForm.startIndex, assignForm.endIndex, totalDatasetImages]);
 
-  // Overlap detection
+  // Overlap detection (excluding current assignment if editing)
   const detectedOverlaps = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
     const e = parseInt(assignForm.endIndex, 10);
@@ -214,9 +240,12 @@ export default function Dashboard() {
     }
 
     return assignments.filter((asg) => {
+      if (assignForm.assignmentId && asg.id === assignForm.assignmentId) {
+        return false;
+      }
       return s <= asg.endIndex && e >= asg.startIndex;
     });
-  }, [assignForm.startIndex, assignForm.endIndex, assignments, totalDatasetImages]);
+  }, [assignForm.startIndex, assignForm.endIndex, assignForm.assignmentId, assignments, totalDatasetImages]);
 
   // Filtered Annotators list
   const filteredAnnotators = useMemo(() => {
@@ -316,22 +345,35 @@ export default function Dashboard() {
   const handleEditAnnotator = async (e) => {
     e.preventDefault();
     if (!selectedAnnotator) return;
+
+    if (selectedAnnotator.newPassword && selectedAnnotator.newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters long.");
+      return;
+    }
+
     try {
-      await api.patch(`/admin/annotators/${selectedAnnotator.id}`, {
+      const payload = {
         firstName: selectedAnnotator.name.split(" ")[0],
         lastName: selectedAnnotator.name.split(" ").slice(1).join(" "),
         email: selectedAnnotator.email,
         isActive: selectedAnnotator.isActive,
-      });
+      };
+
+      if (selectedAnnotator.newPassword && selectedAnnotator.newPassword.trim().length > 0) {
+        payload.password = selectedAnnotator.newPassword.trim();
+      }
+
+      await api.patch(`/admin/annotators/${selectedAnnotator.id}`, payload);
       toast.success("Annotator details updated successfully.");
       setIsEditAnnotatorOpen(false);
       await fetchBackendData();
-    } catch {
-      toast.error("Failed to update annotator.");
+    } catch (err) {
+      const msg = err.response?.data?.message || "Failed to update annotator.";
+      toast.error(msg);
     }
   };
 
-  // Assign Range Handler
+  // Assign / Edit Range Handler
   const handleAssignRange = async (e) => {
     e.preventDefault();
     const s = parseInt(assignForm.startIndex, 10);
@@ -358,8 +400,11 @@ export default function Dashboard() {
       return;
     }
 
-    if (detectedOverlaps.length > 0 && !assignForm.confirmOverlap) {
-      toast.error("Please acknowledge and confirm the intentional range overlap.");
+    if (detectedOverlaps.length > 0) {
+      const conflictMsg = detectedOverlaps
+        .map((ov) => `Images ${ov.startIndex}–${ov.endIndex} (${ov.assigneeName})`)
+        .join(", ");
+      toast.error(`Indices already assigned to another annotator: ${conflictMsg}. Cannot overlap.`);
       return;
     }
 
@@ -367,18 +412,30 @@ export default function Dashboard() {
     const count = eIdx - s + 1;
 
     try {
-      await api.post("/admin/assignments", {
-        assigneeId: assignForm.assigneeId,
-        startIndex: s,
-        endIndex: eIdx,
-        confirmOverlap: assignForm.confirmOverlap,
-      });
+      if (assignForm.assignmentId) {
+        // Edit existing assignment
+        await api.patch(`/admin/assignments/${assignForm.assignmentId}`, {
+          assigneeId: assignForm.assigneeId,
+          startIndex: s,
+          endIndex: eIdx,
+        });
+        toast.success(
+          `Updated range for ${targetAnnotator?.name || "annotator"} to images ${s}–${eIdx} (${count.toLocaleString()} images)!`
+        );
+      } else {
+        // Create new assignment
+        await api.post("/admin/assignments", {
+          assigneeId: assignForm.assigneeId,
+          startIndex: s,
+          endIndex: eIdx,
+        });
+        toast.success(
+          `Assigned images ${s}–${eIdx} (${count.toLocaleString()} images) to ${targetAnnotator?.name || "annotator"}!`
+        );
+      }
 
-      toast.success(
-        `Assigned images ${s}–${eIdx} (${count.toLocaleString()} images) to ${targetAnnotator?.name || "annotator"}!`
-      );
       setIsAssignRangeOpen(false);
-      setAssignForm({ assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+      setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
       await fetchBackendData();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to save assignment.");
@@ -486,14 +543,24 @@ export default function Dashboard() {
                 <span>{t('dashboard.datasetStatus')}</span>
               </div>
               <div className="nd-quick-body">
-                <div className="nd-quick-stat">
-                  <strong>{uniqueCompletedImages.toLocaleString()}</strong>
-                  <span className="nd-quick-sub">/ {totalDatasetImages.toLocaleString()} {t('dashboard.images')}</span>
-                </div>
-                <div className="nd-progress-track">
-                  <div className="nd-progress-fill" style={{ width: `${overallProgressPercentage}%` }} />
-                </div>
-                <span className="nd-quick-pct">{overallProgressPercentage}% {t('dashboard.groundTruth')}</span>
+                {loading ? (
+                  <div className="flex flex-col gap-2 py-1">
+                    <Skeleton height="18px" width="70%" />
+                    <Skeleton height="6px" width="100%" />
+                    <Skeleton height="12px" width="50%" />
+                  </div>
+                ) : (
+                  <>
+                    <div className="nd-quick-stat">
+                      <strong>{uniqueCompletedImages.toLocaleString()}</strong>
+                      <span className="nd-quick-sub">/ {totalDatasetImages.toLocaleString()} {t('dashboard.images')}</span>
+                    </div>
+                    <div className="nd-progress-track">
+                      <div className="nd-progress-fill" style={{ width: `${overallProgressPercentage}%` }} />
+                    </div>
+                    <span className="nd-quick-pct">{overallProgressPercentage}% {t('dashboard.groundTruth')}</span>
+                  </>
+                )}
               </div>
               <button className="nd-btn-export-quick" onClick={() => setIsExportJsonlOpen(true)}>
                 <Download size={13} />
@@ -590,18 +657,35 @@ export default function Dashboard() {
                     <span className="nd-banner-kicker">LLM Training Corpus</span>
                     <h2 className="nd-banner-heading">Dataset Preparation Progress</h2>
                     <p className="nd-banner-description">
-                      {uniqueCompletedImages.toLocaleString()} of {totalDatasetImages.toLocaleString()} printed Khmer images fully annotated and verified.
+                      {loading ? (
+                        <Skeleton width="320px" height="14px" />
+                      ) : (
+                        `${uniqueCompletedImages.toLocaleString()} of ${totalDatasetImages.toLocaleString()} printed Khmer images fully annotated and verified.`
+                      )}
                     </p>
                   </div>
 
                   <div className="nd-banner-metric">
-                    <div className="nd-metric-val">{overallProgressPercentage}%</div>
-                    <div className="nd-metric-lbl">{pendingImages.toLocaleString()} remaining</div>
+                    {loading ? (
+                      <div className="flex flex-col items-end gap-1">
+                        <Skeleton width="70px" height="28px" />
+                        <Skeleton width="100px" height="12px" />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="nd-metric-val">{overallProgressPercentage}%</div>
+                        <div className="nd-metric-lbl">{pendingImages.toLocaleString()} remaining</div>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                <div className="nd-banner-track" role="progressbar" aria-valuenow={overallProgressPercentage} aria-valuemin={0} aria-valuemax={100}>
-                  <div className="nd-banner-fill" style={{ width: `${overallProgressPercentage}%` }} />
+                <div className="nd-banner-track" role="progressbar" aria-valuenow={loading ? 0 : overallProgressPercentage} aria-valuemin={0} aria-valuemax={100}>
+                  {loading ? (
+                    <div className="nd-skeleton" style={{ width: "100%", height: "100%" }} />
+                  ) : (
+                    <div className="nd-banner-fill" style={{ width: `${overallProgressPercentage}%` }} />
+                  )}
                 </div>
               </section>
 
@@ -611,32 +695,68 @@ export default function Dashboard() {
                   <div className="nd-stat-card-head">
                     <span className="nd-stat-label">Total Dataset</span>
                   </div>
-                  <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
-                  <small>Standard printed Khmer images (1–{totalDatasetImages.toLocaleString()})</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
+                      <small>Standard printed Khmer images (1–{totalDatasetImages.toLocaleString()})</small>
+                    </>
+                  )}
                 </div>
 
                 <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
                     <span className="nd-stat-label">Completed</span>
                   </div>
-                  <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
-                  <small>{overallProgressPercentage}% of full training corpus</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
+                      <small>{overallProgressPercentage}% of full training corpus</small>
+                    </>
+                  )}
                 </div>
 
                 <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
                     <span className="nd-stat-label">Pending Work</span>
                   </div>
-                  <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
-                  <small>Images awaiting text correction</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
+                      <small>Images awaiting text correction</small>
+                    </>
+                  )}
                 </div>
 
                 <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
                     <span className="nd-stat-label">Active Team</span>
                   </div>
-                  <strong className="nd-stat-val">{activeAnnotatorsCount}</strong>
-                  <small>{annotators.length} total annotators onboarded</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="50px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{activeAnnotatorsCount}</strong>
+                      <small>{annotators.length} total annotators onboarded</small>
+                    </>
+                  )}
                 </div>
               </section>
 
@@ -652,7 +772,14 @@ export default function Dashboard() {
                   </button>
                 </div>
                 <div className="nd-chart-container">
-                  {chartData.length === 0 ? (
+                  {loading ? (
+                    <div className="flex flex-col gap-3 p-4 h-48 justify-center">
+                      <Skeleton height="28px" width="100%" />
+                      <Skeleton height="40px" width="90%" />
+                      <Skeleton height="32px" width="95%" />
+                      <Skeleton height="20px" width="60%" />
+                    </div>
+                  ) : chartData.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
                       <Users size={28} className="mb-2 opacity-40" />
                       <span>No annotators in database yet to display comparison chart.</span>
@@ -735,7 +862,27 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {annotators.length === 0 ? (
+                      {loading ? (
+                        [1, 2, 3].map((idx) => (
+                          <tr key={`overview-skel-${idx}`}>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Skeleton width="30px" height="30px" style={{ borderRadius: "50%" }} />
+                                <div className="flex flex-col gap-1">
+                                  <Skeleton width="100px" height="13px" />
+                                  <Skeleton width="130px" height="11px" />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="text-center"><Skeleton width="65px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="40px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="40px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="40px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td><Skeleton width="100%" height="8px" /></td>
+                            <td className="text-center"><Skeleton width="75px" height="20px" style={{ borderRadius: "12px", margin: "auto" }} /></td>
+                          </tr>
+                        ))
+                      ) : annotators.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="text-center py-8 nd-text-muted">
                             No annotators in database yet. Click "New Annotator" above to add one.
@@ -854,7 +1001,29 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredAnnotators.length === 0 ? (
+                      {loading ? (
+                        [1, 2, 3, 4].map((idx) => (
+                          <tr key={`ann-skel-${idx}`}>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Skeleton width="32px" height="32px" style={{ borderRadius: "50%" }} />
+                                <div className="flex flex-col gap-1">
+                                  <Skeleton width="110px" height="14px" />
+                                  <Skeleton width="70px" height="11px" />
+                                </div>
+                              </div>
+                            </td>
+                            <td><Skeleton width="140px" height="13px" /></td>
+                            <td className="text-center"><Skeleton width="65px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="45px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="45px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td className="text-center"><Skeleton width="45px" height="14px" style={{ margin: "auto" }} /></td>
+                            <td><Skeleton width="100%" height="8px" /></td>
+                            <td className="text-center"><Skeleton width="75px" height="20px" style={{ borderRadius: "12px", margin: "auto" }} /></td>
+                            <td className="text-right"><Skeleton width="50px" height="24px" style={{ borderRadius: "6px", marginLeft: "auto" }} /></td>
+                          </tr>
+                        ))
+                      ) : filteredAnnotators.length === 0 ? (
                         <tr>
                           <td colSpan={9} className="text-center py-8 nd-text-muted">
                             No annotators match your search or filter.
@@ -898,9 +1067,26 @@ export default function Dashboard() {
                               <div className="nd-action-buttons">
                                 <button
                                   className="nd-btn-icon"
-                                  title="Assign new range"
+                                  title={ann.assignedRange && ann.assignedRange !== "None" ? "Edit assigned index range" : "Assign image index range"}
                                   onClick={() => {
-                                    setAssignForm((prev) => ({ ...prev, assigneeId: ann.id }));
+                                    const userAsg = assignments.find((asg) => asg.assigneeId === ann.id);
+                                    if (userAsg) {
+                                      setAssignForm({
+                                        assignmentId: userAsg.id,
+                                        assigneeId: ann.id,
+                                        startIndex: String(userAsg.startIndex),
+                                        endIndex: String(userAsg.endIndex),
+                                        confirmOverlap: false,
+                                      });
+                                    } else {
+                                      setAssignForm({
+                                        assignmentId: null,
+                                        assigneeId: ann.id,
+                                        startIndex: "",
+                                        endIndex: "",
+                                        confirmOverlap: false,
+                                      });
+                                    }
                                     setIsAssignRangeOpen(true);
                                   }}
                                 >
@@ -910,18 +1096,18 @@ export default function Dashboard() {
                                   className="nd-btn-icon"
                                   title="Edit Annotator details"
                                   onClick={() => {
-                                    setSelectedAnnotator(ann);
+                                    setSelectedAnnotator({ ...ann, newPassword: "" });
                                     setIsEditAnnotatorOpen(true);
                                   }}
                                 >
                                   <Edit3 size={14} />
                                 </button>
                                 <button
-                                  className={`nd-btn-icon ${ann.isActive ? "nd-icon-deactivate" : "nd-icon-activate"}`}
-                                  title={ann.isActive ? "Deactivate account" : "Activate account"}
+                                  className={`nd-btn-icon ${ann.isActive ? "nd-icon-activate" : "nd-icon-deactivate"}`}
+                                  title={ann.isActive ? "Active account (Click to deactivate)" : "Deactivated account (Click to activate)"}
                                   onClick={() => handleToggleAnnotatorStatus(ann)}
                                 >
-                                  {ann.isActive ? <UserX size={14} /> : <UserCheck size={14} />}
+                                  {ann.isActive ? <UserCheck size={14} /> : <UserX size={14} />}
                                 </button>
                               </div>
                             </td>
@@ -938,25 +1124,57 @@ export default function Dashboard() {
           {/* TAB 3: IMAGE RANGE ASSIGNMENTS */}
           {activeTab === "assignments" && (
             <div className="nd-tab-pane">
-              {/* Range overview banner */}
-              <section className="nd-card nd-assign-banner">
-                <div className="nd-banner-content">
-                  <div className="nd-badge-green">
-                    <Layers size={13} />
-                    <span>{totalDatasetImages.toLocaleString()} Image Sequential Dataset</span>
+              {/* Range Overview Status Bar */}
+              <section className="nd-card nd-range-overview-bar">
+                <div className="nd-range-overview-left">
+                  <div className="nd-range-overview-item">
+                    <span className="nd-range-overview-label">Index boundaries</span>
+                    <span className="nd-range-overview-value">
+                      #1 — #{totalDatasetImages.toLocaleString()}
+                    </span>
                   </div>
-                  <h2>Manual Image Range Allocation</h2>
-                  <p>
-                    Assign discrete index windows (1 to {totalDatasetImages.toLocaleString()}) to individual annotators.
-                    Overlapping ranges are supported for independent cross-annotation and quality verification.
-                  </p>
+
+                  <div className="nd-range-overview-divider" />
+
+                  <div className="nd-range-overview-item">
+                    <span className="nd-range-overview-label">Corpus allocated</span>
+                    <span className="nd-range-overview-value">
+                      {totalAssignedImages.toLocaleString()}{" "}
+                      <span className="nd-range-overview-sub">/ {totalDatasetImages.toLocaleString()} ({allocationPercent}%)</span>
+                    </span>
+                  </div>
+
+                  <div className="nd-range-progress-wrap">
+                    <div className="nd-range-progress-track">
+                      <div className="nd-range-progress-fill" style={{ width: `${allocationPercent}%` }} />
+                    </div>
+                    <span className="nd-range-overview-sub">
+                      {unassignedImagesCount.toLocaleString()} images unassigned
+                    </span>
+                  </div>
+
+                  <div className="nd-range-overview-divider" />
+
+                  <div className="nd-range-overview-item">
+                    <span className="nd-range-overview-label">Active partitions</span>
+                    <span className="nd-range-overview-value">
+                      {assignments.length}{" "}
+                      <span className="nd-range-overview-sub">
+                        {assignments.length === 1 ? "segment" : "segments"}
+                      </span>
+                    </span>
+                  </div>
                 </div>
+
                 <button
-                  className="nd-btn-primary"
-                  onClick={() => setIsAssignRangeOpen(true)}
+                  className="nd-btn-primary nd-range-assign-btn"
+                  onClick={() => {
+                    setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+                    setIsAssignRangeOpen(true);
+                  }}
                 >
-                  <Plus size={15} />
-                  <span>Assign New Range</span>
+                  <Plus size={14} strokeWidth={2.4} />
+                  <span>Assign range</span>
                 </button>
               </section>
 
@@ -982,7 +1200,23 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {assignments.length === 0 ? (
+                      {loading ? (
+                        [1, 2, 3].map((idx) => (
+                          <tr key={`asg-skel-${idx}`}>
+                            <td><Skeleton width="100px" height="22px" style={{ borderRadius: "6px" }} /></td>
+                            <td><Skeleton width="60px" height="14px" /></td>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Skeleton width="28px" height="28px" style={{ borderRadius: "50%" }} />
+                                <Skeleton width="110px" height="13px" />
+                              </div>
+                            </td>
+                            <td><Skeleton width="75px" height="20px" style={{ borderRadius: "6px" }} /></td>
+                            <td><Skeleton width="85px" height="13px" /></td>
+                            <td className="text-right"><Skeleton width="30px" height="24px" style={{ borderRadius: "6px", marginLeft: "auto" }} /></td>
+                          </tr>
+                        ))
+                      ) : assignments.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="text-center py-8 nd-text-muted">
                             No image ranges assigned yet in database. Click "Assign New Range" to create one.
@@ -1017,13 +1251,13 @@ export default function Dashboard() {
                               <td>
                                 {isOverlap ? (
                                   <span className="nd-tag-overlap">
-                                    <AlertTriangle size={11} />
-                                    Cross-Validation Overlap
+                                    <AlertTriangle size={12} />
+                                    <span>Cross-Validation Overlap</span>
                                   </span>
                                 ) : (
                                   <span className="nd-tag-unique">
-                                    <Check size={11} />
-                                    Unique Segment
+                                    <Check size={13} strokeWidth={2.4} />
+                                    <span>Unique segment</span>
                                   </span>
                                 )}
                               </td>
@@ -1031,16 +1265,34 @@ export default function Dashboard() {
                                 {asg.createdAt ? new Date(asg.createdAt).toLocaleDateString() : "Recent"}
                               </td>
                               <td className="text-right">
-                                <button
-                                  className="nd-btn-icon text-red-500 hover:bg-red-500/10"
-                                  title="Remove assignment"
-                                  onClick={() => {
-                                    setAssignmentToDelete(asg);
-                                    setIsDeleteConfirmOpen(true);
-                                  }}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    className="nd-btn-icon text-muted hover:text-white"
+                                    title="Edit assignment range"
+                                    onClick={() => {
+                                      setAssignForm({
+                                        assignmentId: asg.id,
+                                        assigneeId: asg.assigneeId,
+                                        startIndex: String(asg.startIndex),
+                                        endIndex: String(asg.endIndex),
+                                        confirmOverlap: false,
+                                      });
+                                      setIsAssignRangeOpen(true);
+                                    }}
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+                                  <button
+                                    className="nd-btn-icon text-red-500 hover:bg-red-500/10"
+                                    title="Remove assignment"
+                                    onClick={() => {
+                                      setAssignmentToDelete(asg);
+                                      setIsDeleteConfirmOpen(true);
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -1059,23 +1311,59 @@ export default function Dashboard() {
               <div className="nd-stats-grid">
                 <div className="nd-stat-card nd-stat-1">
                   <span className="nd-stat-card-head">Corpus Total</span>
-                  <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
-                  <small>100% printed Khmer text images</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
+                      <small>100% printed Khmer text images</small>
+                    </>
+                  )}
                 </div>
                 <div className="nd-stat-card nd-stat-2">
                   <span className="nd-stat-card-head">Completed Pass 1</span>
-                  <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
-                  <small>{overallProgressPercentage}% completed</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
+                      <small>{overallProgressPercentage}% completed</small>
+                    </>
+                  )}
                 </div>
                 <div className="nd-stat-card nd-stat-3">
                   <span className="nd-stat-card-head">Total Ground-Truth Passes</span>
-                  <strong className="nd-stat-val">{totalCompletedImages.toLocaleString()}</strong>
-                  <small>Includes cross-validation passes</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{totalCompletedImages.toLocaleString()}</strong>
+                      <small>Includes cross-validation passes</small>
+                    </>
+                  )}
                 </div>
                 <div className="nd-stat-card nd-stat-4">
                   <span className="nd-stat-card-head">Remaining Backlog</span>
-                  <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
-                  <small>Targeting 100% pre-training coverage</small>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
+                      <small>Targeting 100% pre-training coverage</small>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1090,7 +1378,14 @@ export default function Dashboard() {
                   </button>
                 </div>
                 <div className="nd-chart-container" style={{ height: "300px" }}>
-                  {chartData.length === 0 ? (
+                  {loading ? (
+                    <div className="flex flex-col gap-3 p-4 h-64 justify-center">
+                      <Skeleton height="36px" width="100%" />
+                      <Skeleton height="50px" width="92%" />
+                      <Skeleton height="40px" width="96%" />
+                      <Skeleton height="24px" width="60%" />
+                    </div>
+                  ) : chartData.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-xs nd-text-muted">
                       <Users size={28} className="mb-2 opacity-40" />
                       <span>No annotators in database yet to display analytics.</span>
@@ -1271,6 +1566,19 @@ export default function Dashboard() {
               </div>
 
               <div className="nd-form-group">
+                <label>Reset Password (Optional)</label>
+                <input
+                  type="password"
+                  placeholder="Leave empty to keep current password (min. 8 characters)"
+                  minLength={8}
+                  value={selectedAnnotator.newPassword || ""}
+                  onChange={(e) =>
+                    setSelectedAnnotator({ ...selectedAnnotator, newPassword: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="nd-form-group">
                 <label className="flex items-center gap-2 cursor-pointer mt-2">
                   <input
                     type="checkbox"
@@ -1308,10 +1616,20 @@ export default function Dashboard() {
           <div className="nd-modal-box">
             <div className="nd-modal-header">
               <div>
-                <h2>Assign Image Index Range</h2>
-                <p>Partition images from the {totalDatasetImages.toLocaleString()} Khmer OCR dataset (Indices 1 to {totalDatasetImages.toLocaleString()})</p>
+                <h2>{assignForm.assignmentId ? "Edit Image Index Range" : "Assign Image Index Range"}</h2>
+                <p>
+                  {assignForm.assignmentId
+                    ? "Update the assigned image index boundaries for this annotator"
+                    : `Partition images from the ${totalDatasetImages.toLocaleString()} Khmer OCR dataset (Indices 1 to ${totalDatasetImages.toLocaleString()})`}
+                </p>
               </div>
-              <button className="nd-modal-close" onClick={() => setIsAssignRangeOpen(false)}>
+              <button
+                className="nd-modal-close"
+                onClick={() => {
+                  setIsAssignRangeOpen(false);
+                  setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+                }}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -1372,42 +1690,30 @@ export default function Dashboard() {
                 </strong>
               </div>
 
-              {/* Overlap Warning & Confirmation Checkbox */}
+              {/* Strict Overlap Error: Indices already assigned to other annotators CANNOT be assigned */}
               {detectedOverlaps.length > 0 && (
-                <div className="nd-overlap-alert">
+                <div className="nd-overlap-alert" style={{ borderColor: "rgba(239, 68, 68, 0.4)", background: "rgba(239, 68, 68, 0.08)" }}>
                   <div className="flex gap-2">
-                    <AlertTriangle size={18} className="text-amber-500 flex-shrink-0 mt-0.5" />
+                    <AlertTriangle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
                     <div>
-                      <strong className="block text-xs font-semibold">
-                        Overlap Detected with Existing Assignments!
+                      <strong className="block text-xs font-semibold text-red-500">
+                        Conflict: Range Already Assigned to Another Annotator!
                       </strong>
-                      <p className="text-xs mt-1 opacity-90">
-                        This range overlaps with:
+                      <p className="text-xs mt-1 text-red-400">
+                        The requested range conflicts with existing assignments:
                       </p>
-                      <ul className="list-disc pl-4 text-xs my-1 opacity-90">
+                      <ul className="list-disc pl-4 text-xs my-1 text-red-300">
                         {detectedOverlaps.map((ov) => (
                           <li key={ov.id}>
-                            <strong>{ov.assigneeName}</strong> (Images {ov.startIndex}–{ov.endIndex})
+                            <strong>{ov.assigneeName}</strong> has images #{ov.startIndex}–#{ov.endIndex}
                           </li>
                         ))}
                       </ul>
-                      <p className="text-xs opacity-80">
-                        Dual assignments allow cross-verification and model evaluation, but please confirm this is intentional.
+                      <p className="text-xs text-red-400">
+                        Indices that are already assigned to another annotator cannot be reassigned. Please pick an unassigned range.
                       </p>
                     </div>
                   </div>
-
-                  <label className="flex items-start gap-2 mt-3 cursor-pointer pt-2 border-t border-amber-500/20">
-                    <input
-                      type="checkbox"
-                      required
-                      checked={assignForm.confirmOverlap}
-                      onChange={(e) => setAssignForm({ ...assignForm, confirmOverlap: e.target.checked })}
-                    />
-                    <span className="text-xs font-semibold">
-                      I confirm this is an intentional overlap for OCR cross-validation.
-                    </span>
-                  </label>
                 </div>
               )}
 
@@ -1415,16 +1721,19 @@ export default function Dashboard() {
                 <button
                   type="button"
                   className="nd-btn-outline"
-                  onClick={() => setIsAssignRangeOpen(false)}
+                  onClick={() => {
+                    setIsAssignRangeOpen(false);
+                    setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+                  }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={assignRangeCount === 0 || (detectedOverlaps.length > 0 && !assignForm.confirmOverlap)}
+                  disabled={assignRangeCount === 0 || detectedOverlaps.length > 0}
                   className="nd-btn-primary"
                 >
-                  Confirm & Assign Range
+                  {assignForm.assignmentId ? "Save Range Changes" : "Confirm & Assign Range"}
                 </button>
               </div>
             </form>
@@ -2178,6 +2487,30 @@ const dualThemeStyles = `
   transform: translateY(0);
 }
 
+/* Skeleton Shimmer Loading */
+.nd-skeleton {
+  display: inline-block;
+  background: linear-gradient(
+    90deg,
+    var(--border-subtle) 0%,
+    var(--bg-card-subtle) 50%,
+    var(--border-subtle) 100%
+  );
+  background-size: 200% 100%;
+  animation: nd-shimmer 1.5s infinite ease-in-out;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+
+@keyframes nd-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 /* Tab Panes & Vertical Rhythm */
 .nd-tab-pane {
   display: flex;
@@ -2510,11 +2843,7 @@ const dualThemeStyles = `
 
 .nd-range-tag {
   display: inline-block;
-  background: var(--bg-card-subtle);
-  border: 1px solid var(--border-color);
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-main);
 }
@@ -2840,60 +3169,139 @@ const dualThemeStyles = `
 }
 
 .nd-range-pill {
-  font-family: monospace;
   font-weight: 600;
-  font-size: 11px;
-  background: var(--bg-card-subtle);
-  border: 1px solid var(--border-color);
-  padding: 4px 8px;
-  border-radius: 6px;
+  font-size: 13px;
   color: var(--text-main);
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .nd-tag-overlap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: var(--tag-overlap-bg);
-  color: var(--tag-overlap-text);
-  padding: 3px 7px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 600;
+  gap: 5px;
+  color: #F59E0B;
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
 }
 
 .nd-tag-unique {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: var(--tag-unique-bg);
-  color: var(--tag-unique-text);
-  padding: 3px 7px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 600;
+  gap: 5px;
+  color: var(--accent-lime);
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
 }
 
-.nd-assign-banner {
+.nd-tag-unique svg {
+  color: var(--accent-lime);
+  flex-shrink: 0;
+}
+
+.nd-root.light-theme .nd-tag-unique,
+.nd-root.light-theme .nd-tag-unique svg {
+  color: #16A34A;
+}
+
+/* Range Overview Status Bar */
+.nd-range-overview-bar {
   background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px 20px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 24px;
-  margin-bottom: 4px;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
 }
 
-.nd-badge-green {
-  display: inline-flex;
+.nd-range-overview-left {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 20px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.nd-range-overview-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nd-range-overview-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.nd-range-overview-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.nd-range-overview-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.nd-range-overview-divider {
+  width: 1px;
+  height: 28px;
+  background: var(--border-color);
+}
+
+.nd-range-progress-wrap {
+  min-width: 150px;
+  max-width: 220px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nd-range-progress-track {
+  width: 100%;
+  height: 4px;
+  background: var(--border-color);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.nd-range-progress-fill {
+  height: 100%;
   background: var(--accent-lime);
-  color: var(--accent-lime-active);
-  font-size: 10px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 6px;
-  margin-bottom: 6px;
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+
+.nd-root.light-theme .nd-range-progress-fill {
+  background: #16A34A;
+}
+
+.nd-range-assign-btn {
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-radius: 8px;
+  white-space: nowrap;
 }
 
 /* Responsiveness */

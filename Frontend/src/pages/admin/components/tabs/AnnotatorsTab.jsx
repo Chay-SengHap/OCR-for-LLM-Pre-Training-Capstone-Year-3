@@ -86,7 +86,7 @@ export default function AnnotatorsTab({
             <thead>
               <tr>
                 <th>Annotator</th>
-                <th>Email / Username</th>
+                <th>Email</th>
                 <th>Assigned Range</th>
                 <th>Assigned</th>
                 <th>Completed</th>

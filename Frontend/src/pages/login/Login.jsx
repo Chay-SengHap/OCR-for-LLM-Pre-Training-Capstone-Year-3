@@ -8,19 +8,6 @@ import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import './Login.css';
 
-const Asterisk = ({ className }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3.2"
-        strokeLinecap="butt"
-    >
-        <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
-    </svg>
-);
 
 const Eye = ({ off }) => (
     <svg
@@ -133,17 +120,31 @@ const Login = () => {
             </div>
             <main className="login-shell">
                 <aside className="login-hero">
-                    <div className="login-hero-top">
-                        <span className="login-hero-badge">{t('login.badge')}</span>
-                        <Asterisk className="mark" />
+                    <div className="login-hero-header">
+                        <div className="login-brand-tag">
+                            <span className="login-brand-dot"></span>
+                            <span>{t('login.badge')}</span>
+                        </div>
                     </div>
-                    <div className="login-hero-content">
-                        <p className="lead">{t('login.heroLead')}</p>
+
+                    <div className="login-hero-body">
+                        {/* Distinct OCR subject matter visual: bounding box / ground-truth text scanner representation */}
+                        <div className="ocr-preview-motif" aria-hidden="true">
+                            <div className="ocr-corner top-left"></div>
+                            <div className="ocr-corner top-right"></div>
+                            <div className="ocr-corner bottom-left"></div>
+                            <div className="ocr-corner bottom-right"></div>
+                            <div className="ocr-scan-line"></div>
+                            <div className="ocr-target-row">
+                                <span className="ocr-label-pill">OCR Ground Truth</span>
+                                <span className="ocr-sample-text">ក ខ គ ឃ ង ច ឆ ជ ឈ ញ</span>
+                            </div>
+                        </div>
+
                         <h2>{t('login.heroTitle')}</h2>
-                        <p className="hero-desc">
-                            {t('login.heroDesc')}
-                        </p>
+                        <p className="hero-desc">{t('login.heroDesc')}</p>
                     </div>
+
                     <div className="login-hero-footer">
                         <span>{t('login.heroFooter')}</span>
                     </div>
@@ -151,11 +152,10 @@ const Login = () => {
 
                 <section className="login-panel">
                     <form ref={formRef} className="login-form" onSubmit={handleSubmit} noValidate>
-                        <Asterisk className="mark" />
-                        <h1>{t('login.title')}</h1>
-                        <p className="sub">
-                            {t('login.sub')}
-                        </p>
+                        <header className="login-form-header">
+                            <h1>{t('login.title')}</h1>
+                            <p className="sub">{t('login.sub')}</p>
+                        </header>
 
                         <div className="login-field">
                             <label htmlFor="email">{t('login.emailLabel')}</label>
