@@ -342,6 +342,7 @@ export default function Dashboard() {
   // Handle Logout
   const handleLogout = async () => {
     try {
+      toast.dismiss();
       await logoutUser();
       toast.success("Logged out successfully");
       navigate("/login", { replace: true });

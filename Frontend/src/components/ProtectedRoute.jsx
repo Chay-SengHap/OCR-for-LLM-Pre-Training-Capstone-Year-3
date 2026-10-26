@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,13 @@ import { useAuth } from '../context/AuthContext';
  */
 export const ProtectedRoute = ({ children, allowedRoles, redirectTo }) => {
   const { user, loading } = useAuth();
+  const hadUser = useRef(Boolean(user));
+
+  useEffect(() => {
+    if (user) {
+      hadUser.current = true;
+    }
+  }, [user]);
 
   const role = user?.role?.toUpperCase();
   const isNotLoggedIn = !user && !loading;
@@ -20,7 +27,7 @@ export const ProtectedRoute = ({ children, allowedRoles, redirectTo }) => {
           ? 'Access denied. Annotator workspace is restricted to annotators.'
           : 'Access denied. Admin privileges required.';
         toast.error(msg, { id: 'role-denied' });
-      } else if (isNotLoggedIn) {
+      } else if (isNotLoggedIn && !hadUser.current) {
         toast.error('Please log in to continue.', { id: 'auth-required' });
       }
     }

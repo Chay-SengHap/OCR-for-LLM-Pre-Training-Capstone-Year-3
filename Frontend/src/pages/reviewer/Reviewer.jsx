@@ -24,6 +24,7 @@ export default function Reviewer() {
 
   const handleLogout = async () => {
     try {
+      toast.dismiss();
       if (logoutUser) await logoutUser();
       toast.success('Signed out successfully.');
       navigate('/login', { replace: true });

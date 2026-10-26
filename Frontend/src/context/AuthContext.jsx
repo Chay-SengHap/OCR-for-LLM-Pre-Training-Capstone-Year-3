@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import api from '../api';
 
 const AuthContext = createContext(null);
@@ -35,6 +36,8 @@ export const AuthProvider = ({ children }) => {
     } catch {
       // ignore
     } finally {
+      toast.dismiss('auth-required');
+      toast.dismiss('role-denied');
       setUser(null);
     }
   };
