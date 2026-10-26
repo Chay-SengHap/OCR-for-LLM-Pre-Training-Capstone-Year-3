@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
 import './Annotator.css';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
@@ -1074,27 +1075,6 @@ export const Annotator = () => {
                                         <span className="text-xs text-amber-500 font-semibold">● {t('annotator.pendingReview')}</span>
                                     )}
                                 </div>
-
-                                <div className="viewer-nav-actions">
-                                    <button
-                                        type="button"
-                                        className="viewer-nav-btn"
-                                        disabled={!hasPrevItem}
-                                        onClick={goToPrevItem}
-                                        title={t('annotator.btnPrev')}
-                                    >
-                                        &larr; {t('annotator.btnPrev')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="viewer-nav-btn"
-                                        disabled={!hasNextItem || loadingMore}
-                                        onClick={goToNextItem}
-                                        title={t('annotator.btnNext')}
-                                    >
-                                        {loadingMore ? t('common.loading') : `${t('annotator.btnNext')} \u2192`}
-                                    </button>
-                                </div>
                             </div>
 
                             {/* Viewer Body with Splitter */}
@@ -1259,21 +1239,43 @@ export const Annotator = () => {
                                     />
 
                                     <div className="text-panel-footer">
+                                        <div className="annotator-nav-group">
+                                            <button
+                                                type="button"
+                                                className="annotator-btn-nav"
+                                                disabled={!hasPrevItem}
+                                                onClick={goToPrevItem}
+                                                title={`${t('annotator.btnPrev')} (←)`}
+                                            >
+                                                <ChevronLeft size={14} />
+                                                <span>{t('annotator.btnPrev')}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="annotator-btn-nav"
+                                                disabled={!hasNextItem || loadingMore}
+                                                onClick={goToNextItem}
+                                                title={`${t('annotator.btnNext')} (→)`}
+                                            >
+                                                <span>{loadingMore ? t('common.loading') : t('annotator.btnNext')}</span>
+                                                <ChevronRight size={14} />
+                                            </button>
+                                        </div>
+
                                         <div className="save-action-group">
+                                            {saveMessage && (
+                                                <span className="save-status-msg">{saveMessage}</span>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="save-btn"
                                                 disabled={isSaving}
                                                 onClick={handleSave}
-                                                title={t('annotator.btnSave')}
+                                                title={`${t('annotator.btnSave')} (Ctrl+S)`}
                                             >
                                                 {isSaving ? t('annotator.btnSaving') : t('annotator.btnSave')}
                                             </button>
-                                            {saveMessage && (
-                                                <span className="save-status-msg">{saveMessage}</span>
-                                            )}
                                         </div>
-                                        <span className="save-shortcut-hint">{t('annotator.shortcutHint')}</span>
                                     </div>
                                 </div>
                             </div>

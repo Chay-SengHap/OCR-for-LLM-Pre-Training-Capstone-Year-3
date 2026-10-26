@@ -705,12 +705,6 @@ export default function Reviewer() {
                     </div>
                   )}
 
-                  {activeItem.status === 'APPROVED' && (
-                    <div className="rev-notice-banner approved">
-                      <strong>Verified Ground Truth:</strong> This image has been approved for LLM dataset pre-training.
-                    </div>
-                  )}
-
                   <div className="rev-text-cards">
                     {/* Header with Title and Toggle Original button */}
                     <div className="rev-editor-header-bar">
