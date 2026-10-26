@@ -81,6 +81,7 @@ export default function Dashboard() {
   const [selectedAnnotator, setSelectedAnnotator] = useState(null);
   const [isAssignRangeOpen, setIsAssignRangeOpen] = useState(false);
   const [isExportJsonlOpen, setIsExportJsonlOpen] = useState(false);
+  const [isExportingJsonl, setIsExportingJsonl] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [assignmentToDelete, setAssignmentToDelete] = useState(null);
   const [isDeletingAssignment, setIsDeletingAssignment] = useState(false);
@@ -583,6 +584,8 @@ export default function Dashboard() {
 
   // Export JSONL File Download from Database
   const handleExportJSONL = async () => {
+    if (isExportingJsonl) return;
+    setIsExportingJsonl(true);
     try {
       const params = new URLSearchParams();
       if (exportSettings.scope) params.append("status", exportSettings.scope);
@@ -599,18 +602,32 @@ export default function Dashboard() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       const timestamp = new Date().toISOString().slice(0, 10);
+      const filePrefix =
+        exportSettings.scope === "APPROVED"
+          ? "khmer_ocr_reviewer_approved"
+          : exportSettings.scope === "COMPLETED"
+          ? "khmer_ocr_annotator_saved"
+          : "khmer_ocr_all";
       link.href = url;
-      link.setAttribute("download", `khmer_ocr_groundtruth_${timestamp}.jsonl`);
+      link.setAttribute("download", `${filePrefix}_${timestamp}.jsonl`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      toast.success("Ground-truth JSONL exported successfully from database!");
+      const successMsg =
+        exportSettings.scope === "APPROVED"
+          ? "Reviewer-approved JSONL exported successfully!"
+          : exportSettings.scope === "COMPLETED"
+          ? "Annotator-saved JSONL exported successfully!"
+          : "All dataset JSONL exported successfully!";
+      toast.success(successMsg);
       setIsExportJsonlOpen(false);
     } catch (err) {
       console.error("Export error:", err);
       toast.error(err.response?.data?.message || "Failed to download JSONL export.");
+    } finally {
+      setIsExportingJsonl(false);
     }
   };
 
@@ -2217,14 +2234,28 @@ export default function Dashboard() {
 
       {/* MODAL 4: EXPORT JSONL */}
       {isExportJsonlOpen && (
-        <div className="nd-modal-overlay">
-          <div className="nd-modal-box nd-modal-wide">
+        <div
+          className="nd-modal-overlay"
+          onClick={() => {
+            if (!isExportingJsonl) setIsExportJsonlOpen(false);
+          }}
+        >
+          <div
+            className="nd-modal-box nd-modal-wide"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="nd-modal-header">
               <div>
                 <h2>Export Ground-Truth Dataset (JSONL)</h2>
                 <p>Generate valid UTF-8 formatted dataset for Khmer OCR LLM pre-training from database</p>
               </div>
-              <button className="nd-modal-close" onClick={() => setIsExportJsonlOpen(false)}>
+              <button
+                className="nd-modal-close"
+                disabled={isExportingJsonl}
+                onClick={() => {
+                  if (!isExportingJsonl) setIsExportJsonlOpen(false);
+                }}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -2233,10 +2264,12 @@ export default function Dashboard() {
               <div className="nd-form-group">
                 <label>Annotation Status Filter</label>
                 <select
+                  disabled={isExportingJsonl}
                   value={exportSettings.scope}
                   onChange={(e) => setExportSettings({ ...exportSettings, scope: e.target.value })}
                 >
-                  <option value="COMPLETED">Completed Ground-Truth Only (Recommended)</option>
+                  <option value="COMPLETED">Annotator Saved</option>
+                  <option value="APPROVED">Reviewer Approved</option>
                   <option value="ALL">All Available (Including In-Progress)</option>
                 </select>
               </div>
@@ -2244,6 +2277,7 @@ export default function Dashboard() {
               <div className="nd-form-group">
                 <label>Filter by Annotator</label>
                 <select
+                  disabled={isExportingJsonl}
                   value={exportSettings.annotatorId}
                   onChange={(e) => setExportSettings({ ...exportSettings, annotatorId: e.target.value })}
                 >
@@ -2257,9 +2291,10 @@ export default function Dashboard() {
               </div>
 
               <div className="nd-form-group">
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label className={`flex items-center gap-2 ${isExportingJsonl ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
+                    disabled={isExportingJsonl}
                     checked={exportSettings.deduplicate}
                     onChange={(e) =>
                       setExportSettings({ ...exportSettings, deduplicate: e.target.checked })
@@ -2274,7 +2309,13 @@ export default function Dashboard() {
               <div className="nd-jsonl-preview">
                 <div className="nd-jsonl-bar">
                   <span>Output Preview (Live Database UTF-8 JSONL)</span>
-                  <span className="nd-tag-green">Khmer Unicode Verified</span>
+                  <span className="nd-tag-green">
+                    {exportSettings.scope === "APPROVED"
+                      ? "Reviewer Approved"
+                      : exportSettings.scope === "COMPLETED"
+                      ? "Annotator Saved"
+                      : "All Dataset"}
+                  </span>
                 </div>
                 <pre className="nd-jsonl-code">
                   <code className="block overflow-x-auto">
@@ -2287,6 +2328,7 @@ export default function Dashboard() {
                 <button
                   type="button"
                   className="nd-btn-outline"
+                  disabled={isExportingJsonl}
                   onClick={() => setIsExportJsonlOpen(false)}
                 >
                   Cancel
@@ -2294,10 +2336,20 @@ export default function Dashboard() {
                 <button
                   type="button"
                   className="nd-btn-accent"
+                  disabled={isExportingJsonl}
                   onClick={handleExportJSONL}
                 >
-                  <Download size={15} />
-                  Download .jsonl File
+                  {isExportingJsonl ? (
+                    <>
+                      <Loader2 size={15} className="nd-spinner" />
+                      <span>Exporting Dataset...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={15} />
+                      <span>Download .jsonl File</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -2837,6 +2889,15 @@ const dualThemeStyles = `
 }
 .nd-btn-accent:hover {
   border-color: var(--accent-lime);
+}
+.nd-btn-accent:disabled,
+.nd-btn-primary:disabled,
+.nd-btn-outline:disabled {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+  filter: none !important;
+  border-color: var(--border-color) !important;
 }
 
 .nd-btn-jsonl {
