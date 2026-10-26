@@ -783,6 +783,7 @@ export const Annotator = () => {
     // Logout
     const handleLogout = async () => {
         try {
+            toast.dismiss();
             await logoutUser();
             toast.success('Signed out successfully.');
             navigate('/login', { replace: true });

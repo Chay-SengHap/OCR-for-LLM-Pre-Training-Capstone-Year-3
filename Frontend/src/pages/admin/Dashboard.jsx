@@ -342,6 +342,7 @@ export default function Dashboard() {
   // Handle Logout
   const handleLogout = async () => {
     try {
+      toast.dismiss();
       await logoutUser();
       toast.success("Logged out successfully");
       navigate("/login", { replace: true });
@@ -1921,6 +1922,7 @@ export default function Dashboard() {
                     min={1}
                     max={totalDatasetImages}
                     required
+                    className={detectedOverlaps.length > 0 ? "has-conflict" : ""}
                     placeholder="e.g. 1"
                     value={assignForm.startIndex}
                     onChange={(e) => setAssignForm({ ...assignForm, startIndex: e.target.value })}
@@ -1933,6 +1935,7 @@ export default function Dashboard() {
                     min={1}
                     max={totalDatasetImages}
                     required
+                    className={detectedOverlaps.length > 0 ? "has-conflict" : ""}
                     placeholder={`e.g. ${Math.min(1000, totalDatasetImages)}`}
                     value={assignForm.endIndex}
                     onChange={(e) => setAssignForm({ ...assignForm, endIndex: e.target.value })}
@@ -1950,30 +1953,19 @@ export default function Dashboard() {
                 </strong>
               </div>
 
-              {/* Strict Overlap Error: Indices already assigned to other annotators CANNOT be assigned */}
+              {/* Minimal Clean Conflict Notice */}
               {detectedOverlaps.length > 0 && (
-                <div className="nd-overlap-alert" style={{ borderColor: "rgba(239, 68, 68, 0.4)", background: "rgba(239, 68, 68, 0.08)" }}>
-                  <div className="flex gap-2">
-                    <AlertTriangle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <strong className="block text-xs font-semibold text-red-500">
-                        Conflict: Range Already Assigned to Another Annotator!
-                      </strong>
-                      <p className="text-xs mt-1 text-red-400">
-                        The requested range conflicts with existing assignments:
-                      </p>
-                      <ul className="list-disc pl-4 text-xs my-1 text-red-300">
-                        {detectedOverlaps.map((ov) => (
-                          <li key={ov.id}>
-                            <strong>{ov.assigneeName}</strong> has images #{ov.startIndex}–#{ov.endIndex}
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="text-xs text-red-400">
-                        Indices that are already assigned to another annotator cannot be reassigned. Please pick an unassigned range.
-                      </p>
-                    </div>
-                  </div>
+                <div className="nd-conflict-notice">
+                  <AlertTriangle size={15} />
+                  <span>
+                    Range conflicts with{" "}
+                    {detectedOverlaps.map((ov, i) => (
+                      <span key={ov.id}>
+                        {i > 0 && ", "}
+                        <strong>{ov.assigneeName}</strong> (#{ov.startIndex}–#{ov.endIndex})
+                      </span>
+                    ))}
+                  </span>
                 </div>
               )}
 
@@ -2085,6 +2077,7 @@ export default function Dashboard() {
                     min={1}
                     max={totalDatasetImages}
                     required
+                    className={detectedReviewOverlaps.length > 0 ? "has-conflict" : ""}
                     placeholder="e.g. 1"
                     value={reviewForm.startIndex}
                     onChange={(e) => setReviewForm({ ...reviewForm, startIndex: e.target.value })}
@@ -2097,6 +2090,7 @@ export default function Dashboard() {
                     min={1}
                     max={totalDatasetImages}
                     required
+                    className={detectedReviewOverlaps.length > 0 ? "has-conflict" : ""}
                     placeholder="e.g. 500"
                     value={reviewForm.endIndex}
                     onChange={(e) => setReviewForm({ ...reviewForm, endIndex: e.target.value })}
@@ -2114,33 +2108,19 @@ export default function Dashboard() {
                 </strong>
               </div>
 
-              {/* Duplicate Review Index Overlap Alert */}
+              {/* Minimal Clean Review Conflict Notice */}
               {detectedReviewOverlaps.length > 0 && (
-                <div
-                  className="nd-overlap-alert"
-                  style={{
-                    borderColor: "rgba(239, 68, 68, 0.4)",
-                    background: "rgba(239, 68, 68, 0.08)",
-                  }}
-                >
-                  <div className="flex gap-2">
-                    <AlertTriangle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <strong className="block text-xs font-semibold text-red-500">
-                        Conflict: Review Range Already Assigned!
-                      </strong>
-                      <p className="text-xs mt-1 text-red-400">
-                        No duplicate review indices are allowed. Conflicting assignments:
-                      </p>
-                      <ul className="list-disc list-inside text-xs mt-1 text-red-300">
-                        {detectedReviewOverlaps.map((ov) => (
-                          <li key={ov.id}>
-                            Images #{ov.startIndex}–#{ov.endIndex} (Reviewer: {ov.reviewerName})
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
+                <div className="nd-conflict-notice">
+                  <AlertTriangle size={15} />
+                  <span>
+                    Review already assigned:{" "}
+                    {detectedReviewOverlaps.map((ov, i) => (
+                      <span key={ov.id}>
+                        {i > 0 && ", "}
+                        <strong>{ov.reviewerName}</strong> (#{ov.startIndex}–#{ov.endIndex})
+                      </span>
+                    ))}
+                  </span>
                 </div>
               )}
 
@@ -3616,12 +3596,52 @@ const dualThemeStyles = `
   color: var(--text-main);
 }
 
-.nd-overlap-alert {
-  background: var(--tag-overlap-bg);
-  color: var(--tag-overlap-text);
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 12px 14px;
+.nd-form-group input.has-conflict {
+  border-color: rgba(239, 68, 68, 0.6) !important;
+  background: rgba(239, 68, 68, 0.04);
+}
+
+.nd-form-group input.has-conflict:focus {
+  border-color: #EF4444 !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25);
+}
+
+.nd-conflict-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  color: #F87171;
+  font-size: 12px;
+  line-height: 1.4;
+  animation: ndModalIn 0.15s ease-out;
+}
+
+.nd-conflict-notice svg {
+  flex-shrink: 0;
+  color: #EF4444;
+}
+
+.nd-conflict-notice strong {
+  color: #FCA5A5;
+  font-weight: 600;
+}
+
+.nd-root.light-theme .nd-conflict-notice {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #DC2626;
+}
+
+.nd-root.light-theme .nd-conflict-notice strong {
+  color: #991B1B;
+}
+
+.nd-root.light-theme .nd-conflict-notice svg {
+  color: #DC2626;
 }
 
 .nd-jsonl-preview {
