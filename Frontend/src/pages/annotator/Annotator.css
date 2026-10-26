@@ -814,12 +814,50 @@
     gap: 12px;
 }
 
+.annotator-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.annotator-btn-nav {
+    height: 34px;
+    padding: 0 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    user-select: none;
+    font-family: inherit;
+}
+
+.annotator-btn-nav:hover:not(:disabled) {
+    background: var(--chip);
+    border-color: var(--muted);
+}
+
+.annotator-btn-nav:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    background: transparent;
+}
+
 .save-action-group {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex: 1;
-    min-width: 0;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
 }
 
 .save-btn {

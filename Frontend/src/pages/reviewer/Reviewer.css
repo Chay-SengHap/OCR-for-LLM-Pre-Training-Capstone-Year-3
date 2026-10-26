@@ -11,6 +11,12 @@
   overflow: hidden;
   background-color: var(--page);
   color: var(--ink);
+  font-family: 'Nunito', 'Koh Santepheap', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.reviewer-container button,
+.reviewer-container input,
+.reviewer-container select {
   font-family: inherit;
 }
 
@@ -308,7 +314,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'Kantumruy Pro', 'Khmer OS Siemreap', sans-serif;
+  font-family: 'Koh Santepheap', 'Nunito', system-ui, -apple-system, sans-serif;
 }
 
 /* Workspace Main Area */
@@ -548,12 +554,6 @@
   color: #d97706;
 }
 
-.rev-notice-banner.approved {
-  background: rgba(16, 185, 129, 0.08);
-  border-color: rgba(16, 185, 129, 0.3);
-  color: #059669;
-}
-
 .rev-text-cards {
   padding: 14px 18px;
   display: flex;
@@ -603,7 +603,7 @@
   padding: 10px 14px;
   max-height: 130px;
   overflow-y: auto;
-  font-family: 'Kantumruy Pro', 'Khmer OS Siemreap', sans-serif;
+  font-family: 'Koh Santepheap', 'Nunito', system-ui, -apple-system, sans-serif;
   animation: fadeIn 0.18s ease-in-out;
 }
 
@@ -643,12 +643,12 @@
   border-radius: 8px;
   padding: 12px 14px;
   font-size: 15px;
-  line-height: 1.75;
+  line-height: 1.85;
   color: var(--ink);
   outline: none;
   resize: vertical;
   min-height: 260px;
-  font-family: 'Kantumruy Pro', 'Khmer OS Siemreap', sans-serif;
+  font-family: 'Koh Santepheap', 'Nunito', system-ui, -apple-system, sans-serif;
   transition: border-color 0.15s ease;
 }
 
@@ -842,6 +842,8 @@
   outline: none;
   min-height: 100px;
   resize: vertical;
+  font-family: 'Koh Santepheap', 'Nunito', system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
 }
 
 .rev-modal-actions {
