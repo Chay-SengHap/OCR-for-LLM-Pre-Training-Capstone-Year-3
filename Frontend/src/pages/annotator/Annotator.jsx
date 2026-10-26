@@ -8,6 +8,7 @@ import './Annotator.css';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
+import SidebarPagination from '../../components/SidebarPagination';
 import { useAuth } from '../../context/AuthContext';
 
 const getItemStatus = (item) => {
@@ -1022,45 +1023,19 @@ export const Annotator = () => {
                     </div>
 
                     {/* Cumulative pagination: load next 10 without disappearing earlier images */}
-                    <div className="sidebar-pagination">
-                        <div className="sidebar-count-info">
-                            <span>
-                                {t('annotator.loadedProgress', { current: items.length, total: pagination.totalFiltered })}
-                            </span>
-                            <span className="text-xs opacity-60">10 / batch</span>
-                        </div>
-                        {autoFetchCount >= 3 && canLoadMore && (
-                            <div className="sidebar-auto-paused-notice">
-                                {t('annotator.autoPausedNotice')}
-                            </div>
-                        )}
-                        {canLoadMore ? (
-                            <button
-                                type="button"
-                                className="btn-load-more"
-                                disabled={loadingMore || loading}
-                                onClick={() => {
-                                    autoFetchCountRef.current = 0;
-                                    setAutoFetchCount(0);
-                                    handleLoadNext(false);
-                                }}
-                                title={t('annotator.loadNextBatch', { count: 10 })}
-                            >
-                                {loadingMore ? (
-                                    <>
-                                        <span className="load-more-spinner" />
-                                        {t('annotator.loadingMore')}
-                                    </>
-                                ) : (
-                                    <>{t('annotator.loadNextBatch', { count: 10 })}</>
-                                )}
-                            </button>
-                        ) : pagination.totalFiltered > 0 ? (
-                            <div className="sidebar-all-loaded">
-                                ✓ {t('annotator.allLoaded')}
-                            </div>
-                        ) : null}
-                    </div>
+                    <SidebarPagination
+                        loadedCount={items.length}
+                        totalCount={pagination.totalFiltered || 0}
+                        batchSize={10}
+                        loadingMore={loadingMore || loading}
+                        canLoadMore={canLoadMore}
+                        autoPaused={autoFetchCount >= 3}
+                        onLoadMore={() => {
+                            autoFetchCountRef.current = 0;
+                            setAutoFetchCount(0);
+                            handleLoadNext(false);
+                        }}
+                    />
                 </aside>
 
                 {/* Main Content Workspace */}

@@ -1,0 +1,92 @@
+/* Shared styles for SidebarPagination */
+.sidebar-pagination {
+  padding: 10px 12px;
+  background: var(--sidebar, var(--page));
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-count-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted, var(--ink-muted));
+}
+
+.sidebar-count-info strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.btn-load-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--brand);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.btn-load-more:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.btn-load-more:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.load-more-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: sidebar-spin 0.7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes sidebar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sidebar-all-loaded {
+  text-align: center;
+  font-size: 11px;
+  color: #10b981;
+  font-weight: 500;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.sidebar-auto-paused-notice {
+  font-size: 11px;
+  color: var(--muted, var(--ink-muted));
+  text-align: center;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--chip, #222) 70%, transparent);
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  margin-bottom: 4px;
+}

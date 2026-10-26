@@ -15,6 +15,7 @@ import { socket } from '../../socket.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
 import LanguageToggle from '../../components/LanguageToggle.jsx';
+import SidebarPagination from '../../components/SidebarPagination.jsx';
 import './Reviewer.css';
 
 // Map database annotation status to friendly UI badges (COMPLETED -> SAVED)
@@ -53,6 +54,9 @@ export default function Reviewer() {
   const [filter, setFilter] = useState('to_review'); // 'to_review' | 'reviewed'
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
   const [stats, setStats] = useState({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
   const [assignments, setAssignments] = useState([]);
 
@@ -86,53 +90,98 @@ export default function Reviewer() {
   const [isResizing, setIsResizing] = useState(false);
   const splitContainerRef = useRef(null);
 
-  // Fetch images assigned for review
-  const loadReviewImages = useCallback(async (selectId = null, targetFilter = filter) => {
-    setLoading(true);
+  // Fetch images assigned for review with cumulative pagination support
+  const loadReviewImages = useCallback(async ({
+    targetPage = 1,
+    isAppend = false,
+    selectId = null,
+    targetFilter = filter,
+  } = {}) => {
+    if (isAppend) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await api.get('/images/reviews/assigned', {
         params: {
+          page: targetPage,
+          limit: 10,
           filter: targetFilter,
           search: searchQuery.trim(),
-          limit: 20,
         },
       });
 
       const fetched = res.data.items || [];
-      const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, pending: 0, approved: 0 };
-      setItems(fetched);
+      const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
+      const newPagination = res.data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
+
+      if (isAppend) {
+        setItems((prev) => {
+          const existingIds = new Set(prev.map((it) => it.id));
+          const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
+          const updated = [...prev, ...uniqueNew];
+          if (!searchQuery.trim()) {
+            tabsCacheRef.current[targetFilter] = {
+              items: updated,
+              page: targetPage,
+              pagination: newPagination,
+              activeItem,
+              stats: newStats,
+            };
+          }
+          return updated;
+        });
+      } else {
+        setItems(fetched);
+        let nextActive = null;
+        if (fetched.length > 0) {
+          if (selectId) {
+            nextActive = fetched.find((it) => it.id === selectId) || fetched[0];
+          } else if (activeItem && fetched.some((it) => it.id === activeItem.id)) {
+            nextActive = activeItem;
+          } else {
+            nextActive = fetched[0];
+          }
+        } else {
+          nextActive = null;
+        }
+        setActiveItem(nextActive);
+
+        if (!searchQuery.trim()) {
+          tabsCacheRef.current[targetFilter] = {
+            items: fetched,
+            page: targetPage,
+            pagination: newPagination,
+            activeItem: nextActive,
+            stats: newStats,
+          };
+        }
+      }
+
+      setPage(targetPage);
+      setPagination(newPagination);
       setStats(newStats);
       setAssignments(res.data.assignments || []);
-
-      let nextActive = null;
-      if (fetched.length > 0) {
-        if (selectId) {
-          nextActive = fetched.find((it) => it.id === selectId) || fetched[0];
-        } else if (activeItem && fetched.some((it) => it.id === activeItem.id)) {
-          nextActive = activeItem;
-        } else {
-          nextActive = fetched[0];
-        }
-      } else {
-        nextActive = null;
-      }
-      setActiveItem(nextActive);
-
-      // Cache this tab in memory (unless search is active)
-      if (!searchQuery.trim()) {
-        tabsCacheRef.current[targetFilter] = {
-          items: fetched,
-          activeItem: nextActive,
-          stats: newStats,
-        };
-      }
     } catch (err) {
       console.error('Failed to load review images:', err);
       toast.error('Could not load images assigned for review.');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, [filter, searchQuery, activeItem]);
+
+  // Load next batch of review images without replacing existing ones
+  const handleLoadNext = async () => {
+    if (loadingMore || loading) return;
+    const nextPage = page + 1;
+    await loadReviewImages({
+      targetPage: nextPage,
+      isAppend: true,
+      targetFilter: filter,
+    });
+  };
 
   // Instant in-memory tab switching (0 network calls when cached)
   const handleFilterChange = (newFilter) => {
@@ -142,6 +191,8 @@ export default function Reviewer() {
     if (!searchQuery.trim()) {
       tabsCacheRef.current[filter] = {
         items,
+        page,
+        pagination,
         activeItem,
         stats,
       };
@@ -153,16 +204,20 @@ export default function Reviewer() {
     if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
       const cached = tabsCacheRef.current[newFilter];
       setItems(cached.items || []);
+      setPage(cached.page || 1);
+      setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
       setActiveItem(cached.activeItem || (cached.items?.[0] ?? null));
       return;
     }
 
-    // 3. Otherwise fetch from backend
-    loadReviewImages(null, newFilter);
+    // 3. Otherwise fetch page 1 from backend
+    setPage(1);
+    loadReviewImages({ targetPage: 1, isAppend: false, targetFilter: newFilter });
   };
 
   useEffect(() => {
-    loadReviewImages();
+    setPage(1);
+    loadReviewImages({ targetPage: 1, isAppend: false });
   }, [searchQuery]);
 
   // Sync edited text when active item changes
@@ -667,6 +722,15 @@ export default function Reviewer() {
               })
             )}
           </div>
+
+          <SidebarPagination
+            loadedCount={items.length}
+            totalCount={pagination.totalFiltered || 0}
+            batchSize={10}
+            loadingMore={loadingMore || loading}
+            canLoadMore={items.length < (pagination.totalFiltered || 0)}
+            onLoadMore={handleLoadNext}
+          />
         </aside>
 
         {/* Central Workspace: Viewer & Side-by-Side Review */}
