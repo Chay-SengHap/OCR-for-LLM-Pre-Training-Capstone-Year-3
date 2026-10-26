@@ -27,6 +27,42 @@ const Eye = ({ off }) => (
     </svg>
 );
 
+const KHMER_SAMPLE_TEXT = "ក ខ គ ឃ ង ច ឆ ជ ឈ ញ";
+
+const TypingKhmerText = ({ text = KHMER_SAMPLE_TEXT }) => {
+    const [displayedText, setDisplayedText] = useState('');
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    useEffect(() => {
+        let timer;
+        if (!isDeleting && displayedText.length < text.length) {
+            timer = setTimeout(() => {
+                setDisplayedText(text.slice(0, displayedText.length + 1));
+            }, 120);
+        } else if (!isDeleting && displayedText.length === text.length) {
+            timer = setTimeout(() => {
+                setIsDeleting(true);
+            }, 2400);
+        } else if (isDeleting && displayedText.length > 0) {
+            timer = setTimeout(() => {
+                setDisplayedText(text.slice(0, displayedText.length - 1));
+            }, 60);
+        } else if (isDeleting && displayedText.length === 0) {
+            timer = setTimeout(() => {
+                setIsDeleting(false);
+            }, 600);
+        }
+        return () => clearTimeout(timer);
+    }, [displayedText, isDeleting, text]);
+
+    return (
+        <span className="ocr-sample-text" aria-label={text}>
+            <span aria-hidden="true">{displayedText}</span>
+            <span className="ocr-cursor" aria-hidden="true" />
+        </span>
+    );
+};
+
 const Login = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -137,7 +173,7 @@ const Login = () => {
                             <div className="ocr-scan-line"></div>
                             <div className="ocr-target-row">
                                 <span className="ocr-label-pill">OCR Ground Truth</span>
-                                <span className="ocr-sample-text">ក ខ គ ឃ ង ច ឆ ជ ឈ ញ</span>
+                                <TypingKhmerText />
                             </div>
                         </div>
 

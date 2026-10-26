@@ -143,7 +143,32 @@
     color: var(--ink);
     line-height: 1.5;
     letter-spacing: 0.08em;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    white-space: pre-wrap;
 }
+
+.ocr-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.15em;
+    background-color: var(--brand);
+    margin-left: 3px;
+    vertical-align: middle;
+    animation: ocrBlink 0.9s infinite ease-in-out;
+    border-radius: 1px;
+}
+
+@keyframes ocrBlink {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0;
+    }
+}
+
 
 .login-hero h2 {
     margin: 0;

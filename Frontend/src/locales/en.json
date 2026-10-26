@@ -15,7 +15,7 @@
     "error": "Error"
   },
   "login": {
-    "badge": "Khmer OCR Platform",
+    "badge": "Khmer OCR Platform Annotation Tool",
     "heroLead": "Ground-Truth Dataset",
     "heroTitle": "Khmer OCR for LLM Pre-Training",
     "heroDesc": "Curating high-precision transcription tokens from printed Khmer literature.",
