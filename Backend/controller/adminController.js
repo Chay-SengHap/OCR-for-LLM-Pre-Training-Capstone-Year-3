@@ -509,11 +509,19 @@ export async function deleteAssignment(req, res) {
  */
 export async function exportJsonl(req, res) {
   try {
-    const { annotatorId, status = "COMPLETED", deduplicate = "false" } = req.query;
+    const { annotatorId, reviewerId, status = "COMPLETED", deduplicate = "false" } = req.query;
 
     const where = {};
-    if (status && status !== "ALL") where.status = status;
+    if (status === "APPROVED" || status === "REVIEWER_APPROVED" || status === "REVIEWED") {
+      where.status = "APPROVED";
+    } else if (status === "COMPLETED" || status === "ANNOTATOR_SAVED") {
+      where.status = "COMPLETED";
+    } else if (status && status !== "ALL") {
+      where.status = status;
+    }
+
     if (annotatorId && annotatorId !== "ALL") where.userId = annotatorId;
+    if (reviewerId && reviewerId !== "ALL") where.reviewerId = reviewerId;
 
     // Single optimized query joining Image
     const annotations = await prisma.annotation.findMany({
@@ -567,10 +575,16 @@ export async function exportJsonl(req, res) {
     const jsonlContent = finalRecords.map((r) => JSON.stringify(r)).join("\n");
 
     const dateStr = new Date().toISOString().slice(0, 10);
+    const fileSuffix =
+      status === "APPROVED" || status === "REVIEWER_APPROVED" || status === "REVIEWED"
+        ? "reviewer_approved"
+        : status === "COMPLETED" || status === "ANNOTATOR_SAVED"
+        ? "annotator_saved"
+        : "all";
     res.setHeader("Content-Type", "application/x-jsonlines; charset=utf-8");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="khmer_ocr_groundtruth_${dateStr}.jsonl"`
+      `attachment; filename="khmer_ocr_${fileSuffix}_${dateStr}.jsonl"`
     );
 
     return res.status(200).send(jsonlContent);
