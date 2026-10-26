@@ -19,16 +19,16 @@ import SidebarPagination from '../../components/SidebarPagination.jsx';
 import './Reviewer.css';
 
 // Map database annotation status to friendly UI badges (COMPLETED -> SAVED)
-const getStatusBadge = (status) => {
+const getStatusBadge = (status, t) => {
   switch (status) {
     case 'COMPLETED':
-      return { label: 'SAVED', className: 'saved' };
+      return { label: t ? t('reviewer.statusSaved', 'SAVED') : 'SAVED', className: 'saved' };
     case 'APPROVED':
-      return { label: 'APPROVED', className: 'approved' };
+      return { label: t ? t('reviewer.statusApproved', 'APPROVED') : 'APPROVED', className: 'approved' };
     case 'NEEDS_REVISION':
-      return { label: 'NEEDS REVISION', className: 'needs_revision' };
+      return { label: t ? t('reviewer.statusNeedsRevision', 'NEEDS REVISION') : 'NEEDS REVISION', className: 'needs_revision' };
     default:
-      return { label: 'PENDING', className: 'pending' };
+      return { label: t ? t('reviewer.statusPending', 'PENDING') : 'PENDING', className: 'pending' };
   }
 };
 
@@ -41,7 +41,7 @@ export default function Reviewer() {
     try {
       toast.dismiss();
       if (logoutUser) await logoutUser();
-      toast.success('Signed out successfully.');
+      toast.success(t('reviewer.toastSignOut', 'Signed out successfully.'));
       navigate('/login', { replace: true });
     } catch {
       navigate('/login', { replace: true });
@@ -165,7 +165,7 @@ export default function Reviewer() {
       setAssignments(res.data.assignments || []);
     } catch (err) {
       console.error('Failed to load review images:', err);
-      toast.error('Could not load images assigned for review.');
+      toast.error(t('reviewer.toastLoadError', 'Could not load images assigned for review.'));
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -279,7 +279,7 @@ export default function Reviewer() {
         correctedContent: editedText,
       });
 
-      toast.success(`Image #${activeItem.id} Approved as Ground Truth!`);
+      toast.success(t('reviewer.toastApproved', { id: activeItem.id, defaultValue: `Image #${activeItem.id} approved as ground truth!` }));
 
       const updatedApprovedItem = {
         ...activeItem,
@@ -324,7 +324,7 @@ export default function Reviewer() {
       }));
     } catch (err) {
       console.error('Approval failed:', err);
-      toast.error(err.response?.data?.message || 'Failed to approve image.');
+      toast.error(t('reviewer.toastFailedApprove', { error: err.response?.data?.message || 'Failed to approve image.' }));
     } finally {
       setIsSubmitting(false);
     }
@@ -334,7 +334,7 @@ export default function Reviewer() {
   const handleRequestRevision = async () => {
     if (!activeItem || isSubmitting) return;
     if (!revisionNotes.trim()) {
-      toast.error('Please specify what needs revision.');
+      toast.error(t('reviewer.toastSpecifyRevision', 'Please specify what needs revision.'));
       return;
     }
 
@@ -346,7 +346,7 @@ export default function Reviewer() {
         notes: revisionNotes.trim(),
       });
 
-      toast.success(`Image #${activeItem.id} marked for revision.`);
+      toast.success(t('reviewer.toastRevision', { id: activeItem.id, defaultValue: `Image #${activeItem.id} marked for revision.` }));
 
       const updatedRevisedItem = {
         ...activeItem,
@@ -385,7 +385,7 @@ export default function Reviewer() {
       }));
     } catch (err) {
       console.error('Revision request failed:', err);
-      toast.error(err.response?.data?.message || 'Failed to submit revision request.');
+      toast.error(t('reviewer.toastFailedRevision', { error: err.response?.data?.message || 'Failed to submit revision request.' }));
     } finally {
       setIsSubmitting(false);
     }
@@ -588,29 +588,29 @@ export default function Reviewer() {
       {/* Topbar */}
       <header className="reviewer-topbar">
         <div className="reviewer-brand">
-          <h1 className="reviewer-title">Peer Review Workspace</h1>
+          <h1 className="reviewer-title">{t('reviewer.workspaceTitle', 'Peer Review Workspace')}</h1>
         </div>
 
         {/* Global Review Stats */}
         <div className="reviewer-topbar-center">
           <div className="reviewer-stats">
-            <div className="stat-item" title="Total Assigned Range">
-              <span>Total:</span>
+            <div className="stat-item" title={t('reviewer.totalTooltip', 'Total assigned image range')}>
+              <span>{t('reviewer.total', 'Total:')}</span>
               <span className="stat-value">{stats.total.toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="To Review">
-              <span>To Review:</span>
+            <div className="stat-item" title={t('reviewer.toReviewTooltip', 'Images awaiting your review')}>
+              <span>{t('reviewer.toReview', 'To Review:')}</span>
               <span className="stat-value pending">{(stats.toReview ?? stats.pending ?? 0).toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="Reviewed">
-              <span>Reviewed:</span>
+            <div className="stat-item" title={t('reviewer.reviewedTooltip', 'Images approved by you')}>
+              <span>{t('reviewer.reviewed', 'Reviewed:')}</span>
               <span className="stat-value highlight">{(stats.reviewed ?? stats.approved ?? 0).toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="Awaiting Annotator">
-              <span>Awaiting Annotator:</span>
+            <div className="stat-item" title={t('reviewer.awaitingTooltip', 'Images awaiting annotator completion')}>
+              <span>{t('reviewer.awaitingAnnotator', 'Awaiting Annotator:')}</span>
               <span className="stat-value awaiting">
                 {(stats.awaitingAnnotator ?? Math.max(0, stats.total - ((stats.toReview ?? stats.pending ?? 0) + (stats.reviewed ?? stats.approved ?? 0)))).toLocaleString()}
               </span>
@@ -629,9 +629,9 @@ export default function Reviewer() {
               type="button"
               className="reviewer-nav-link"
               onClick={() => navigate('/admin')}
-              title={t('annotator.adminDashboard') || 'Admin Dashboard'}
+              title={t('reviewer.adminDashboard', 'Admin Dashboard')}
             >
-              {t('annotator.adminDashboard') || 'Admin Dashboard'}
+              {t('reviewer.adminDashboard', 'Admin Dashboard')}
             </button>
           )}
 
@@ -639,18 +639,18 @@ export default function Reviewer() {
             type="button"
             className="reviewer-nav-link"
             onClick={() => navigate('/annotator')}
-            title="Return to primary annotation workspace"
+            title={t('reviewer.returnToAnnotator', 'Return to primary annotation workspace')}
           >
-            <span>Annotator Workspace</span>
+            <span>{t('reviewer.annotatorWorkspace', 'Annotator Workspace')}</span>
           </button>
 
           <button
             type="button"
             className="reviewer-logout-btn"
             onClick={handleLogout}
-            title={t('annotator.signOut') || 'Sign Out'}
+            title={t('reviewer.signOut', 'Sign Out')}
           >
-            {t('annotator.signOut') || 'Sign Out'}
+            {t('reviewer.signOut', 'Sign Out')}
           </button>
         </div>
       </header>
@@ -665,7 +665,7 @@ export default function Reviewer() {
               <input
                 type="text"
                 className="reviewer-search-input"
-                placeholder="Search by index (e.g. #102)..."
+                placeholder={t('reviewer.searchPlaceholder', 'Search by index (e.g. #102)...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -677,29 +677,31 @@ export default function Reviewer() {
                 className={`reviewer-filter-btn ${filter === 'to_review' ? 'active' : ''}`}
                 onClick={() => handleFilterChange('to_review')}
               >
-                To Review ({stats.toReview ?? stats.pending ?? 0})
+                {t('reviewer.tabToReview', { count: stats.toReview ?? stats.pending ?? 0 })}
               </button>
               <button
                 type="button"
                 className={`reviewer-filter-btn ${filter === 'reviewed' ? 'active' : ''}`}
                 onClick={() => handleFilterChange('reviewed')}
               >
-                Reviewed ({stats.reviewed ?? stats.approved ?? 0})
+                {t('reviewer.tabReviewed', { count: stats.reviewed ?? stats.approved ?? 0 })}
               </button>
             </div>
           </div>
 
           <div className="reviewer-list">
             {loading ? (
-              <div className="p-4 text-center text-xs text-muted">Loading assigned images...</div>
+              <div className="p-4 text-center text-xs text-muted">
+                {t('reviewer.loadingAssigned', 'Loading assigned images...')}
+              </div>
             ) : items.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted">
-                No images matching this filter.
+                {t('reviewer.emptyFilter', 'No images matching this filter.')}
               </div>
             ) : (
               items.map((it) => {
                 const isSelected = it.id === activeItem?.id;
-                const badge = getStatusBadge(it.status);
+                const badge = getStatusBadge(it.status, t);
 
                 return (
                   <div
@@ -708,14 +710,16 @@ export default function Reviewer() {
                     onClick={() => setActiveItem(it)}
                   >
                     <div className="rev-item-top">
-                      <span className="rev-item-id">Image #{it.id}</span>
+                      <span className="rev-item-id">
+                        {t('reviewer.cardImageIndex', { id: it.id, defaultValue: `Image #${it.id}` })}
+                      </span>
                       <span className={`rev-status-pill ${badge.className}`}>{badge.label}</span>
                     </div>
                     <div className="rev-item-meta">
-                      <span>Annotator: {it.annotatorName}</span>
+                      <span>{t('reviewer.annotatorLabel', { name: it.annotatorName, defaultValue: `Annotator: ${it.annotatorName}` })}</span>
                     </div>
                     <div className="rev-item-snippet">
-                      {it.correctedContent || it.originalContent || '(No text)'}
+                      {it.correctedContent || it.originalContent || t('reviewer.noText', '(No text)')}
                     </div>
                   </div>
                 );
@@ -745,7 +749,7 @@ export default function Reviewer() {
                 <section className="reviewer-image-panel">
                   <div className="reviewer-viewport-header">
                     <div className="rev-view-id-badge">
-                      <span>Image #{activeItem.id}</span>
+                      <span>{t('reviewer.cardImageIndex', { id: activeItem.id, defaultValue: `Image #${activeItem.id}` })}</span>
                       <span className="rev-view-path">({activeItem.path})</span>
                     </div>
                   </div>
@@ -775,7 +779,9 @@ export default function Reviewer() {
                           onContextMenu={(e) => e.preventDefault()}
                         />
                       ) : (
-                        <div className="text-sm" style={{ color: 'var(--muted)' }}>Loading document image...</div>
+                        <div className="text-sm" style={{ color: 'var(--muted)' }}>
+                          {t('reviewer.loadingDocImage', 'Loading document image...')}
+                        </div>
                       )}
                     </div>
 
@@ -785,7 +791,7 @@ export default function Reviewer() {
                         type="button"
                         className="rev-zoom-btn"
                         onClick={handleZoomOut}
-                        title="Zoom Out (- or Scroll Down)"
+                        title={t('reviewer.zoomOutTip', 'Zoom Out (- or Scroll Down)')}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                           <line x1="5" y1="12" x2="19" y2="12" />
@@ -795,7 +801,7 @@ export default function Reviewer() {
                         type="button"
                         className="rev-zoom-label-btn"
                         onClick={handleResetZoom}
-                        title="Reset to 100% (0)"
+                        title={t('reviewer.resetZoomTip', 'Reset to 100% (0)')}
                       >
                         {zoom}%
                       </button>
@@ -803,7 +809,7 @@ export default function Reviewer() {
                         type="button"
                         className="rev-zoom-btn"
                         onClick={handleZoomIn}
-                        title="Zoom In (+ or Scroll Up)"
+                        title={t('reviewer.zoomInTip', 'Zoom In (+ or Scroll Up)')}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                           <line x1="12" y1="5" x2="12" y2="19" />
@@ -815,10 +821,10 @@ export default function Reviewer() {
                         type="button"
                         className="rev-zoom-btn rev-fit-btn"
                         onClick={handleResetZoom}
-                        title="Fit Image (Reset)"
+                        title={t('reviewer.fitTip', 'Fit Image (Reset)')}
                       >
                         <RotateCcw size={13} />
-                        <span>Fit</span>
+                        <span>{t('reviewer.btnFit', 'Fit')}</span>
                       </button>
                     </div>
                   </div>
@@ -828,7 +834,7 @@ export default function Reviewer() {
                 <div
                   className={`reviewer-resizer ${isResizing ? 'active' : ''}`}
                   onMouseDown={handleMouseDownResize}
-                  title="Drag to resize panels"
+                  title={t('reviewer.dragToResize', 'Drag to resize panels')}
                 />
 
                 {/* Right: Side-by-Side Verification Cards */}
@@ -839,12 +845,12 @@ export default function Reviewer() {
                   <div className="reviewer-verify-header">
                     <div className="rev-annotator-info">
                       <span className="rev-annotator-name">
-                        Annotator: {activeItem.annotatorName}
+                        {t('reviewer.annotatorLabel', { name: activeItem.annotatorName, defaultValue: `Annotator: ${activeItem.annotatorName}` })}
                       </span>
                       <span
-                        className={`rev-status-pill ${getStatusBadge(activeItem.status).className}`}
+                        className={`rev-status-pill ${getStatusBadge(activeItem.status, t).className}`}
                       >
-                        {getStatusBadge(activeItem.status).label}
+                        {getStatusBadge(activeItem.status, t).label}
                       </span>
                     </div>
                   </div>
@@ -852,7 +858,7 @@ export default function Reviewer() {
                   {/* Feedback Banner if under revision */}
                   {activeItem.status === 'NEEDS_REVISION' && activeItem.reviewNotes && (
                     <div className="rev-notice-banner needs_revision">
-                      <strong>Revision Feedback:</strong> {activeItem.reviewNotes}
+                      <strong>{t('reviewer.revisionFeedback', 'Revision Feedback:')}</strong> {activeItem.reviewNotes}
                     </div>
                   )}
 
@@ -860,22 +866,22 @@ export default function Reviewer() {
                     {/* Header with Title and Toggle Original button */}
                     <div className="rev-editor-header-bar">
                       <span className="rev-card-title">
-                        {t('annotator.editorTitle') || 'GROUND-TRUTH TEXT (KHMER)'}
+                        {t('reviewer.editorTitle', 'GROUND-TRUTH TEXT (KHMER)')}
                       </span>
                       <div className="rev-font-controls">
                         <button
                           type="button"
                           className="rev-btn-toggle-original"
                           onClick={() => setShowOriginal((prev) => !prev)}
-                          title={showOriginal ? (t('annotator.hideOriginal') || 'Hide Original OCR') : (t('annotator.showOriginal') || 'Show Original OCR')}
+                          title={showOriginal ? t('reviewer.hideOriginal', 'Hide Original OCR') : t('reviewer.showOriginal', 'Show Original OCR')}
                         >
-                          {showOriginal ? (t('annotator.hideOriginal') || 'Hide Original OCR') : (t('annotator.showOriginal') || 'Show Original OCR')}
+                          {showOriginal ? t('reviewer.hideOriginal', 'Hide Original OCR') : t('reviewer.showOriginal', 'Show Original OCR')}
                         </button>
                         <button
                           type="button"
                           className="rev-font-btn"
                           onClick={() => setFontSize((s) => Math.max(11, s - 1))}
-                          title={t('annotator.decreaseFont') || 'Decrease font size'}
+                          title={t('annotator.decreaseFont', 'Decrease font size')}
                         >
                           A-
                         </button>
@@ -883,7 +889,7 @@ export default function Reviewer() {
                           type="button"
                           className="rev-font-btn"
                           onClick={() => setFontSize((s) => Math.min(32, s + 1))}
-                          title={t('annotator.increaseFont') || 'Increase font size'}
+                          title={t('annotator.increaseFont', 'Increase font size')}
                         >
                           A+
                         </button>
@@ -894,10 +900,12 @@ export default function Reviewer() {
                     {showOriginal && (
                       <div className="rev-ocr-box">
                         <div className="rev-ocr-box-header">
-                          <span className="rev-ocr-box-label">Original OCR Output (Machine Reference)</span>
+                          <span className="rev-ocr-box-label">
+                            {t('reviewer.originalOcrBoxLabel', 'Original OCR Output (Machine Reference)')}
+                          </span>
                         </div>
                         <p className="rev-ocr-box-content">
-                          {activeItem.originalContent || '(Original machine OCR text was empty)'}
+                          {activeItem.originalContent || t('reviewer.originalEmpty', '(Original machine OCR text was empty)')}
                         </p>
                       </div>
                     )}
@@ -909,7 +917,7 @@ export default function Reviewer() {
                         style={{ fontSize: `${fontSize}px` }}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
-                        placeholder="Ground truth text..."
+                        placeholder={t('reviewer.placeholderGroundTruth', 'Ground truth text...')}
                       />
                     </div>
                   </div>
@@ -922,19 +930,19 @@ export default function Reviewer() {
                         className="rev-btn-secondary"
                         onClick={goToPrev}
                         disabled={!hasPrev}
-                        title="Previous Image (←)"
+                        title={t('reviewer.prevTip', 'Previous Image (←)')}
                       >
                         <ChevronLeft size={14} />
-                        <span>Prev</span>
+                        <span>{t('reviewer.btnPrev', 'Prev')}</span>
                       </button>
                       <button
                         type="button"
                         className="rev-btn-secondary"
                         onClick={goToNext}
                         disabled={!hasNext}
-                        title="Next Image (→)"
+                        title={t('reviewer.nextTip', 'Next Image (→)')}
                       >
-                        <span>Next</span>
+                        <span>{t('reviewer.btnNext', 'Next')}</span>
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -948,9 +956,9 @@ export default function Reviewer() {
                           setIsRevisionModalOpen(true);
                         }}
                         disabled={isSubmitting}
-                        title="Send back for corrections (Alt+R)"
+                        title={t('reviewer.requestRevisionTip', 'Send back for corrections (Alt+R)')}
                       >
-                        <span>Request Revision</span>
+                        <span>{t('reviewer.btnRequestRevision', 'Request Revision')}</span>
                       </button>
 
                       <button
@@ -958,9 +966,9 @@ export default function Reviewer() {
                         className="rev-btn-approve"
                         onClick={handleApprove}
                         disabled={isSubmitting}
-                        title="Approve Ground Truth (Ctrl+Enter)"
+                        title={t('reviewer.approveNextTip', 'Approve Ground Truth (Ctrl+Enter)')}
                       >
-                        <span>Approve & Next</span>
+                        <span>{t('reviewer.btnApproveNext', 'Approve & Next')}</span>
                       </button>
                     </div>
                   </div>
@@ -969,7 +977,7 @@ export default function Reviewer() {
             </>
           ) : (
             <div className="flex-1 flex items-center justify-center text-sm text-muted">
-              Select an image from the sidebar to begin peer review.
+              {t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}
             </div>
           )}
         </main>
@@ -979,15 +987,16 @@ export default function Reviewer() {
       {isRevisionModalOpen && (
         <div className="rev-modal-backdrop" onClick={() => setIsRevisionModalOpen(false)}>
           <div className="rev-modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3 className="rev-modal-title">Request Revision for Image #{activeItem?.id}</h3>
+            <h3 className="rev-modal-title">
+              {t('reviewer.modalTitle', { id: activeItem?.id, defaultValue: `Request Revision for Image #${activeItem?.id}` })}
+            </h3>
             <p className="rev-modal-subtitle">
-              Provide actionable notes for {activeItem?.annotatorName} detailing what corrections
-              are needed before this transcription can be approved.
+              {t('reviewer.modalSubtitle', { name: activeItem?.annotatorName, defaultValue: `Provide actionable notes for ${activeItem?.annotatorName} detailing what corrections are needed before this transcription can be approved.` })}
             </p>
 
             <textarea
               className="rev-notes-textarea"
-              placeholder="e.g. Line 3 missing subscript consonant 'coeng ka', or mistranscribed character..."
+              placeholder={t('reviewer.modalNotesPlaceholder', "e.g. Line 3 missing subscript consonant 'coeng ka', or mistranscribed character...")}
               value={revisionNotes}
               onChange={(e) => setRevisionNotes(e.target.value)}
               autoFocus
@@ -999,7 +1008,7 @@ export default function Reviewer() {
                 className="rev-btn-secondary"
                 onClick={() => setIsRevisionModalOpen(false)}
               >
-                Cancel
+                {t('reviewer.btnCancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1007,7 +1016,7 @@ export default function Reviewer() {
                 onClick={handleRequestRevision}
                 disabled={isSubmitting || !revisionNotes.trim()}
               >
-                Submit Revision Request
+                {t('reviewer.btnSubmitRevision', 'Submit Revision Request')}
               </button>
             </div>
           </div>

@@ -28,7 +28,7 @@ export default function SidebarPagination({
           })}
         </span>
         <span className="text-xs opacity-60">
-          {batchSize} / batch
+          {t('annotator.perBatch', { count: batchSize, defaultValue: `${batchSize} / batch` })}
         </span>
       </div>
 
@@ -51,7 +51,12 @@ export default function SidebarPagination({
               <span>{t('annotator.loadingMore', 'Loading more images…')}</span>
             </>
           ) : (
-            <span>+ Load Next {batchSize} Images</span>
+            <span>
+              {t('annotator.loadNextBatch', {
+                count: batchSize,
+                defaultValue: `+ Load Next ${batchSize} Images`,
+              })}
+            </span>
           )}
         </button>
       ) : (
