@@ -17,6 +17,20 @@ import ThemeToggle from '../../components/ThemeToggle.jsx';
 import LanguageToggle from '../../components/LanguageToggle.jsx';
 import './Reviewer.css';
 
+// Map database annotation status to friendly UI badges (COMPLETED -> SAVED)
+const getStatusBadge = (status) => {
+  switch (status) {
+    case 'COMPLETED':
+      return { label: 'SAVED', className: 'saved' };
+    case 'APPROVED':
+      return { label: 'APPROVED', className: 'approved' };
+    case 'NEEDS_REVISION':
+      return { label: 'NEEDS REVISION', className: 'needs_revision' };
+    default:
+      return { label: 'PENDING', className: 'pending' };
+  }
+};
+
 export default function Reviewer() {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -36,11 +50,17 @@ export default function Reviewer() {
   // Data states
   const [items, setItems] = useState([]);
   const [activeItem, setActiveItem] = useState(null);
-  const [filter, setFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'needs_revision'
+  const [filter, setFilter] = useState('to_review'); // 'to_review' | 'reviewed'
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, needsRevision: 0 });
+  const [stats, setStats] = useState({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
   const [assignments, setAssignments] = useState([]);
+
+  // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
+  const tabsCacheRef = useRef({
+    to_review: null,
+    reviewed: null,
+  });
 
   // Editing & decision states
   const [editedText, setEditedText] = useState('');
@@ -67,31 +87,44 @@ export default function Reviewer() {
   const splitContainerRef = useRef(null);
 
   // Fetch images assigned for review
-  const loadReviewImages = useCallback(async (selectId = null) => {
+  const loadReviewImages = useCallback(async (selectId = null, targetFilter = filter) => {
     setLoading(true);
     try {
       const res = await api.get('/images/reviews/assigned', {
         params: {
-          filter,
+          filter: targetFilter,
           search: searchQuery.trim(),
           limit: 20,
         },
       });
 
       const fetched = res.data.items || [];
+      const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, pending: 0, approved: 0 };
       setItems(fetched);
-      setStats(res.data.stats || { total: 0, pending: 0, approved: 0, needsRevision: 0 });
+      setStats(newStats);
       setAssignments(res.data.assignments || []);
 
+      let nextActive = null;
       if (fetched.length > 0) {
         if (selectId) {
-          const match = fetched.find((it) => it.id === selectId);
-          setActiveItem(match || fetched[0]);
-        } else if (!activeItem || !fetched.some((it) => it.id === activeItem.id)) {
-          setActiveItem(fetched[0]);
+          nextActive = fetched.find((it) => it.id === selectId) || fetched[0];
+        } else if (activeItem && fetched.some((it) => it.id === activeItem.id)) {
+          nextActive = activeItem;
+        } else {
+          nextActive = fetched[0];
         }
       } else {
-        setActiveItem(null);
+        nextActive = null;
+      }
+      setActiveItem(nextActive);
+
+      // Cache this tab in memory (unless search is active)
+      if (!searchQuery.trim()) {
+        tabsCacheRef.current[targetFilter] = {
+          items: fetched,
+          activeItem: nextActive,
+          stats: newStats,
+        };
       }
     } catch (err) {
       console.error('Failed to load review images:', err);
@@ -99,11 +132,38 @@ export default function Reviewer() {
     } finally {
       setLoading(false);
     }
-  }, [filter, searchQuery]);
+  }, [filter, searchQuery, activeItem]);
+
+  // Instant in-memory tab switching (0 network calls when cached)
+  const handleFilterChange = (newFilter) => {
+    if (newFilter === filter) return;
+
+    // 1. Snapshot current tab into memory
+    if (!searchQuery.trim()) {
+      tabsCacheRef.current[filter] = {
+        items,
+        activeItem,
+        stats,
+      };
+    }
+
+    setFilter(newFilter);
+
+    // 2. If destination tab is in cache, restore instantly (0ms)
+    if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
+      const cached = tabsCacheRef.current[newFilter];
+      setItems(cached.items || []);
+      setActiveItem(cached.activeItem || (cached.items?.[0] ?? null));
+      return;
+    }
+
+    // 3. Otherwise fetch from backend
+    loadReviewImages(null, newFilter);
+  };
 
   useEffect(() => {
     loadReviewImages();
-  }, [loadReviewImages]);
+  }, [searchQuery]);
 
   // Sync edited text when active item changes
   useEffect(() => {
@@ -166,19 +226,47 @@ export default function Reviewer() {
 
       toast.success(`Image #${activeItem.id} Approved as Ground Truth!`);
 
-      // Update item in local list
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === activeItem.id
-            ? { ...it, status: 'APPROVED', correctedContent: editedText }
-            : it
-        )
-      );
+      const updatedApprovedItem = {
+        ...activeItem,
+        status: 'APPROVED',
+        correctedContent: editedText,
+      };
 
-      // Advance to next image
-      if (hasNext) {
-        setActiveItem(items[currentIndex + 1]);
+      // In 'to_review' tab, remove from current list and transfer to 'reviewed' cache
+      if (filter === 'to_review') {
+        const remaining = items.filter((it) => it.id !== activeItem.id);
+        setItems(remaining);
+        const nextActive = hasNext ? items[currentIndex + 1] : remaining[0] || null;
+        setActiveItem(nextActive);
+
+        // Update in-memory tab caches
+        if (tabsCacheRef.current.to_review?.items) {
+          tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
+            (it) => it.id !== activeItem.id
+          );
+        }
+        if (tabsCacheRef.current.reviewed?.items) {
+          tabsCacheRef.current.reviewed.items = [
+            updatedApprovedItem,
+            ...tabsCacheRef.current.reviewed.items.filter((it) => it.id !== activeItem.id),
+          ];
+        }
+      } else {
+        setItems((prev) =>
+          prev.map((it) => (it.id === activeItem.id ? updatedApprovedItem : it))
+        );
+        if (hasNext) {
+          setActiveItem(items[currentIndex + 1]);
+        }
       }
+
+      setStats((prev) => ({
+        ...prev,
+        toReview: Math.max(0, (prev.toReview || prev.pending || 0) - 1),
+        reviewed: (prev.reviewed || prev.approved || 0) + 1,
+        pending: Math.max(0, (prev.toReview || prev.pending || 0) - 1),
+        approved: (prev.reviewed || prev.approved || 0) + 1,
+      }));
     } catch (err) {
       console.error('Approval failed:', err);
       toast.error(err.response?.data?.message || 'Failed to approve image.');
@@ -205,21 +293,41 @@ export default function Reviewer() {
 
       toast.success(`Image #${activeItem.id} marked for revision.`);
 
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === activeItem.id
-            ? { ...it, status: 'NEEDS_REVISION', reviewNotes: revisionNotes.trim() }
-            : it
-        )
-      );
+      const updatedRevisedItem = {
+        ...activeItem,
+        status: 'NEEDS_REVISION',
+        reviewNotes: revisionNotes.trim(),
+      };
+
+      // In 'to_review' tab, remove from current list and leaves reviewer queue
+      if (filter === 'to_review') {
+        const remaining = items.filter((it) => it.id !== activeItem.id);
+        setItems(remaining);
+        const nextActive = hasNext ? items[currentIndex + 1] : remaining[0] || null;
+        setActiveItem(nextActive);
+
+        if (tabsCacheRef.current.to_review?.items) {
+          tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
+            (it) => it.id !== activeItem.id
+          );
+        }
+      } else {
+        setItems((prev) =>
+          prev.map((it) => (it.id === activeItem.id ? updatedRevisedItem : it))
+        );
+        if (hasNext) {
+          setActiveItem(items[currentIndex + 1]);
+        }
+      }
 
       setIsRevisionModalOpen(false);
       setRevisionNotes('');
 
-      // Advance to next image
-      if (hasNext) {
-        setActiveItem(items[currentIndex + 1]);
-      }
+      setStats((prev) => ({
+        ...prev,
+        toReview: Math.max(0, (prev.toReview || prev.pending || 0) - 1),
+        pending: Math.max(0, (prev.toReview || prev.pending || 0) - 1),
+      }));
     } catch (err) {
       console.error('Revision request failed:', err);
       toast.error(err.response?.data?.message || 'Failed to submit revision request.');
@@ -431,24 +539,26 @@ export default function Reviewer() {
         {/* Global Review Stats */}
         <div className="reviewer-topbar-center">
           <div className="reviewer-stats">
-            <div className="stat-item" title="Total Assigned">
+            <div className="stat-item" title="Total Assigned Range">
               <span>Total:</span>
               <span className="stat-value">{stats.total.toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="Approved">
-              <span>Approved:</span>
-              <span className="stat-value highlight">{stats.approved.toLocaleString()}</span>
+            <div className="stat-item" title="To Review">
+              <span>To Review:</span>
+              <span className="stat-value pending">{(stats.toReview ?? stats.pending ?? 0).toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="Needs Revision">
-              <span>Needs Revision:</span>
-              <span className="stat-value revision">{stats.needsRevision.toLocaleString()}</span>
+            <div className="stat-item" title="Reviewed">
+              <span>Reviewed:</span>
+              <span className="stat-value highlight">{(stats.reviewed ?? stats.approved ?? 0).toLocaleString()}</span>
             </div>
             <span className="stat-divider">|</span>
-            <div className="stat-item" title="Pending">
-              <span>Pending:</span>
-              <span className="stat-value pending">{stats.pending.toLocaleString()}</span>
+            <div className="stat-item" title="Awaiting Annotator">
+              <span>Awaiting Annotator:</span>
+              <span className="stat-value awaiting">
+                {(stats.awaitingAnnotator ?? Math.max(0, stats.total - ((stats.toReview ?? stats.pending ?? 0) + (stats.reviewed ?? stats.approved ?? 0)))).toLocaleString()}
+              </span>
             </div>
           </div>
         </div>
@@ -500,7 +610,7 @@ export default function Reviewer() {
               <input
                 type="text"
                 className="reviewer-search-input"
-                placeholder="Search ID or text..."
+                placeholder="Search by index (e.g. #102)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -509,31 +619,17 @@ export default function Reviewer() {
             <div className="reviewer-filter-tabs">
               <button
                 type="button"
-                className={`reviewer-filter-btn ${filter === 'all' ? 'active' : ''}`}
-                onClick={() => setFilter('all')}
+                className={`reviewer-filter-btn ${filter === 'to_review' ? 'active' : ''}`}
+                onClick={() => handleFilterChange('to_review')}
               >
-                All
+                To Review ({stats.toReview ?? stats.pending ?? 0})
               </button>
               <button
                 type="button"
-                className={`reviewer-filter-btn ${filter === 'pending' ? 'active' : ''}`}
-                onClick={() => setFilter('pending')}
+                className={`reviewer-filter-btn ${filter === 'reviewed' ? 'active' : ''}`}
+                onClick={() => handleFilterChange('reviewed')}
               >
-                Pending
-              </button>
-              <button
-                type="button"
-                className={`reviewer-filter-btn ${filter === 'approved' ? 'active' : ''}`}
-                onClick={() => setFilter('approved')}
-              >
-                Approved
-              </button>
-              <button
-                type="button"
-                className={`reviewer-filter-btn ${filter === 'needs_revision' ? 'active' : ''}`}
-                onClick={() => setFilter('needs_revision')}
-              >
-                Revision
+                Reviewed ({stats.reviewed ?? stats.approved ?? 0})
               </button>
             </div>
           </div>
@@ -548,12 +644,7 @@ export default function Reviewer() {
             ) : (
               items.map((it) => {
                 const isSelected = it.id === activeItem?.id;
-                const statusClass =
-                  it.status === 'APPROVED'
-                    ? 'approved'
-                    : it.status === 'NEEDS_REVISION'
-                    ? 'needs_revision'
-                    : 'pending';
+                const badge = getStatusBadge(it.status);
 
                 return (
                   <div
@@ -563,7 +654,7 @@ export default function Reviewer() {
                   >
                     <div className="rev-item-top">
                       <span className="rev-item-id">Image #{it.id}</span>
-                      <span className={`rev-status-pill ${statusClass}`}>{it.status}</span>
+                      <span className={`rev-status-pill ${badge.className}`}>{badge.label}</span>
                     </div>
                     <div className="rev-item-meta">
                       <span>Annotator: {it.annotatorName}</span>
@@ -687,15 +778,9 @@ export default function Reviewer() {
                         Annotator: {activeItem.annotatorName}
                       </span>
                       <span
-                        className={`rev-status-pill ${
-                          activeItem.status === 'APPROVED'
-                            ? 'approved'
-                            : activeItem.status === 'NEEDS_REVISION'
-                            ? 'needs_revision'
-                            : 'pending'
-                        }`}
+                        className={`rev-status-pill ${getStatusBadge(activeItem.status).className}`}
                       >
-                        {activeItem.status}
+                        {getStatusBadge(activeItem.status).label}
                       </span>
                     </div>
                   </div>

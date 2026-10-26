@@ -23,6 +23,10 @@ Currently, the Reviewer sidebar displays **4 cramped buttons** (`All`, `Pending`
 4. **Status Decoupling:**
    * Keep **`COMPLETED`** in PostgreSQL / Prisma schema (prevents risky database migrations and avoids breaking JSONL dataset exports).
    * Render **`SAVED`** in the UI whenever `status === 'COMPLETED'`.
+5. **In-Memory Tab Caching (`tabsCacheRef`):**
+   * Cache fetched items per tab in React memory (`tabsCacheRef`).
+   * When switching tabs (`Unsaved` ⇄ `Saved` in Annotator, and `To Review` ⇄ `Reviewed` in Reviewer), restore the cached page in **0ms** with **0 network requests** and **0 Cloudflare R2 requests**.
+   * When an item is saved or reviewed, automatically synchronize the cache in memory so the new item appears instantly in the destination tab.
 
 ---
 
@@ -225,11 +229,67 @@ Update `getMyAssignedImages`:
 
 ---
 
+### Step 5: In-Memory Tab Caching ([Annotator.jsx](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/annotator/Annotator.jsx) & [Reviewer.jsx](file:///d:/CADT/Year3/Capstone%20Project%201-2/OCR-for-LLM-Pre-Training-Capstone-Year-3/Frontend/src/pages/reviewer/Reviewer.jsx))
+
+To eliminate redundant backend calls and browser re-downloads of Cloudflare R2 images when toggling tabs:
+
+1. **React In-Memory Cache Reference:**
+   ```javascript
+   const tabsCacheRef = useRef({
+     unsaved: null, // or to_review in Reviewer
+     saved: null,   // or reviewed in Reviewer
+   });
+   ```
+
+2. **Instant Tab Switching (`handleFilterChange`):**
+   ```javascript
+   const handleFilterChange = (newFilter) => {
+     if (newFilter === filter) return;
+
+     // 1. Snapshot current tab items and active key into memory before leaving
+     if (!searchQuery.trim()) {
+       tabsCacheRef.current[filter] = {
+         items,
+         page,
+         pagination,
+         activeKey,
+       };
+     }
+
+     setFilter(newFilter);
+
+     // 2. If destination tab already exists in memory, restore immediately (0ms, 0 network requests!)
+     if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
+       const cached = tabsCacheRef.current[newFilter];
+       setItems(cached.items || []);
+       setPage(cached.page || 1);
+       setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+       setActiveKey(cached.activeKey);
+       return;
+     }
+
+     // 3. Otherwise (first visit), fetch from backend
+     setPage(1);
+     loadImages({ targetPage: 1, isAppend: false, targetFilter: newFilter });
+   };
+   ```
+
+3. **In-Memory Cache Sync on Save / Review Decision:**
+   * When an annotator saves an image:
+     * Remove or mark it as saved in the `unsaved` memory cache.
+     * Prepend it into the `saved` memory cache so clicking `Saved` already has the newly saved item without refetching.
+   * When a reviewer approves an image:
+     * Remove it from the `to_review` memory cache.
+     * Prepend it into the `reviewed` memory cache so clicking `Reviewed` has it instantly.
+
+---
+
 ## 5. Verification Checklist
 
-- [ ] **Tab Switching:** Reviewer can toggle between `To Review` and `Reviewed`.
-- [ ] **Saved Item Presence:** When an annotator saves an image, it appears in Reviewer's `To Review` tab with the badge `SAVED`.
-- [ ] **Approval Transition:** Clicking **Approve** moves the image from `To Review` to `Reviewed` with the badge `APPROVED`.
-- [ ] **Revision Transition:** Clicking **Request Revision** removes the image from `To Review` and pushes it into the Annotator's `Unsaved` tab with the badge `NEEDS REVISION`.
-- [ ] **Re-submission:** When the annotator edits and saves the revision, it re-enters the Reviewer's `To Review` tab.
-- [ ] **Database Integrity:** Postgres `AnnotationStatus` enum remains untouched with zero migration risks.
+- [x] **Tab Switching:** Reviewer can toggle between `To Review` and `Reviewed`.
+- [x] **Instant Tab Switch (Caching):** Switching back and forth between tabs in Annotator and Reviewer restores items instantly with **0 network requests**.
+- [x] **Saved Item Presence:** When an annotator saves an image, it appears in Reviewer's `To Review` tab with the badge `SAVED`.
+- [x] **Approval Transition:** Clicking **Approve** moves the image from `To Review` to `Reviewed` with the badge `APPROVED`.
+- [x] **Revision Transition:** Clicking **Request Revision** removes the image from `To Review` and pushes it into the Annotator's `Unsaved` tab with the badge `NEEDS REVISION`.
+- [x] **Re-submission:** When the annotator edits and saves the revision, it re-enters the Reviewer's `To Review` tab.
+- [x] **Database Integrity:** Postgres `AnnotationStatus` enum remains untouched with zero migration risks.

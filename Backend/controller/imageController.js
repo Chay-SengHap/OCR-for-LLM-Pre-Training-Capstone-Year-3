@@ -102,7 +102,7 @@ export async function getAssignedImages(req, res) {
       whereCondition = {
         AND: [
           { OR: rangeConditions },
-          { annotation: { status: "COMPLETED" } },
+          { annotation: { status: { in: ["COMPLETED", "APPROVED"] } } },
         ],
       };
     } else if (filter === "unsaved") {
@@ -112,7 +112,7 @@ export async function getAssignedImages(req, res) {
           {
             OR: [
               { annotation: null },
-              { annotation: { status: { not: "COMPLETED" } } },
+              { annotation: { status: { in: ["PENDING", "NEEDS_REVISION"] } } },
             ],
           },
         ],
@@ -152,7 +152,7 @@ export async function getAssignedImages(req, res) {
       }),
       prisma.annotation.count({
         where: {
-          status: "COMPLETED",
+          status: { in: ["COMPLETED", "APPROVED"] },
           image: { OR: rangeConditions },
         },
       }),
@@ -460,38 +460,24 @@ export async function getAssignedReviewImages(req, res) {
     let whereCondition = { OR: rangeConditions };
 
     if (search) {
-      const searchNum = parseInt(search, 10);
-      const searchTerms = [];
-      if (!isNaN(searchNum)) {
-        searchTerms.push({ id: searchNum });
+      const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+      const exactIndex = indexMatch ? parseInt(indexMatch[1], 10) : null;
+      if (exactIndex !== null) {
+        whereCondition = {
+          AND: [whereCondition, { id: exactIndex }],
+        };
+      } else {
+        whereCondition = {
+          AND: [whereCondition, { id: -1 }],
+        };
       }
-      searchTerms.push({ path: { contains: search, mode: "insensitive" } });
-      searchTerms.push({ content: { contains: search, mode: "insensitive" } });
-      searchTerms.push({
-        annotation: { correctedContent: { contains: search, mode: "insensitive" } },
-      });
-
-      whereCondition = {
-        AND: [
-          { OR: rangeConditions },
-          { OR: searchTerms },
-        ],
-      };
     }
 
-    if (filter === "approved") {
+    if (filter === "reviewed" || filter === "approved") {
       whereCondition.annotation = { status: "APPROVED" };
-    } else if (filter === "needs_revision") {
-      whereCondition.annotation = { status: "NEEDS_REVISION" };
-    } else if (filter === "pending") {
-      whereCondition.annotation = {
-        OR: [
-          { status: "COMPLETED" },
-          { status: "PENDING" },
-          { status: "IN_PROGRESS" },
-          { status: "SUBMITTED" },
-        ],
-      };
+    } else {
+      // default: "to_review" (saved by annotator, waiting for review)
+      whereCondition.annotation = { status: "COMPLETED" };
     }
 
     const totalFiltered = await prisma.image.count({ where: whereCondition });
@@ -514,7 +500,7 @@ export async function getAssignedReviewImages(req, res) {
     });
 
     const baseWhere = { OR: rangeConditions };
-    const [totalStatsCount, approvedCount, revisionCount] = await Promise.all([
+    const [totalStatsCount, approvedCount, toReviewCount] = await Promise.all([
       prisma.image.count({ where: baseWhere }),
       prisma.annotation.count({
         where: {
@@ -525,12 +511,10 @@ export async function getAssignedReviewImages(req, res) {
       prisma.annotation.count({
         where: {
           image: baseWhere,
-          status: "NEEDS_REVISION",
+          status: "COMPLETED",
         },
       }),
     ]);
-
-    const pendingStatsCount = Math.max(0, totalStatsCount - (approvedCount + revisionCount));
 
     const items = await Promise.all(
       images.map(async (img) => {
@@ -576,9 +560,11 @@ export async function getAssignedReviewImages(req, res) {
       },
       stats: {
         total: totalStatsCount,
-        pending: pendingStatsCount,
+        toReview: toReviewCount,
+        reviewed: approvedCount,
+        awaitingAnnotator: Math.max(0, totalStatsCount - (toReviewCount + approvedCount)),
+        pending: toReviewCount,
         approved: approvedCount,
-        needsRevision: revisionCount,
       },
       assignments: assignments.map((a) => ({
         id: a.id,
