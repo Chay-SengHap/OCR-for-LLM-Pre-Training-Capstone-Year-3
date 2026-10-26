@@ -53,6 +53,12 @@ model User {
   // USER 1 --edits--> N ANNOTATION
   annotations         Annotation[]
 
+  // Peer review relations
+  peerReviewsToConduct ReviewAssignment[] @relation("PeerReviewer")
+  peerReviewsReceived  ReviewAssignment[] @relation("PeerAnnotator")
+  peerReviewsCreated   ReviewAssignment[] @relation("PeerReviewCreator")
+  annotationsReviewed  Annotation[]       @relation("AnnotationReviewer")
+
   @@map("users")
 }
 
@@ -61,6 +67,7 @@ model Assignment {
   // Range of Image.id covered by this assignment (inclusive), e.g. 1 -> 1000
   startIndex Int      @map("start_index")
   endIndex   Int      @map("end_index")
+  type       String?  @default("ANNOTATION") @db.VarChar(50)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   creatorId  String @map("creator_id") @db.Uuid
@@ -76,6 +83,28 @@ model Assignment {
   @@index([assigneeId])
   @@index([startIndex, endIndex])
   @@map("assignments")
+}
+
+model ReviewAssignment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  startIndex Int      @map("start_index")
+  endIndex   Int      @map("end_index")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  annotatorId String @map("annotator_id") @db.Uuid
+  reviewerId  String @map("reviewer_id") @db.Uuid
+  creatorId   String @map("creator_id") @db.Uuid
+
+  annotator User @relation("PeerAnnotator", fields: [annotatorId], references: [id], onDelete: Restrict)
+  reviewer  User @relation("PeerReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  creator   User @relation("PeerReviewCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+
+  status String @default("ACTIVE") // ACTIVE | COMPLETED
+
+  @@index([reviewerId])
+  @@index([annotatorId])
+  @@index([startIndex, endIndex])
+  @@map("review_assignments")
 }
 
 model Image {
@@ -99,16 +128,21 @@ model Annotation {
   correctedAt      DateTime?        @map("corrected_at") @db.Timestamptz(6)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  imageId Int     @unique @map("image_id") // @unique => 1:1 with IMAGE
-  userId  String? @map("user_id") @db.Uuid
+  imageId     Int       @unique @map("image_id") // @unique => 1:1 with IMAGE
+  userId      String?   @map("user_id") @db.Uuid
+  reviewerId  String?   @map("reviewer_id") @db.Uuid
+  reviewNotes String?   @map("review_notes") @db.Text
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(6)
 
-  image Image @relation(fields: [imageId], references: [id], onDelete: Cascade)
-  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  image    Image @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  user     User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reviewer User? @relation("AnnotationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
 
   // ANNOTATION 1 --logs--> N ANNOTATION_HISTORY
   history AnnotationHistory[]
 
   @@index([userId])
+  @@index([reviewerId])
   @@index([status])
   @@map("annotations")
 }
@@ -118,6 +152,8 @@ model AnnotationHistory {
   id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   oldText  String?  @map("old_text") @db.Text
   newText  String?  @map("new_text") @db.Text
+  action   String?  @db.VarChar(50)
+  notes    String?  @db.Text
   editedAt DateTime @default(now()) @map("edited_at") @db.Timestamptz(6)
 
   annotationId String     @map("annotation_id") @db.Uuid

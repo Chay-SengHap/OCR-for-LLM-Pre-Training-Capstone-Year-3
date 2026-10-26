@@ -345,3 +345,361 @@ export async function saveAnnotation(req, res) {
     return res.status(500).json({ message: "Failed to save annotation." });
   }
 }
+
+/**
+ * GET /api/images/reviews/summary
+ * Returns summary of pending review assignments for the logged in annotator
+ */
+export async function getMyReviewSummary(req, res) {
+  try {
+    const userId = req.user.userId;
+
+    const reviewAssignments = await prisma.reviewAssignment.findMany({
+      where: { reviewerId: userId, status: "ACTIVE" },
+      include: {
+        annotator: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: { startIndex: "asc" },
+    });
+
+    if (reviewAssignments.length === 0) {
+      return res.status(200).json({
+        hasReviews: false,
+        totalToReview: 0,
+        pendingCount: 0,
+        assignments: [],
+      });
+    }
+
+    let totalImages = 0;
+    let pendingCount = 0;
+
+    for (const r of reviewAssignments) {
+      const count = r.endIndex - r.startIndex + 1;
+      totalImages += count;
+
+      const reviewedCount = await prisma.annotation.count({
+        where: {
+          imageId: { gte: r.startIndex, lte: r.endIndex },
+          status: { in: ["APPROVED", "NEEDS_REVISION"] },
+        },
+      });
+
+      pendingCount += Math.max(0, count - reviewedCount);
+    }
+
+    return res.status(200).json({
+      hasReviews: true,
+      totalToReview: totalImages,
+      pendingCount,
+      assignments: reviewAssignments.map((r) => ({
+        id: r.id,
+        startIndex: r.startIndex,
+        endIndex: r.endIndex,
+        annotatorName:
+          `${r.annotator?.firstName || ""} ${r.annotator?.lastName || ""}`.trim() ||
+          r.annotator?.username ||
+          "Annotator",
+      })),
+    });
+  } catch (error) {
+    console.error("Get review summary error:", error);
+    return res.status(500).json({ message: "Failed to get review summary." });
+  }
+}
+
+/**
+ * GET /api/images/reviews/assigned
+ * Fetches images assigned to the logged-in annotator for review
+ */
+export async function getAssignedReviewImages(req, res) {
+  try {
+    const userId = req.user.userId;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 10), 20);
+    const filter = req.query.filter || "all";
+    const search = (req.query.search || "").trim();
+
+    let assignments = await prisma.reviewAssignment.findMany({
+      where: { reviewerId: userId },
+      include: {
+        annotator: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: { startIndex: "asc" },
+    });
+
+    if (assignments.length === 0 && req.user.role === "ADMIN") {
+      assignments = await prisma.reviewAssignment.findMany({
+        include: {
+          annotator: {
+            select: { id: true, firstName: true, lastName: true, username: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    }
+
+    if (assignments.length === 0) {
+      return res.status(200).json({
+        items: [],
+        pagination: { page: 1, limit, totalFiltered: 0, totalPages: 0 },
+        stats: { total: 0, pending: 0, approved: 0, needsRevision: 0 },
+        assignments: [],
+        message: "No review assignments found.",
+      });
+    }
+
+    const rangeConditions = assignments.map((a) => ({
+      id: { gte: a.startIndex, lte: a.endIndex },
+    }));
+
+    let whereCondition = { OR: rangeConditions };
+
+    if (search) {
+      const searchNum = parseInt(search, 10);
+      const searchTerms = [];
+      if (!isNaN(searchNum)) {
+        searchTerms.push({ id: searchNum });
+      }
+      searchTerms.push({ path: { contains: search, mode: "insensitive" } });
+      searchTerms.push({ content: { contains: search, mode: "insensitive" } });
+      searchTerms.push({
+        annotation: { correctedContent: { contains: search, mode: "insensitive" } },
+      });
+
+      whereCondition = {
+        AND: [
+          { OR: rangeConditions },
+          { OR: searchTerms },
+        ],
+      };
+    }
+
+    if (filter === "approved") {
+      whereCondition.annotation = { status: "APPROVED" };
+    } else if (filter === "needs_revision") {
+      whereCondition.annotation = { status: "NEEDS_REVISION" };
+    } else if (filter === "pending") {
+      whereCondition.annotation = {
+        OR: [
+          { status: "COMPLETED" },
+          { status: "PENDING" },
+          { status: "IN_PROGRESS" },
+          { status: "SUBMITTED" },
+        ],
+      };
+    }
+
+    const totalFiltered = await prisma.image.count({ where: whereCondition });
+    const totalPages = Math.ceil(totalFiltered / limit) || 1;
+    const skip = (page - 1) * limit;
+
+    const images = await prisma.image.findMany({
+      where: whereCondition,
+      skip,
+      take: limit,
+      orderBy: { id: "asc" },
+      include: {
+        annotation: {
+          include: {
+            user: { select: { firstName: true, lastName: true, username: true } },
+            reviewer: { select: { firstName: true, lastName: true, username: true } },
+          },
+        },
+      },
+    });
+
+    const baseWhere = { OR: rangeConditions };
+    const [totalStatsCount, approvedCount, revisionCount] = await Promise.all([
+      prisma.image.count({ where: baseWhere }),
+      prisma.annotation.count({
+        where: {
+          image: baseWhere,
+          status: "APPROVED",
+        },
+      }),
+      prisma.annotation.count({
+        where: {
+          image: baseWhere,
+          status: "NEEDS_REVISION",
+        },
+      }),
+    ]);
+
+    const pendingStatsCount = Math.max(0, totalStatsCount - (approvedCount + revisionCount));
+
+    const items = await Promise.all(
+      images.map(async (img) => {
+        let imageUrl = null;
+        try {
+          imageUrl = await getStablePresignedUrl(img.path);
+        } catch (s3Err) {
+          console.warn(`Presigned URL error for image ${img.id}:`, s3Err.message);
+        }
+
+        const matchingAssignment = assignments.find(
+          (a) => img.id >= a.startIndex && img.id <= a.endIndex
+        );
+
+        const annotatorName = matchingAssignment?.annotator
+          ? `${matchingAssignment.annotator.firstName} ${matchingAssignment.annotator.lastName}`.trim() || matchingAssignment.annotator.username
+          : img.annotation?.user
+          ? `${img.annotation.user.firstName} ${img.annotation.user.lastName}`.trim() || img.annotation.user.username
+          : "Unknown Annotator";
+
+        return {
+          id: img.id,
+          bookId: img.bookId,
+          path: img.path,
+          originalContent: img.content || "",
+          correctedContent: img.annotation?.correctedContent || "",
+          status: img.annotation?.status || "PENDING",
+          reviewNotes: img.annotation?.reviewNotes || "",
+          annotatorName,
+          reviewedAt: img.annotation?.reviewedAt || null,
+          imageUrl,
+        };
+      })
+    );
+
+    return res.status(200).json({
+      items,
+      pagination: {
+        page,
+        limit,
+        totalFiltered,
+        totalPages,
+      },
+      stats: {
+        total: totalStatsCount,
+        pending: pendingStatsCount,
+        approved: approvedCount,
+        needsRevision: revisionCount,
+      },
+      assignments: assignments.map((a) => ({
+        id: a.id,
+        startIndex: a.startIndex,
+        endIndex: a.endIndex,
+        annotatorName:
+          `${a.annotator?.firstName || ""} ${a.annotator?.lastName || ""}`.trim() ||
+          a.annotator?.username ||
+          "Annotator",
+      })),
+    });
+  } catch (error) {
+    console.error("Get assigned review images error:", error);
+    return res.status(500).json({ message: "Failed to fetch images for review." });
+  }
+}
+
+/**
+ * POST /api/images/reviews/decision
+ * Reviewer approves or requests revision on an annotated image
+ */
+export async function saveReviewDecision(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { imageId, decision, notes, correctedContent } = req.body;
+
+    const imgId = parseInt(imageId, 10);
+    if (isNaN(imgId)) {
+      return res.status(400).json({ message: "Valid Image ID is required." });
+    }
+
+    if (!["APPROVED", "NEEDS_REVISION"].includes(decision)) {
+      return res.status(400).json({ message: "Decision must be APPROVED or NEEDS_REVISION." });
+    }
+
+    if (decision === "NEEDS_REVISION" && (!notes || !notes.trim())) {
+      return res.status(400).json({ message: "Review notes are required when requesting revision." });
+    }
+
+    if (req.user.role !== "ADMIN") {
+      const isAssigned = await prisma.reviewAssignment.findFirst({
+        where: {
+          reviewerId: userId,
+          startIndex: { lte: imgId },
+          endIndex: { gte: imgId },
+        },
+      });
+
+      if (!isAssigned) {
+        return res.status(403).json({
+          message: "Forbidden: You are not assigned to review this image.",
+        });
+      }
+    }
+
+    const image = await prisma.image.findUnique({
+      where: { id: imgId },
+      include: { annotation: true },
+    });
+
+    if (!image) {
+      return res.status(404).json({ message: "Image record not found." });
+    }
+
+    const previousText = image.annotation?.correctedContent || image.content || "";
+    const newText = correctedContent !== undefined ? correctedContent : previousText;
+
+    const annotation = await prisma.annotation.upsert({
+      where: { imageId: imgId },
+      create: {
+        imageId: imgId,
+        correctedContent: newText,
+        status: decision,
+        reviewerId: userId,
+        reviewNotes: decision === "NEEDS_REVISION" ? notes.trim() : null,
+        reviewedAt: new Date(),
+      },
+      update: {
+        ...(correctedContent !== undefined && { correctedContent: newText }),
+        status: decision,
+        reviewerId: userId,
+        reviewNotes: decision === "NEEDS_REVISION" ? notes.trim() : null,
+        reviewedAt: new Date(),
+      },
+    });
+
+    try {
+      await prisma.annotationHistory.create({
+        data: {
+          annotationId: annotation.id,
+          oldText: previousText,
+          newText: newText,
+          action: decision,
+          notes: notes?.trim() || null,
+        },
+      });
+    } catch (histErr) {
+      console.warn("Could not write annotation review history:", histErr.message);
+    }
+
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("review_decision_saved", {
+          imageId: imgId,
+          decision,
+          reviewerId: userId,
+          reviewedAt: new Date(),
+          notes: notes?.trim() || null,
+        });
+      }
+    } catch (sockErr) {
+      console.warn("Socket broadcast error on review decision:", sockErr.message);
+    }
+
+    return res.status(200).json({
+      message: `Image successfully marked as ${decision}.`,
+      annotation,
+    });
+  } catch (error) {
+    console.error("Save review decision error:", error);
+    return res.status(500).json({ message: "Failed to save review decision." });
+  }
+}

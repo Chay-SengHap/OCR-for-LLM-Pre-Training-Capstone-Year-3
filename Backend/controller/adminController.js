@@ -579,3 +579,307 @@ export async function exportJsonl(req, res) {
     return res.status(500).json({ message: "Failed to export JSONL data." });
   }
 }
+
+/**
+ * GET /api/admin/reviews/eligible
+ * Returns completed batches per annotator that are eligible for optional peer review
+ */
+export async function getReviewEligible(req, res) {
+  try {
+    const annotators = await prisma.user.findMany({
+      where: { role: "ANNOTATOR", isActive: true },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        username: true,
+        email: true,
+        receivedAssignments: {
+          select: { id: true, startIndex: true, endIndex: true },
+          orderBy: { startIndex: "asc" },
+        },
+      },
+    });
+
+    const activeReviews = await prisma.reviewAssignment.findMany({
+      select: { startIndex: true, endIndex: true, annotatorId: true, reviewerId: true },
+    });
+
+    const eligibleBatches = [];
+
+    for (const ann of annotators) {
+      for (const asgn of ann.receivedAssignments) {
+        const completedCount = await prisma.annotation.count({
+          where: {
+            imageId: { gte: asgn.startIndex, lte: asgn.endIndex },
+            userId: ann.id,
+            status: { in: ["COMPLETED", "APPROVED", "NEEDS_REVISION"] },
+          },
+        });
+
+        const totalInRange = asgn.endIndex - asgn.startIndex + 1;
+
+        const overlappingReviews = activeReviews.filter(
+          (r) =>
+            r.annotatorId === ann.id &&
+            r.startIndex <= asgn.endIndex &&
+            r.endIndex >= asgn.startIndex
+        );
+
+        const isFullyReviewed = overlappingReviews.some(
+          (r) => r.startIndex <= asgn.startIndex && r.endIndex >= asgn.endIndex
+        );
+
+        eligibleBatches.push({
+          assignmentId: asgn.id,
+          annotatorId: ann.id,
+          annotatorName: `${ann.firstName} ${ann.lastName}`.trim() || ann.username,
+          username: ann.username,
+          startIndex: asgn.startIndex,
+          endIndex: asgn.endIndex,
+          totalImages: totalInRange,
+          completedCount,
+          isCompleted: completedCount > 0,
+          isFullyReviewed,
+          reviewedRanges: overlappingReviews.map((r) => `${r.startIndex}–${r.endIndex}`),
+        });
+      }
+    }
+
+    return res.status(200).json({ eligibleBatches });
+  } catch (error) {
+    console.error("Get review eligible batches error:", error);
+    return res.status(500).json({ message: "Failed to fetch review-eligible batches." });
+  }
+}
+
+/**
+ * GET /api/admin/reviews
+ * Returns list of all review assignments with detailed progress
+ */
+export async function getReviewAssignments(req, res) {
+  try {
+    const assignments = await prisma.reviewAssignment.findMany({
+      include: {
+        annotator: {
+          select: { id: true, firstName: true, lastName: true, username: true, email: true },
+        },
+        reviewer: {
+          select: { id: true, firstName: true, lastName: true, username: true, email: true },
+        },
+        creator: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const enriched = await Promise.all(
+      assignments.map(async (curr) => {
+        const total = curr.endIndex - curr.startIndex + 1;
+
+        const approvedCount = await prisma.annotation.count({
+          where: {
+            imageId: { gte: curr.startIndex, lte: curr.endIndex },
+            status: "APPROVED",
+          },
+        });
+
+        const revisionCount = await prisma.annotation.count({
+          where: {
+            imageId: { gte: curr.startIndex, lte: curr.endIndex },
+            status: "NEEDS_REVISION",
+          },
+        });
+
+        const reviewedTotal = approvedCount + revisionCount;
+        const pendingCount = Math.max(0, total - reviewedTotal);
+        const progress = total > 0 ? Number(((reviewedTotal / total) * 100).toFixed(1)) : 0;
+
+        const annotatorName = curr.annotator
+          ? `${curr.annotator.firstName} ${curr.annotator.lastName}`.trim() || curr.annotator.username
+          : "Unknown";
+
+        const reviewerName = curr.reviewer
+          ? `${curr.reviewer.firstName} ${curr.reviewer.lastName}`.trim() || curr.reviewer.username
+          : "Unknown";
+
+        return {
+          id: curr.id,
+          startIndex: curr.startIndex,
+          endIndex: curr.endIndex,
+          totalImages: total,
+          status: curr.status,
+          createdAt: curr.createdAt,
+          annotatorId: curr.annotatorId,
+          annotatorName,
+          annotatorUsername: curr.annotator?.username,
+          reviewerId: curr.reviewerId,
+          reviewerName,
+          reviewerUsername: curr.reviewer?.username,
+          approvedCount,
+          revisionCount,
+          pendingCount,
+          progress,
+          creatorName: curr.creator
+            ? `${curr.creator.firstName} ${curr.creator.lastName}`.trim() || curr.creator.username
+            : "Admin",
+        };
+      })
+    );
+
+    return res.status(200).json({ reviewAssignments: enriched });
+  } catch (error) {
+    console.error("Get review assignments error:", error);
+    return res.status(500).json({ message: "Failed to fetch review assignments." });
+  }
+}
+
+/**
+ * POST /api/admin/reviews
+ * Assign an annotator to review another annotator's completed work
+ * Strictly enforces NO DUPLICATE REVIEW INDICES and NO SELF-REVIEW
+ */
+export async function createReviewAssignment(req, res) {
+  try {
+    const { annotatorId, reviewerId, startIndex, endIndex } = req.body;
+
+    const start = parseInt(startIndex, 10);
+    const end = parseInt(endIndex, 10);
+
+    if (isNaN(start) || isNaN(end)) {
+      return res.status(400).json({ message: "Start and End index must be valid integers." });
+    }
+    if (start < 1) {
+      return res.status(400).json({ message: "Start index must be at least 1." });
+    }
+    if (start > end) {
+      return res.status(400).json({ message: "Start index must be less than or equal to end index." });
+    }
+
+    // Strict Self-Review Prevention
+    if (annotatorId === reviewerId) {
+      return res.status(400).json({ message: "Self-review is strictly forbidden. An annotator cannot review their own work." });
+    }
+
+    const [targetAnnotator, assignedReviewer] = await Promise.all([
+      prisma.user.findUnique({ where: { id: annotatorId } }),
+      prisma.user.findUnique({ where: { id: reviewerId } }),
+    ]);
+
+    if (!targetAnnotator || !targetAnnotator.isActive) {
+      return res.status(404).json({ message: "Target annotator not found or is inactive." });
+    }
+    if (!assignedReviewer || !assignedReviewer.isActive) {
+      return res.status(404).json({ message: "Assigned reviewer not found or is inactive." });
+    }
+
+    // Verify the target annotator actually has this range assigned
+    const targetAssignment = await prisma.assignment.findFirst({
+      where: {
+        assigneeId: annotatorId,
+        startIndex: { lte: start },
+        endIndex: { gte: end },
+      },
+    });
+
+    if (!targetAssignment) {
+      return res.status(400).json({
+        message: `The selected index range (${start}–${end}) is not within ${targetAnnotator.firstName || targetAnnotator.username}'s assigned boundaries.`,
+      });
+    }
+
+    // Strict Non-Duplicate Review Index Enforcement
+    const existingReviewOverlap = await prisma.reviewAssignment.findFirst({
+      where: {
+        AND: [
+          { startIndex: { lte: end } },
+          { endIndex: { gte: start } },
+        ],
+      },
+      include: {
+        reviewer: { select: { firstName: true, lastName: true, username: true } },
+      },
+    });
+
+    if (existingReviewOverlap) {
+      const reviewerName =
+        `${existingReviewOverlap.reviewer?.firstName || ""} ${existingReviewOverlap.reviewer?.lastName || ""}`.trim() ||
+        existingReviewOverlap.reviewer?.username ||
+        "another reviewer";
+      return res.status(409).json({
+        message: `Indices ${existingReviewOverlap.startIndex}–${existingReviewOverlap.endIndex} are already assigned for review to ${reviewerName}. Duplicate review indices are not permitted.`,
+      });
+    }
+
+    // Create Review Assignment
+    const reviewAssignment = await prisma.reviewAssignment.create({
+      data: {
+        startIndex: start,
+        endIndex: end,
+        annotatorId,
+        reviewerId,
+        creatorId: req.user.userId,
+        status: "ACTIVE",
+      },
+      include: {
+        annotator: { select: { id: true, firstName: true, lastName: true, username: true } },
+        reviewer: { select: { id: true, firstName: true, lastName: true, username: true } },
+      },
+    });
+
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("review_assignment_created", {
+          id: reviewAssignment.id,
+          reviewerId,
+          annotatorId,
+          startIndex: start,
+          endIndex: end,
+        });
+      }
+    } catch (sockErr) {
+      console.warn("Socket.io emit error on review creation:", sockErr.message);
+    }
+
+    return res.status(201).json({
+      message: "Review assignment created successfully.",
+      reviewAssignment,
+    });
+  } catch (error) {
+    console.error("Create review assignment error:", error);
+    return res.status(500).json({ message: "Failed to create review assignment." });
+  }
+}
+
+/**
+ * DELETE /api/admin/reviews/:id
+ * Remove a review assignment
+ */
+export async function deleteReviewAssignment(req, res) {
+  try {
+    const { id } = req.params;
+
+    const existing = await prisma.reviewAssignment.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ message: "Review assignment not found." });
+    }
+
+    await prisma.reviewAssignment.delete({ where: { id } });
+
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("review_assignment_deleted", { id });
+      }
+    } catch (sockErr) {
+      console.warn("Socket emit error on review deletion:", sockErr.message);
+    }
+
+    return res.status(200).json({ message: "Review assignment removed successfully." });
+  } catch (error) {
+    console.error("Delete review assignment error:", error);
+    return res.status(500).json({ message: "Failed to delete review assignment." });
+  }
+}

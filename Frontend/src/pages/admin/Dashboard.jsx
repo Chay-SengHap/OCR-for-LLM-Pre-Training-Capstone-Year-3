@@ -84,6 +84,19 @@ export default function Dashboard() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [assignmentToDelete, setAssignmentToDelete] = useState(null);
 
+  // Peer Review States
+  const [reviewAssignments, setReviewAssignments] = useState([]);
+  const [eligibleBatches, setEligibleBatches] = useState([]);
+  const [isAssignReviewOpen, setIsAssignReviewOpen] = useState(false);
+  const [isDeleteReviewOpen, setIsDeleteReviewOpen] = useState(false);
+  const [reviewToDelete, setReviewToDelete] = useState(null);
+  const [reviewForm, setReviewForm] = useState({
+    annotatorId: "",
+    reviewerId: "",
+    startIndex: "",
+    endIndex: "",
+  });
+
   // Forms
   const [newAnnotatorForm, setNewAnnotatorForm] = useState({
     firstName: "",
@@ -114,7 +127,7 @@ export default function Dashboard() {
     setLoading(true);
     try {
       const ts = Date.now();
-      const [overviewRes, annotatorsRes, assignmentsRes] = await Promise.all([
+      const [overviewRes, annotatorsRes, assignmentsRes, reviewsRes, eligibleRes] = await Promise.all([
         api.get("/admin/overview", { params: { _t: ts } }).catch((err) => {
           console.error("Failed to fetch /admin/overview:", err);
           return null;
@@ -127,6 +140,14 @@ export default function Dashboard() {
           console.error("Failed to fetch /admin/assignments:", err);
           return null;
         }),
+        api.get("/admin/reviews", { params: { _t: ts } }).catch((err) => {
+          console.error("Failed to fetch /admin/reviews:", err);
+          return null;
+        }),
+        api.get("/admin/reviews/eligible", { params: { _t: ts } }).catch((err) => {
+          console.error("Failed to fetch /admin/reviews/eligible:", err);
+          return null;
+        }),
       ]);
 
       if (overviewRes?.data) {
@@ -137,6 +158,12 @@ export default function Dashboard() {
       }
       if (assignmentsRes?.data?.assignments) {
         setAssignments(assignmentsRes.data.assignments);
+      }
+      if (reviewsRes?.data?.reviewAssignments) {
+        setReviewAssignments(reviewsRes.data.reviewAssignments);
+      }
+      if (eligibleRes?.data?.eligibleBatches) {
+        setEligibleBatches(eligibleRes.data.eligibleBatches);
       }
     } catch (err) {
       console.error("Error fetching live database data:", err);
@@ -178,9 +205,15 @@ export default function Dashboard() {
     };
 
     socket.on("annotation_saved", handleAnnotationSaved);
+    socket.on("review_assignment_created", fetchBackendData);
+    socket.on("review_assignment_deleted", fetchBackendData);
+    socket.on("review_decision_saved", fetchBackendData);
 
     return () => {
       socket.off("annotation_saved", handleAnnotationSaved);
+      socket.off("review_assignment_created", fetchBackendData);
+      socket.off("review_assignment_deleted", fetchBackendData);
+      socket.off("review_decision_saved", fetchBackendData);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -246,6 +279,25 @@ export default function Dashboard() {
       return s <= asg.endIndex && e >= asg.startIndex;
     });
   }, [assignForm.startIndex, assignForm.endIndex, assignForm.assignmentId, assignments, totalDatasetImages]);
+
+  // Review Range Batch count and Duplicate Review Index overlap detection
+  const reviewRangeCount = useMemo(() => {
+    const s = parseInt(reviewForm.startIndex, 10);
+    const e = parseInt(reviewForm.endIndex, 10);
+    if (!isNaN(s) && !isNaN(e) && e >= s && s >= 1) {
+      return e - s + 1;
+    }
+    return 0;
+  }, [reviewForm.startIndex, reviewForm.endIndex]);
+
+  const detectedReviewOverlaps = useMemo(() => {
+    const s = parseInt(reviewForm.startIndex, 10);
+    const e = parseInt(reviewForm.endIndex, 10);
+    if (isNaN(s) || isNaN(e) || s < 1 || s > e) {
+      return [];
+    }
+    return reviewAssignments.filter((r) => s <= r.endIndex && e >= r.startIndex);
+  }, [reviewForm.startIndex, reviewForm.endIndex, reviewAssignments]);
 
   // Filtered Annotators list
   const filteredAnnotators = useMemo(() => {
@@ -453,6 +505,70 @@ export default function Dashboard() {
       await fetchBackendData();
     } catch {
       toast.error("Failed to delete assignment.");
+    }
+  };
+
+  // Peer Review Assignment Handler
+  const handleAssignReview = async (e) => {
+    e.preventDefault();
+    const s = parseInt(reviewForm.startIndex, 10);
+    const eIdx = parseInt(reviewForm.endIndex, 10);
+
+    if (isNaN(s) || isNaN(eIdx)) {
+      toast.error("Please enter valid numeric image indices.");
+      return;
+    }
+    if (s < 1) {
+      toast.error("Starting index must be at least 1.");
+      return;
+    }
+    if (s > eIdx) {
+      toast.error("Starting index must be less than or equal to ending index.");
+      return;
+    }
+    if (!reviewForm.annotatorId) {
+      toast.error("Please select a target annotator whose work to review.");
+      return;
+    }
+    if (!reviewForm.reviewerId) {
+      toast.error("Please select an assigned reviewer.");
+      return;
+    }
+    if (reviewForm.annotatorId === reviewForm.reviewerId) {
+      toast.error("Self-review is strictly forbidden. Please select a different annotator as the reviewer.");
+      return;
+    }
+
+    try {
+      await api.post("/admin/reviews", {
+        annotatorId: reviewForm.annotatorId,
+        reviewerId: reviewForm.reviewerId,
+        startIndex: s,
+        endIndex: eIdx,
+      });
+
+      toast.success("Peer review range assigned successfully!");
+      setIsAssignReviewOpen(false);
+      setReviewForm({ annotatorId: "", reviewerId: "", startIndex: "", endIndex: "" });
+      await fetchBackendData();
+    } catch (err) {
+      const msg = err.response?.data?.message || "Failed to create review assignment.";
+      toast.error(msg);
+    }
+  };
+
+  // Delete Peer Review Assignment
+  const handleDeleteReview = async () => {
+    if (!reviewToDelete) return;
+    try {
+      await api.delete(`/admin/reviews/${reviewToDelete.id}`);
+      toast.success("Review assignment removed successfully.");
+      setIsDeleteReviewOpen(false);
+      setReviewToDelete(null);
+      await fetchBackendData();
+    } catch (err) {
+      const msg = err.response?.data?.message || "Failed to remove review assignment.";
+      toast.error(msg);
     }
   };
 
@@ -1302,6 +1418,123 @@ export default function Dashboard() {
                   </table>
                 </div>
               </section>
+
+              {/* Optional Peer Review Assignments */}
+              <section className="nd-card" style={{ marginTop: "24px" }}>
+                <div className="flex items-center justify-between p-4 pb-0 flex-wrap gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[14px] font-semibold text-white">
+                        Peer Review Assignments (Optional)
+                      </h2>
+                      <span className="nd-tag-unique" style={{ fontSize: "11px", padding: "2px 8px" }}>
+                        Quality Assurance
+                      </span>
+                    </div>
+                    <p className="text-[12px] nd-text-muted">
+                      Optionally assign an annotator to review another annotator's completed work (duplicate review indices are strictly prevented)
+                    </p>
+                  </div>
+
+                  <button
+                    className="nd-btn-primary"
+                    onClick={() => {
+                      setReviewForm({ annotatorId: "", reviewerId: "", startIndex: "", endIndex: "" });
+                      setIsAssignReviewOpen(true);
+                    }}
+                  >
+                    <Plus size={14} strokeWidth={2.4} />
+                    <span>Assign Peer Review</span>
+                  </button>
+                </div>
+
+                <div className="nd-table-wrap p-4 pt-3">
+                  <table className="nd-table">
+                    <thead>
+                      <tr>
+                        <th>Review Range</th>
+                        <th>Target Annotator</th>
+                        <th>Assigned Reviewer</th>
+                        <th>Review Verification Progress</th>
+                        <th>Date Assigned</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reviewAssignments.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="text-center py-6 text-xs nd-text-muted">
+                            No peer review assignments active. Review is optional; unreviewed annotations remain valid ground truth.
+                          </td>
+                        </tr>
+                      ) : (
+                        reviewAssignments.map((rev) => (
+                          <tr key={rev.id}>
+                            <td>
+                              <span className="font-semibold text-white">
+                                #{rev.startIndex.toLocaleString()} — #{rev.endIndex.toLocaleString()}
+                              </span>
+                              <span className="block text-[11px] nd-text-muted">
+                                {rev.totalImages.toLocaleString()} images
+                              </span>
+                            </td>
+                            <td>
+                              <span className="text-xs font-medium text-white">{rev.annotatorName}</span>
+                              <span className="block text-[11px] nd-text-muted">@{rev.annotatorUsername}</span>
+                            </td>
+                            <td>
+                              <span className="text-xs font-medium" style={{ color: "#38bdf8" }}>
+                                {rev.reviewerName}
+                              </span>
+                              <span className="block text-[11px] nd-text-muted">@{rev.reviewerUsername} (Reviewer)</span>
+                            </td>
+                            <td>
+                              <div className="flex flex-col gap-1" style={{ minWidth: 160 }}>
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span style={{ color: "#10b981", fontWeight: 600 }}>
+                                    {rev.approvedCount} approved
+                                  </span>
+                                  {rev.revisionCount > 0 && (
+                                    <span style={{ color: "#f59e0b", fontWeight: 600 }}>
+                                      {rev.revisionCount} revision
+                                    </span>
+                                  )}
+                                  <span className="nd-text-muted">{rev.progress}%</span>
+                                </div>
+                                <div style={{ width: "100%", height: 4, background: "rgba(255,255,255,0.08)", borderRadius: 99, overflow: "hidden" }}>
+                                  <div
+                                    style={{
+                                      width: `${rev.progress}%`,
+                                      height: "100%",
+                                      background: "#10b981",
+                                      borderRadius: 99,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="text-xs nd-text-muted">
+                              {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : "Recent"}
+                            </td>
+                            <td className="text-right">
+                              <button
+                                className="nd-btn-icon text-red-500 hover:bg-red-500/10"
+                                title="Remove review assignment"
+                                onClick={() => {
+                                  setReviewToDelete(rev);
+                                  setIsDeleteReviewOpen(true);
+                                }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             </div>
           )}
 
@@ -1737,6 +1970,229 @@ export default function Dashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ASSIGN PEER REVIEW */}
+      {isAssignReviewOpen && (
+        <div className="nd-modal-overlay">
+          <div className="nd-modal-box">
+            <div className="nd-modal-header">
+              <div>
+                <h2>Assign Peer Review (Optional)</h2>
+                <p>
+                  Assign an active annotator to review another annotator's completed work (duplicate review indices are strictly prevented)
+                </p>
+              </div>
+              <button
+                className="nd-modal-close"
+                onClick={() => {
+                  setIsAssignReviewOpen(false);
+                  setReviewForm({ annotatorId: "", reviewerId: "", startIndex: "", endIndex: "" });
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAssignReview} className="nd-modal-form">
+              {/* Step 1: Target Annotator */}
+              <div className="nd-form-group">
+                <label>Target Annotator (Whose Work Will Be Reviewed) *</label>
+                <select
+                  required
+                  value={reviewForm.annotatorId}
+                  onChange={(e) => {
+                    const targetId = e.target.value;
+                    const matchingBatch = eligibleBatches.find((b) => b.annotatorId === targetId);
+                    setReviewForm({
+                      ...reviewForm,
+                      annotatorId: targetId,
+                      startIndex: matchingBatch ? String(matchingBatch.startIndex) : reviewForm.startIndex,
+                      endIndex: matchingBatch ? String(matchingBatch.endIndex) : reviewForm.endIndex,
+                    });
+                  }}
+                >
+                  <option value="">-- Choose target annotator --</option>
+                  {annotators
+                    .filter((a) => a.isActive)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.completedCount || 0} completed images) — range: {a.assignedRange}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {/* Step 2: Assigned Reviewer (Peer) - Filters out target annotator to strictly prevent self-review */}
+              <div className="nd-form-group">
+                <label>Assigned Reviewer (Must be a different peer annotator) *</label>
+                <select
+                  required
+                  value={reviewForm.reviewerId}
+                  onChange={(e) => setReviewForm({ ...reviewForm, reviewerId: e.target.value })}
+                >
+                  <option value="">-- Choose reviewing annotator --</option>
+                  {annotators
+                    .filter((a) => a.isActive && a.id !== reviewForm.annotatorId)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} (@{a.username})
+                      </option>
+                    ))}
+                </select>
+                {reviewForm.annotatorId && (
+                  <span className="text-[11px] nd-text-muted mt-1 block">
+                    Target annotator is automatically excluded from this dropdown to prevent self-review.
+                  </span>
+                )}
+              </div>
+
+              {/* Step 3: Range */}
+              <div className="nd-form-row">
+                <div className="nd-form-group">
+                  <label>Start Image Index *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalDatasetImages}
+                    required
+                    placeholder="e.g. 1"
+                    value={reviewForm.startIndex}
+                    onChange={(e) => setReviewForm({ ...reviewForm, startIndex: e.target.value })}
+                  />
+                </div>
+                <div className="nd-form-group">
+                  <label>End Image Index *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalDatasetImages}
+                    required
+                    placeholder="e.g. 500"
+                    value={reviewForm.endIndex}
+                    onChange={(e) => setReviewForm({ ...reviewForm, endIndex: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {/* Preview Batch Size */}
+              <div className="nd-preview-box">
+                <span className="nd-text-muted">Calculated Review Batch:</span>
+                <strong>
+                  {reviewRangeCount > 0
+                    ? `${reviewRangeCount.toLocaleString()} Images to Review`
+                    : "Enter valid index range"}
+                </strong>
+              </div>
+
+              {/* Duplicate Review Index Overlap Alert */}
+              {detectedReviewOverlaps.length > 0 && (
+                <div
+                  className="nd-overlap-alert"
+                  style={{
+                    borderColor: "rgba(239, 68, 68, 0.4)",
+                    background: "rgba(239, 68, 68, 0.08)",
+                  }}
+                >
+                  <div className="flex gap-2">
+                    <AlertTriangle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block text-xs font-semibold text-red-500">
+                        Conflict: Review Range Already Assigned!
+                      </strong>
+                      <p className="text-xs mt-1 text-red-400">
+                        No duplicate review indices are allowed. Conflicting assignments:
+                      </p>
+                      <ul className="list-disc list-inside text-xs mt-1 text-red-300">
+                        {detectedReviewOverlaps.map((ov) => (
+                          <li key={ov.id}>
+                            Images #{ov.startIndex}–#{ov.endIndex} (Reviewer: {ov.reviewerName})
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="nd-modal-footer">
+                <button
+                  type="button"
+                  className="nd-btn-outline"
+                  onClick={() => {
+                    setIsAssignReviewOpen(false);
+                    setReviewForm({ annotatorId: "", reviewerId: "", startIndex: "", endIndex: "" });
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    reviewRangeCount === 0 ||
+                    detectedReviewOverlaps.length > 0 ||
+                    !reviewForm.annotatorId ||
+                    !reviewForm.reviewerId
+                  }
+                  className="nd-btn-primary"
+                >
+                  Confirm & Assign Review
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DELETE REVIEW CONFIRMATION */}
+      {isDeleteReviewOpen && reviewToDelete && (
+        <div className="nd-modal-overlay">
+          <div className="nd-modal-box">
+            <div className="nd-modal-header">
+              <div>
+                <h2>Remove Review Assignment</h2>
+                <p>Are you sure you want to remove this peer review assignment?</p>
+              </div>
+              <button className="nd-modal-close" onClick={() => setIsDeleteReviewOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 flex flex-col gap-3">
+              <div className="nd-preview-box">
+                <span className="nd-text-muted">Review Range:</span>
+                <strong>
+                  #{reviewToDelete.startIndex} — #{reviewToDelete.endIndex} ({reviewToDelete.totalImages} images)
+                </strong>
+              </div>
+              <p className="text-xs nd-text-muted">
+                Reviewer: <strong>{reviewToDelete.reviewerName}</strong> reviewing work of{" "}
+                <strong>{reviewToDelete.annotatorName}</strong>.
+              </p>
+            </div>
+
+            <div className="nd-modal-footer">
+              <button
+                type="button"
+                className="nd-btn-outline"
+                onClick={() => {
+                  setIsDeleteReviewOpen(false);
+                  setReviewToDelete(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="nd-btn-primary"
+                style={{ background: "#ef4444", borderColor: "#ef4444" }}
+                onClick={handleDeleteReview}
+              >
+                Remove Review Assignment
+              </button>
+            </div>
           </div>
         </div>
       )}
