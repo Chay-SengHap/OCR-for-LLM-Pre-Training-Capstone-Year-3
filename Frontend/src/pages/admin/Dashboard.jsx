@@ -1419,23 +1419,15 @@ export default function Dashboard() {
                 </div>
               </section>
 
-              {/* Optional Peer Review Assignments */}
-              <section className="nd-card" style={{ marginTop: "24px" }}>
-                <div className="flex items-center justify-between p-4 pb-0 flex-wrap gap-3">
+              {/* Peer Review Assignments Table */}
+              <section className="nd-card nd-table-card" style={{ marginTop: "24px" }}>
+                <div className="nd-card-header">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-[14px] font-semibold text-white">
-                        Peer Review Assignments (Optional)
-                      </h2>
-                      <span className="nd-tag-unique" style={{ fontSize: "11px", padding: "2px 8px" }}>
-                        Quality Assurance
-                      </span>
-                    </div>
-                    <p className="text-[12px] nd-text-muted">
-                      Optionally assign an annotator to review another annotator's completed work (duplicate review indices are strictly prevented)
+                    <h2>Peer Review Assignments ({reviewAssignments.length})</h2>
+                    <p className="nd-card-subtitle">
+                      Active review boundaries and assigned peer reviewers
                     </p>
                   </div>
-
                   <button
                     className="nd-btn-primary"
                     onClick={() => {
@@ -1448,85 +1440,112 @@ export default function Dashboard() {
                   </button>
                 </div>
 
-                <div className="nd-table-wrap p-4 pt-3">
+                <div className="nd-table-wrap">
                   <table className="nd-table">
                     <thead>
                       <tr>
-                        <th>Review Range</th>
+                        <th>Range Window</th>
+                        <th>Total Images</th>
                         <th>Target Annotator</th>
                         <th>Assigned Reviewer</th>
-                        <th>Review Verification Progress</th>
+                        <th>Review Status</th>
                         <th>Date Assigned</th>
-                        <th style={{ textAlign: "right" }}>Actions</th>
+                        <th className="text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {reviewAssignments.length === 0 ? (
+                      {loading ? (
+                        [1, 2].map((idx) => (
+                          <tr key={`rev-skel-${idx}`}>
+                            <td><Skeleton width="100px" height="22px" style={{ borderRadius: "6px" }} /></td>
+                            <td><Skeleton width="60px" height="14px" /></td>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Skeleton width="28px" height="28px" style={{ borderRadius: "50%" }} />
+                                <Skeleton width="110px" height="13px" />
+                              </div>
+                            </td>
+                            <td>
+                              <div className="nd-user-cell">
+                                <Skeleton width="28px" height="28px" style={{ borderRadius: "50%" }} />
+                                <Skeleton width="110px" height="13px" />
+                              </div>
+                            </td>
+                            <td><Skeleton width="90px" height="20px" style={{ borderRadius: "6px" }} /></td>
+                            <td><Skeleton width="85px" height="13px" /></td>
+                            <td className="text-right"><Skeleton width="30px" height="24px" style={{ borderRadius: "6px", marginLeft: "auto" }} /></td>
+                          </tr>
+                        ))
+                      ) : reviewAssignments.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="text-center py-6 text-xs nd-text-muted">
-                            No peer review assignments active. Review is optional; unreviewed annotations remain valid ground truth.
+                          <td colSpan={7} className="text-center py-8 nd-text-muted">
+                            No peer review assignments created yet. Review is optional; click "Assign Peer Review" to create one.
                           </td>
                         </tr>
                       ) : (
                         reviewAssignments.map((rev) => (
                           <tr key={rev.id}>
                             <td>
-                              <span className="font-semibold text-white">
+                              <span className="nd-range-pill">
                                 #{rev.startIndex.toLocaleString()} — #{rev.endIndex.toLocaleString()}
                               </span>
-                              <span className="block text-[11px] nd-text-muted">
-                                {rev.totalImages.toLocaleString()} images
-                              </span>
+                            </td>
+                            <td className="font-semibold">
+                              {rev.totalImages.toLocaleString()} images
                             </td>
                             <td>
-                              <span className="text-xs font-medium text-white">{rev.annotatorName}</span>
-                              <span className="block text-[11px] nd-text-muted">@{rev.annotatorUsername}</span>
-                            </td>
-                            <td>
-                              <span className="text-xs font-medium" style={{ color: "#38bdf8" }}>
-                                {rev.reviewerName}
-                              </span>
-                              <span className="block text-[11px] nd-text-muted">@{rev.reviewerUsername} (Reviewer)</span>
-                            </td>
-                            <td>
-                              <div className="flex flex-col gap-1" style={{ minWidth: 160 }}>
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span style={{ color: "#10b981", fontWeight: 600 }}>
-                                    {rev.approvedCount} approved
-                                  </span>
-                                  {rev.revisionCount > 0 && (
-                                    <span style={{ color: "#f59e0b", fontWeight: 600 }}>
-                                      {rev.revisionCount} revision
-                                    </span>
-                                  )}
-                                  <span className="nd-text-muted">{rev.progress}%</span>
-                                </div>
-                                <div style={{ width: "100%", height: 4, background: "rgba(255,255,255,0.08)", borderRadius: 99, overflow: "hidden" }}>
-                                  <div
-                                    style={{
-                                      width: `${rev.progress}%`,
-                                      height: "100%",
-                                      background: "#10b981",
-                                      borderRadius: 99,
-                                    }}
-                                  />
-                                </div>
+                              <div className="flex items-center gap-2">
+                                <Avatar name={rev.annotatorName} size={24} />
+                                <span className="font-medium text-xs">{rev.annotatorName}</span>
                               </div>
+                            </td>
+                            <td>
+                              <div className="flex items-center gap-2">
+                                <Avatar name={rev.reviewerName} size={24} />
+                                <span className="font-medium text-xs">{rev.reviewerName}</span>
+                              </div>
+                            </td>
+                            <td>
+                              {rev.progress === 100 ? (
+                                <span className="nd-tag-unique">
+                                  <Check size={13} strokeWidth={2.4} />
+                                  <span>{rev.approvedCount} / {rev.totalImages} Verified</span>
+                                </span>
+                              ) : rev.approvedCount > 0 || rev.revisionCount > 0 ? (
+                                <span className="nd-tag-overlap">
+                                  <Clock size={12} />
+                                  <span>{rev.approvedCount} / {rev.totalImages} ({rev.progress}%)</span>
+                                </span>
+                              ) : (
+                                <span
+                                  className="nd-tag-overlap"
+                                  style={{
+                                    color: "var(--ink-muted)",
+                                    borderColor: "var(--border)",
+                                    background: "rgba(255, 255, 255, 0.04)",
+                                  }}
+                                >
+                                  <Clock size={12} />
+                                  <span>Pending review</span>
+                                </span>
+                              )}
                             </td>
                             <td className="text-xs nd-text-muted">
                               {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : "Recent"}
                             </td>
                             <td className="text-right">
-                              <button
-                                className="nd-btn-icon text-red-500 hover:bg-red-500/10"
-                                title="Remove review assignment"
-                                onClick={() => {
-                                  setReviewToDelete(rev);
-                                  setIsDeleteReviewOpen(true);
-                                }}
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  className="nd-btn-icon text-red-500 hover:bg-red-500/10"
+                                  title="Remove review assignment"
+                                  onClick={() => {
+                                    setReviewToDelete(rev);
+                                    setIsDeleteReviewOpen(true);
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
