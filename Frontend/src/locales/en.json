@@ -71,7 +71,7 @@
     "assignedTooltip": "Total images assigned to you",
     "unsavedTooltip": "Images awaiting your review",
     "completedTooltip": "Completed ground-truth records",
-    "searchPlaceholder": "Search index (#11), book, or content...",
+    "searchPlaceholder": "Search by index (e.g. #11)...",
     "searchOutOfRange": "Image #{{index}} is outside your assigned range ({{ranges}}).",
     "searchClear": "Clear search",
     "tabUnsaved": "Unsaved ({{count}})",

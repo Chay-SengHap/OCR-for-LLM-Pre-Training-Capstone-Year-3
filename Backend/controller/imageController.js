@@ -121,7 +121,7 @@ export async function getAssignedImages(req, res) {
       whereCondition = { OR: rangeConditions };
     }
 
-    // Search filter
+    // Strict Index-Only Search filter
     let searchedIndex = null;
     if (search) {
       const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
@@ -129,18 +129,13 @@ export async function getAssignedImages(req, res) {
       searchedIndex = exactIndex;
 
       if (exactIndex !== null) {
-        // Prioritize exact numeric Image ID match over loose content substring
         whereCondition = {
           AND: [whereCondition, { id: exactIndex }],
         };
       } else {
-        const searchOr = [
-          { path: { contains: search, mode: "insensitive" } },
-          { bookId: { contains: search, mode: "insensitive" } },
-          { content: { contains: search, mode: "insensitive" } },
-        ];
+        // Non-numeric search query returns 0 items (strict index only)
         whereCondition = {
-          AND: [whereCondition, { OR: searchOr }],
+          AND: [whereCondition, { id: -1 }],
         };
       }
     }

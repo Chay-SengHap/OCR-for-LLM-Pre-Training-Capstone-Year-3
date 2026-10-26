@@ -659,7 +659,7 @@ export default function Reviewer() {
                     <div className="rev-item-meta">
                       <span>Annotator: {it.annotatorName}</span>
                     </div>
-                    <div className="rev-item-snippet" title={it.correctedContent || it.originalContent}>
+                    <div className="rev-item-snippet">
                       {it.correctedContent || it.originalContent || '(No text)'}
                     </div>
                   </div>

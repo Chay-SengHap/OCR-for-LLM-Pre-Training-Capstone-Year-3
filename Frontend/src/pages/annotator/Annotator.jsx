@@ -997,10 +997,7 @@ export const Annotator = () => {
                                                     {getItemStatus(item).label}
                                                 </span>
                                             </div>
-                                            <div
-                                                className="sidebar-item-snippet"
-                                                title={item.corrected_output || item.originalText || ''}
-                                            >
+                                            <div className="sidebar-item-snippet">
                                                 {item.corrected_output || item.originalText || (
                                                     <span className="opacity-40 italic">{t('annotator.noOriginalOcr') || 'No text'}</span>
                                                 )}
