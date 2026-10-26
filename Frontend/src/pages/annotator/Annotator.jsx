@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import api from '../../api.js';
+import { socket } from '../../socket.js';
 import './Annotator.css';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
@@ -26,6 +27,7 @@ export const Annotator = () => {
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [autoFetchCount, setAutoFetchCount] = useState(0);
+    const [reviewSummary, setReviewSummary] = useState(null);
 
     // Editing State
     const [transcription, setTranscription] = useState('');
@@ -227,6 +229,24 @@ export const Annotator = () => {
     // Initial load on mount
     useEffect(() => {
         loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
+
+        const fetchReviewSummary = () => {
+            api.get('/images/reviews/summary')
+                .then((res) => setReviewSummary(res.data))
+                .catch(() => null);
+        };
+
+        fetchReviewSummary();
+
+        socket.on('review_assignment_created', fetchReviewSummary);
+        socket.on('review_assignment_deleted', fetchReviewSummary);
+        socket.on('review_decision_saved', fetchReviewSummary);
+
+        return () => {
+            socket.off('review_assignment_created', fetchReviewSummary);
+            socket.off('review_assignment_deleted', fetchReviewSummary);
+            socket.off('review_decision_saved', fetchReviewSummary);
+        };
     }, []);
 
     // Search with debounce (strictly triggers only when searchQuery changes)
@@ -799,6 +819,30 @@ export const Annotator = () => {
                             title={t('annotator.adminDashboard')}
                         >
                             {t('annotator.adminDashboard')}
+                        </button>
+                    )}
+
+                    {reviewSummary?.hasReviews && (
+                        <button
+                            type="button"
+                            className="annotator-nav-link"
+                            onClick={() => navigate('/reviewer')}
+                            title="Peer Review Workspace"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                        >
+                            <span>Peer Review</span>
+                            {reviewSummary.pendingCount > 0 && (
+                                <span style={{
+                                    background: '#3b82f6',
+                                    color: '#ffffff',
+                                    borderRadius: '99px',
+                                    padding: '1px 6px',
+                                    fontSize: '11px',
+                                    fontWeight: '700',
+                                }}>
+                                    {reviewSummary.pendingCount}
+                                </span>
+                            )}
                         </button>
                     )}
 

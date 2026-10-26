@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext'
 import Login from './pages/login/Login.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
+import Reviewer from './pages/reviewer/Reviewer.jsx'
 import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute.jsx'
 
 const App = () => {
@@ -61,6 +62,14 @@ const App = () => {
             element={
               <ProtectedRoute allowedRoles={['ANNOTATOR']}>
                 <Annotator />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reviewer"
+            element={
+              <ProtectedRoute allowedRoles={['ANNOTATOR', 'ADMIN']}>
+                <Reviewer />
               </ProtectedRoute>
             }
           />

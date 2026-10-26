@@ -1,6 +1,12 @@
 import express from "express";
 import { authenticate } from "../middleware/auth.js";
-import { getAssignedImages, saveAnnotation } from "../controller/imageController.js";
+import {
+  getAssignedImages,
+  saveAnnotation,
+  getMyReviewSummary,
+  getAssignedReviewImages,
+  saveReviewDecision,
+} from "../controller/imageController.js";
 
 const router = express.Router();
 
@@ -9,5 +15,10 @@ router.get("/assigned", authenticate, getAssignedImages);
 
 // POST /api/images/save-annotation - Save corrected OCR ground-truth text to annotations table
 router.post("/save-annotation", authenticate, saveAnnotation);
+
+// Reviewer routes
+router.get("/reviews/summary", authenticate, getMyReviewSummary);
+router.get("/reviews/assigned", authenticate, getAssignedReviewImages);
+router.post("/reviews/decision", authenticate, saveReviewDecision);
 
 export default router;
