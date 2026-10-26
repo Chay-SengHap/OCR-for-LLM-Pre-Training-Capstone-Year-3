@@ -57,6 +57,22 @@
 
 ---
 
+## 5. Security & Access Control Test Suite (`TC-SEC`)
+
+| Test ID | Test Description | Target Result | Status | Notes / Bug ID |
+|---|---|---|---|---|
+| **SEC-01** | Missing JWT Authentication | Protected routes block unauthenticated access with HTTP `401 Unauthorized` | [ ] Pass  [ ] Fail | |
+| **SEC-02** | RBAC Privilege Escalation | Annotators attempting `/admin` or `/api/admin` receive HTTP `403 Forbidden` | [ ] Pass  [ ] Fail | |
+| **SEC-03** | Annotator Range IDOR Defense | Overwriting image outside assigned range is blocked with HTTP `403 Forbidden` | [ ] Pass  [ ] Fail | |
+| **SEC-04** | Reviewer Range IDOR Defense | Approving image outside assigned review range is blocked with HTTP `403` | [ ] Pass  [ ] Fail | |
+| **SEC-05** | Cloudflare R2 Bucket Privacy | Direct unsigned requests or tampered signatures return HTTP `403 AccessDenied` | [ ] Pass  [ ] Fail | |
+| **SEC-06** | Presigned URL Expiration | Signatures are strictly bounded to 4-hour lifespan (`expiresIn: 14400`) | [ ] Pass  [ ] Fail | |
+| **SEC-07** | SQL Injection Resilience | Payloads blocked by strict index regex; Prisma parameterized queries safe | [ ] Pass  [ ] Fail | |
+| **SEC-08** | XSS Sanitization in Editor | `<script>` & `<img onerror>` tags escaped safely as literal text via React JSX | [ ] Pass  [ ] Fail | |
+| **SEC-09** | Cryptographic Credential Guard | Passwords stored with bcrypt salt rounds; `passwordHash` omitted from user APIs | [ ] Pass  [ ] Fail | |
+
+---
+
 ## Sign-off & Approvals
 
 - **Tester Signature:** _____________________________ **Date:** _________________  
