@@ -619,7 +619,7 @@ export default function Reviewer() {
                           onContextMenu={(e) => e.preventDefault()}
                         />
                       ) : (
-                        <div className="text-sm text-slate-400">Loading document image...</div>
+                        <div className="text-sm" style={{ color: 'var(--muted)' }}>Loading document image...</div>
                       )}
                     </div>
 

@@ -12,29 +12,29 @@
     box-sizing: border-box;
 }
 
-/* Admin-matched Dark Theme Scoped Overrides */
+/* Scoped Overrides Aligned with Admin Color System */
 [data-theme="dark"] .annotator-sidebar,
 [data-theme="dark"] .sidebar-pagination {
-    background: #1F1F23;
+    background: var(--sidebar);
 }
 
 [data-theme="dark"] .annotator-topbar {
-    background: #18181B;
+    background: var(--topbar);
 }
 
 [data-theme="dark"] .sidebar-search-input,
 [data-theme="dark"] .sidebar-filter-tabs {
-    background: #18181B;
+    background: var(--page);
 }
 
 [data-theme="dark"] .filter-tab.active {
-    background: #27272A;
+    background: var(--card);
 }
 
 /* Topbar */
 .annotator-topbar {
     height: 52px;
-    background: var(--card);
+    background: var(--topbar);
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
@@ -111,7 +111,7 @@
 }
 
 .stat-value.highlight {
-    color: #10b981;
+    color: var(--green);
 }
 
 /* Layout Container */
@@ -127,7 +127,7 @@
     width: 280px;
     min-width: 220px;
     max-width: 420px;
-    background: var(--card);
+    background: var(--sidebar);
     border-right: 1px solid var(--line);
     display: flex;
     flex-direction: column;
@@ -208,18 +208,18 @@
     gap: 8px;
     margin-top: 6px;
     padding: 6px 10px;
-    background: color-mix(in srgb, #f59e0b 12%, transparent);
-    border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent);
+    background: var(--amber-soft);
+    border: 1px solid var(--amber-border);
     border-radius: 6px;
     font-size: 11px;
     line-height: 1.4;
-    color: #d97706;
+    color: var(--amber);
 }
 
 .search-boundary-notice svg {
     flex-shrink: 0;
     margin-top: 2px;
-    color: #d97706;
+    color: var(--amber);
 }
 
 .sidebar-filter-tabs {
@@ -303,15 +303,36 @@
 .sidebar-item-meta {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.sidebar-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
 }
 
 .sidebar-item-name {
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 12.5px;
+    font-weight: 700;
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.sidebar-item-snippet {
+    font-size: 11px;
+    color: var(--ink);
+    opacity: 0.75;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: 'Koh Santepheap', 'Nunito', system-ui, -apple-system, sans-serif;
+    line-height: 1.4;
 }
 
 .sidebar-item-sub {
@@ -320,13 +341,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-top: 2px;
-}
-
-.sidebar-item-badge {
-    color: #10b981;
-    font-size: 14px;
-    flex-shrink: 0;
 }
 
 .sidebar-empty {
@@ -339,7 +353,7 @@
 /* Sidebar Pagination & Cumulative Load More */
 .sidebar-pagination {
     padding: 10px 12px;
-    background: var(--card);
+    background: var(--sidebar);
     border-top: 1px solid var(--line);
     display: flex;
     flex-direction: column;
@@ -489,7 +503,7 @@
 .viewer-header {
     height: 42px;
     padding: 0 16px;
-    background: var(--card);
+    background: var(--topbar);
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
@@ -922,7 +936,7 @@
 
 .save-status-msg {
     font-size: 12px;
-    color: #10b981;
+    color: var(--green);
     font-weight: 500;
 }
 
@@ -998,15 +1012,15 @@
 
 .btn-load-more:hover:not(:disabled) {
     background: var(--brand);
-    color: #ffffff;
+    color: var(--brand-ink);
     border-color: var(--brand);
 }
 
 /* Assigned Range Badges & Topbar Extras */
 .annotator-assigned-badge {
-    background: color-mix(in srgb, #10b981 15%, transparent);
-    color: #10b981;
-    border: 1px solid color-mix(in srgb, #10b981 30%, transparent);
+    background: var(--green-soft);
+    color: var(--green);
+    border: 1px solid var(--green-border);
     padding: 3px 9px;
     border-radius: 12px;
     font-size: 11px;
@@ -1103,4 +1117,4 @@
     background: var(--card);
     color: var(--ink);
     cursor: pointer;
-}
+}

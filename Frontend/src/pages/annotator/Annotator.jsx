@@ -988,16 +988,21 @@ export const Annotator = () => {
                                             }}
                                         />
                                         <div className="sidebar-item-meta">
-                                            <div className="sidebar-item-name">
-                                                {t('annotator.cardImageIndex', { id: item.id })} {item.filename ? `· ${item.filename}` : ''}
-                                            </div>
-                                            <div className="sidebar-item-sub">
-                                                {item.bookId ? t('annotator.cardBook', { bookId: item.bookId }) : ''}
-                                            </div>
-                                            <div className="sidebar-item-sub" style={{ marginTop: '3px' }}>
+                                            <div className="sidebar-item-top">
+                                                <span className="sidebar-item-name">
+                                                    {t('annotator.cardImageIndex', { id: item.id })}
+                                                </span>
                                                 <span className={`annotator-status-pill ${getItemStatus(item).className}`}>
                                                     {getItemStatus(item).label}
                                                 </span>
+                                            </div>
+                                            <div
+                                                className="sidebar-item-snippet"
+                                                title={item.corrected_output || item.originalText || ''}
+                                            >
+                                                {item.corrected_output || item.originalText || (
+                                                    <span className="opacity-40 italic">{t('annotator.noOriginalOcr') || 'No text'}</span>
+                                                )}
                                             </div>
                                         </div>
                                     </div>

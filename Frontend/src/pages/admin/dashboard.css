@@ -583,7 +583,7 @@
   transition: all 0.2s ease;
 }
 
-.db-toggle input:checked + .db-toggle-track {
+.db-toggle input:checked+.db-toggle-track {
   background: var(--green);
   border-color: var(--green);
 }
@@ -600,7 +600,7 @@
   transition: transform 0.2s ease;
 }
 
-.db-toggle input:checked + .db-toggle-track::after {
+.db-toggle input:checked+.db-toggle-track::after {
   transform: translateX(16px);
 }
 
@@ -673,9 +673,17 @@
   flex-shrink: 0;
 }
 
-.db-log-info { color: #7B7FFF; }
-.db-log-warn { color: #FBBF24; }
-.db-log-error { color: #F87171; }
+.db-log-info {
+  color: #7B7FFF;
+}
+
+.db-log-warn {
+  color: #FBBF24;
+}
+
+.db-log-error {
+  color: #F87171;
+}
 
 .db-log-msg {
   color: #B4B8CC;
@@ -1019,28 +1027,59 @@
 
 /* ---------- Animations ---------- */
 @keyframes db-pulse-green {
-  0%, 100% { box-shadow: 0 0 0 3px var(--green-soft); }
-  50% { box-shadow: 0 0 0 6px transparent; }
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--green-soft);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
 }
 
 @keyframes db-pulse-amber {
-  0%, 100% { box-shadow: 0 0 0 3px var(--amber-soft); }
-  50% { box-shadow: 0 0 0 6px transparent; }
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--amber-soft);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
 }
 
 @keyframes db-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes db-slide-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes db-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .db-spinning {
