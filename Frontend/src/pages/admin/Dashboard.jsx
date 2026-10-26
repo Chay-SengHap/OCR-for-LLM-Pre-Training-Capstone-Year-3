@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Users, Layers, BarChart3, Download, LogOut, Bell,
   Plus, Search, Filter, AlertTriangle, CheckCircle2, X, Edit3, Trash2,
   Shield, ExternalLink, ArrowRight, UserCheck, UserX,
-  FileText, Database, Check, Clock, Sun, Moon, Sparkles
+  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -83,6 +83,7 @@ export default function Dashboard() {
   const [isExportJsonlOpen, setIsExportJsonlOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [assignmentToDelete, setAssignmentToDelete] = useState(null);
+  const [isDeletingAssignment, setIsDeletingAssignment] = useState(false);
 
   // Peer Review States
   const [reviewAssignments, setReviewAssignments] = useState([]);
@@ -90,6 +91,7 @@ export default function Dashboard() {
   const [isAssignReviewOpen, setIsAssignReviewOpen] = useState(false);
   const [isDeleteReviewOpen, setIsDeleteReviewOpen] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState(null);
+  const [isDeletingReview, setIsDeletingReview] = useState(false);
   const [reviewForm, setReviewForm] = useState({
     annotatorId: "",
     reviewerId: "",
@@ -496,8 +498,9 @@ export default function Dashboard() {
 
   // Delete Assignment
   const handleDeleteAssignment = async () => {
-    if (!assignmentToDelete) return;
+    if (!assignmentToDelete || isDeletingAssignment) return;
     try {
+      setIsDeletingAssignment(true);
       await api.delete(`/admin/assignments/${assignmentToDelete.id}`);
       toast.success(`Assignment for images ${assignmentToDelete.startIndex}–${assignmentToDelete.endIndex} removed.`);
       setIsDeleteConfirmOpen(false);
@@ -505,6 +508,8 @@ export default function Dashboard() {
       await fetchBackendData();
     } catch {
       toast.error("Failed to delete assignment.");
+    } finally {
+      setIsDeletingAssignment(false);
     }
   };
 
@@ -559,8 +564,9 @@ export default function Dashboard() {
 
   // Delete Peer Review Assignment
   const handleDeleteReview = async () => {
-    if (!reviewToDelete) return;
+    if (!reviewToDelete || isDeletingReview) return;
     try {
+      setIsDeletingReview(true);
       await api.delete(`/admin/reviews/${reviewToDelete.id}`);
       toast.success("Review assignment removed successfully.");
       setIsDeleteReviewOpen(false);
@@ -569,6 +575,8 @@ export default function Dashboard() {
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to remove review assignment.";
       toast.error(msg);
+    } finally {
+      setIsDeletingReview(false);
     }
   };
 
@@ -2167,49 +2175,60 @@ export default function Dashboard() {
 
       {/* MODAL: DELETE REVIEW CONFIRMATION */}
       {isDeleteReviewOpen && reviewToDelete && (
-        <div className="nd-modal-overlay">
-          <div className="nd-modal-box">
-            <div className="nd-modal-header">
-              <div>
-                <h2>Remove Review Assignment</h2>
-                <p>Are you sure you want to remove this peer review assignment?</p>
-              </div>
-              <button className="nd-modal-close" onClick={() => setIsDeleteReviewOpen(false)}>
-                <X size={18} />
-              </button>
+        <div
+          className="nd-modal-overlay"
+          onClick={() => {
+            if (!isDeletingReview) {
+              setIsDeleteReviewOpen(false);
+              setReviewToDelete(null);
+            }
+          }}
+        >
+          <div
+            className="dialog"
+            role="alertdialog"
+            aria-labelledby="dialog-title-review"
+            aria-describedby="dialog-text-review"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Trash bin icon (see-through) */}
+            <div className="dialog__icon-wrapper" aria-hidden="true">
+              <Trash2 size={26} strokeWidth={2} />
             </div>
 
-            <div className="p-4 flex flex-col gap-3">
-              <div className="nd-preview-box">
-                <span className="nd-text-muted">Review Range:</span>
-                <strong>
-                  #{reviewToDelete.startIndex} — #{reviewToDelete.endIndex} ({reviewToDelete.totalImages} images)
-                </strong>
-              </div>
-              <p className="text-xs nd-text-muted">
-                Reviewer: <strong>{reviewToDelete.reviewerName}</strong> reviewing work of{" "}
-                <strong>{reviewToDelete.annotatorName}</strong>.
-              </p>
-            </div>
+            <h2 className="dialog__title" id="dialog-title-review">Remove Review</h2>
+            <p className="dialog__text" id="dialog-text-review">
+              Are you sure you want to remove review for images #{reviewToDelete.startIndex}–#{reviewToDelete.endIndex}?
+            </p>
 
-            <div className="nd-modal-footer">
+            <div className="dialog__actions">
               <button
+                className="btn btn--cancel"
                 type="button"
-                className="nd-btn-outline"
+                disabled={isDeletingReview}
                 onClick={() => {
-                  setIsDeleteReviewOpen(false);
-                  setReviewToDelete(null);
+                  if (!isDeletingReview) {
+                    setIsDeleteReviewOpen(false);
+                    setReviewToDelete(null);
+                  }
                 }}
               >
                 Cancel
               </button>
               <button
+                className="btn btn--delete"
                 type="button"
-                className="nd-btn-primary"
-                style={{ background: "#ef4444", borderColor: "#ef4444" }}
+                disabled={isDeletingReview}
                 onClick={handleDeleteReview}
               >
-                Remove Review Assignment
+                {isDeletingReview ? (
+                  <>
+                    <Loader2 size={18} className="nd-spinner" />
+                    <span>Removing...</span>
+                  </>
+                ) : (
+                  "Delete"
+                )}
               </button>
             </div>
           </div>
@@ -2308,38 +2327,60 @@ export default function Dashboard() {
 
       {/* MODAL 5: DELETE ASSIGNMENT CONFIRMATION */}
       {isDeleteConfirmOpen && assignmentToDelete && (
-        <div className="nd-modal-overlay">
-          <div className="nd-modal-box nd-modal-sm">
-            <div className="nd-modal-header">
-              <div>
-                <h2>Confirm Deletion</h2>
-                <p>Are you sure you want to remove this range assignment?</p>
-              </div>
-              <button className="nd-modal-close" onClick={() => setIsDeleteConfirmOpen(false)}>
-                <X size={18} />
-              </button>
+        <div
+          className="nd-modal-overlay"
+          onClick={() => {
+            if (!isDeletingAssignment) {
+              setIsDeleteConfirmOpen(false);
+              setAssignmentToDelete(null);
+            }
+          }}
+        >
+          <div
+            className="dialog"
+            role="alertdialog"
+            aria-labelledby="dialog-title"
+            aria-describedby="dialog-text"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Trash bin icon (see-through) */}
+            <div className="dialog__icon-wrapper" aria-hidden="true">
+              <Trash2 size={26} strokeWidth={2} />
             </div>
-            <div className="p-4 text-xs">
-              This will remove the assignment of images{" "}
-              <strong>
-                #{assignmentToDelete.startIndex}–#{assignmentToDelete.endIndex}
-              </strong>{" "}
-              from <strong>{assignmentToDelete.assigneeName}</strong>. Existing completed annotations will not be deleted.
-            </div>
-            <div className="nd-modal-footer">
+
+            <h2 className="dialog__title" id="dialog-title">Delete Assignment</h2>
+            <p className="dialog__text" id="dialog-text">
+              Are you sure you want to remove images #{assignmentToDelete.startIndex}–#{assignmentToDelete.endIndex} from {assignmentToDelete.assigneeName}?
+            </p>
+
+            <div className="dialog__actions">
               <button
+                className="btn btn--cancel"
                 type="button"
-                className="nd-btn-outline"
-                onClick={() => setIsDeleteConfirmOpen(false)}
+                disabled={isDeletingAssignment}
+                onClick={() => {
+                  if (!isDeletingAssignment) {
+                    setIsDeleteConfirmOpen(false);
+                    setAssignmentToDelete(null);
+                  }
+                }}
               >
                 Cancel
               </button>
               <button
+                className="btn btn--delete"
                 type="button"
-                className="nd-btn-danger"
+                disabled={isDeletingAssignment}
                 onClick={handleDeleteAssignment}
               >
-                Delete Assignment
+                {isDeletingAssignment ? (
+                  <>
+                    <Loader2 size={18} className="nd-spinner" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  "Delete"
+                )}
               </button>
             </div>
           </div>
@@ -3629,6 +3670,154 @@ const dualThemeStyles = `
   padding-top: 14px;
   border-top: 1px solid var(--border-color);
   margin-top: 4px;
+}
+
+/* Delete Dialog (Theme-aligned with project dark/lime design system) */
+.dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 34px 28px 28px;
+  background: var(--bg-card);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  text-align: center;
+  border: 1px solid var(--border-color);
+  animation: ndModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  margin: auto;
+}
+
+.nd-root.light-theme .dialog {
+  background: #ffffff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--border-color);
+}
+
+.dialog__icon-wrapper {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #EF4444;
+}
+
+.dialog__icon-wrapper svg {
+  fill: none;
+  stroke: #EF4444;
+}
+
+.dialog__title {
+  margin: 0 0 10px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.dialog__text {
+  margin: 0 auto 26px;
+  max-width: 320px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.dialog__text strong {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.dialog .btn {
+  padding: 14px 0;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1;
+}
+
+.dialog .btn:focus-visible {
+  outline: 2px solid rgba(239, 68, 68, 0.4);
+  outline-offset: 2px;
+}
+
+.dialog .btn--cancel {
+  background: var(--bg-card-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+}
+
+.dialog .btn--cancel:hover {
+  background: var(--border-color);
+  border-color: var(--text-muted);
+}
+
+.nd-root.light-theme .dialog .btn--cancel {
+  background: #F3F4F6;
+  color: #1F2937;
+  border: 1px solid #E5E7EB;
+}
+
+.nd-root.light-theme .dialog .btn--cancel:hover {
+  background: #E5E7EB;
+}
+
+.dialog .btn--delete {
+  background: linear-gradient(180deg, #EF4444 0%, #DC2626 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
+}
+
+.dialog .btn--delete:hover {
+  background: linear-gradient(180deg, #DC2626 0%, #B91C1C 100%);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.5);
+  transform: translateY(-1px);
+}
+
+.dialog .btn--delete:active {
+  transform: translateY(0);
+}
+
+.dialog .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.nd-spinner {
+  animation: ndSpin 0.8s linear infinite;
+}
+
+@keyframes ndSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Badges & Tags */
