@@ -570,30 +570,56 @@
 }
 
 .rev-card-title {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 
+.rev-font-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .rev-btn-toggle-original {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
   font-size: 11px;
   font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 5px;
+  color: var(--brand);
+  background: transparent;
+  border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
+  text-decoration: underline;
+  padding: 0 4px;
+  margin-right: 4px;
+  transition: opacity 0.15s ease;
 }
 
 .rev-btn-toggle-original:hover {
-  background: var(--chip);
+  opacity: 0.85;
+}
+
+.rev-font-btn {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 4px;
   color: var(--ink);
-  border-color: var(--border);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.rev-font-btn:hover {
+  background: var(--chip);
 }
 
 .rev-ocr-box {

@@ -10,6 +10,21 @@ import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
 
+const getItemStatus = (item) => {
+    if (!item) return { label: 'PENDING', className: 'pending' };
+    const rawStatus = item.status || (item.corrected ? 'COMPLETED' : 'PENDING');
+    if (rawStatus === 'APPROVED') {
+        return { label: 'APPROVED', className: 'approved' };
+    }
+    if (rawStatus === 'NEEDS_REVISION') {
+        return { label: 'NEEDS REVISION', className: 'needs_revision' };
+    }
+    if (rawStatus === 'COMPLETED' || item.corrected) {
+        return { label: 'SAVED', className: 'approved' };
+    }
+    return { label: 'PENDING', className: 'pending' };
+};
+
 export const Annotator = () => {
     const navigate = useNavigate();
     const { t } = useTranslation();
@@ -979,11 +994,12 @@ export const Annotator = () => {
                                             <div className="sidebar-item-sub">
                                                 {item.bookId ? t('annotator.cardBook', { bookId: item.bookId }) : ''}
                                             </div>
-                                            <div className="sidebar-item-sub">
-                                                {item.corrected ? `✓ ${t('annotator.statusCorrected')}` : t('annotator.pendingReview')}
+                                            <div className="sidebar-item-sub" style={{ marginTop: '3px' }}>
+                                                <span className={`annotator-status-pill ${getItemStatus(item).className}`}>
+                                                    {getItemStatus(item).label}
+                                                </span>
                                             </div>
                                         </div>
-                                        {item.corrected && <span className="sidebar-item-badge">✓</span>}
                                     </div>
                                 );
                             })
@@ -1069,11 +1085,6 @@ export const Annotator = () => {
                                     <span className="viewer-key">
                                         {t('annotator.activeHeader', { id: activeItem.id })} &ndash; {activeItem.path}
                                     </span>
-                                    {activeItem.corrected ? (
-                                        <span className="badge-corrected">✓ {t('annotator.statusInDb')}</span>
-                                    ) : (
-                                        <span className="text-xs text-amber-500 font-semibold">● {t('annotator.pendingReview')}</span>
-                                    )}
                                 </div>
                             </div>
 

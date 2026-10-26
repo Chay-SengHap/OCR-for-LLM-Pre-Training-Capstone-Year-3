@@ -47,6 +47,7 @@ export default function Reviewer() {
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
   const [showOriginal, setShowOriginal] = useState(false);
+  const [fontSize, setFontSize] = useState(15);
 
   // Canvas zoom & pan
   const [zoom, setZoom] = useState(100);
@@ -709,16 +710,34 @@ export default function Reviewer() {
                     {/* Header with Title and Toggle Original button */}
                     <div className="rev-editor-header-bar">
                       <span className="rev-card-title">
-                        Annotator's Transcribed Text (Review & Edits)
+                        {t('annotator.editorTitle') || 'GROUND-TRUTH TEXT (KHMER)'}
                       </span>
-                      <button
-                        type="button"
-                        className="rev-btn-toggle-original"
-                        onClick={() => setShowOriginal((prev) => !prev)}
-                        title={showOriginal ? 'Hide original machine OCR text' : 'View original machine OCR text for reference'}
-                      >
-                        {showOriginal ? 'Hide Original OCR' : 'View Original OCR'}
-                      </button>
+                      <div className="rev-font-controls">
+                        <button
+                          type="button"
+                          className="rev-btn-toggle-original"
+                          onClick={() => setShowOriginal((prev) => !prev)}
+                          title={showOriginal ? (t('annotator.hideOriginal') || 'Hide Original OCR') : (t('annotator.showOriginal') || 'Show Original OCR')}
+                        >
+                          {showOriginal ? (t('annotator.hideOriginal') || 'Hide Original OCR') : (t('annotator.showOriginal') || 'Show Original OCR')}
+                        </button>
+                        <button
+                          type="button"
+                          className="rev-font-btn"
+                          onClick={() => setFontSize((s) => Math.max(11, s - 1))}
+                          title={t('annotator.decreaseFont') || 'Decrease font size'}
+                        >
+                          A-
+                        </button>
+                        <button
+                          type="button"
+                          className="rev-font-btn"
+                          onClick={() => setFontSize((s) => Math.min(32, s + 1))}
+                          title={t('annotator.increaseFont') || 'Increase font size'}
+                        >
+                          A+
+                        </button>
+                      </div>
                     </div>
 
                     {/* Collapsible Original OCR Reference Box */}
@@ -737,6 +756,7 @@ export default function Reviewer() {
                     <div className="rev-editor-wrap">
                       <textarea
                         className="rev-editor-textarea"
+                        style={{ fontSize: `${fontSize}px` }}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
                         placeholder="Ground truth text..."
