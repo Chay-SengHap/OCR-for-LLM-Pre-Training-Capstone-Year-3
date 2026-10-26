@@ -780,9 +780,6 @@ export const Annotator = () => {
             {/* Topbar */}
             <header className="annotator-topbar">
                 <div className="annotator-brand">
-                    <svg className="annotator-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
-                    </svg>
                     <h1 className="annotator-title">{t('annotator.workspaceTitle')}</h1>
                 </div>
 

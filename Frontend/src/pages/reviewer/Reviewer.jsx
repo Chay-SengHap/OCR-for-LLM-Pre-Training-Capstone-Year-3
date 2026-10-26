@@ -3,16 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
-  Check,
-  AlertTriangle,
-  ZoomIn,
-  ZoomOut,
   RotateCcw,
   Search,
   ChevronLeft,
   ChevronRight,
-  ArrowLeft,
-  FileCheck2,
   Clock,
   Sparkles,
 } from 'lucide-react';
@@ -26,7 +20,17 @@ import './Reviewer.css';
 export default function Reviewer() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, logoutUser } = useAuth();
+
+  const handleLogout = async () => {
+    try {
+      if (logoutUser) await logoutUser();
+      toast.success('Signed out successfully.');
+      navigate('/login', { replace: true });
+    } catch {
+      navigate('/login', { replace: true });
+    }
+  };
 
   // Data states
   const [items, setItems] = useState([]);
@@ -42,14 +46,23 @@ export default function Reviewer() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
+  const [showOriginal, setShowOriginal] = useState(false);
 
   // Canvas zoom & pan
   const [zoom, setZoom] = useState(100);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const zoomRef = useRef(100);
+  const panRef = useRef({ x: 0, y: 0 });
+  const isDraggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const panStartRef = useRef({ x: 0, y: 0 });
   const canvasRef = useRef(null);
+
+  // Split panel resizing
+  const [textPanelWidth, setTextPanelWidth] = useState(480);
+  const [isResizing, setIsResizing] = useState(false);
+  const splitContainerRef = useRef(null);
 
   // Fetch images assigned for review
   const loadReviewImages = useCallback(async (selectId = null) => {
@@ -96,6 +109,8 @@ export default function Reviewer() {
       setEditedText(activeItem.correctedContent || activeItem.originalContent || '');
       setZoom(100);
       setPan({ x: 0, y: 0 });
+      zoomRef.current = 100;
+      panRef.current = { x: 0, y: 0 };
     } else {
       setEditedText('');
     }
@@ -211,6 +226,36 @@ export default function Reviewer() {
     }
   };
 
+  // Split panel resizing
+  const handleMouseDownResize = (e) => {
+    e.preventDefault();
+    setIsResizing(true);
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (!isResizing || !splitContainerRef.current) return;
+      const containerRect = splitContainerRef.current.getBoundingClientRect();
+      const newWidth = containerRect.right - e.clientX;
+      if (newWidth > 280 && newWidth < containerRect.width - 250) {
+        setTextPanelWidth(newWidth);
+      }
+    };
+
+    const handleMouseUp = () => {
+      if (isResizing) setIsResizing(false);
+    };
+
+    if (isResizing) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -243,74 +288,202 @@ export default function Reviewer() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText]);
 
-  // Zoom and Pan Handlers
-  const handleZoomIn = () => setZoom((z) => Math.min(300, z + 25));
-  const handleZoomOut = () => setZoom((z) => Math.max(50, z - 25));
-  const handleResetZoom = () => {
+  // Zoom & Pan Actions
+  const handleZoomIn = useCallback(() => {
+    setZoom((prevZoom) => {
+      const newZoom = Math.min(800, Math.round(prevZoom * 1.25));
+      const scaleRatio = newZoom / prevZoom;
+      setPan((prevPan) => {
+        const nextPan = {
+          x: Math.round(prevPan.x * scaleRatio),
+          y: Math.round(prevPan.y * scaleRatio),
+        };
+        panRef.current = nextPan;
+        return nextPan;
+      });
+      zoomRef.current = newZoom;
+      return newZoom;
+    });
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoom((prevZoom) => {
+      const newZoom = Math.max(30, Math.round(prevZoom / 1.25));
+      const scaleRatio = newZoom / prevZoom;
+      setPan((prevPan) => {
+        const nextPan = {
+          x: Math.round(prevPan.x * scaleRatio),
+          y: Math.round(prevPan.y * scaleRatio),
+        };
+        panRef.current = nextPan;
+        return nextPan;
+      });
+      zoomRef.current = newZoom;
+      return newZoom;
+    });
+  }, []);
+
+  const handleResetZoom = useCallback(() => {
     setZoom(100);
     setPan({ x: 0, y: 0 });
-  };
+    zoomRef.current = 100;
+    panRef.current = { x: 0, y: 0 };
+  }, []);
 
-  const handleMouseDown = (e) => {
+  // Non-passive wheel event listener to support smooth cursor-centered zoom & trackpad pinch
+  // while completely preventing browser whole-page zoom or scrolling
+  useEffect(() => {
+    const container = canvasRef.current;
+    if (!container) return;
+
+    const handleWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = container.getBoundingClientRect();
+      const mouseX = e.clientX - (rect.left + rect.width / 2);
+      const mouseY = e.clientY - (rect.top + rect.height / 2);
+
+      const currentZoom = zoomRef.current;
+      const currentPan = panRef.current;
+
+      const zoomDelta = -e.deltaY;
+      const clampedDelta = Math.max(-180, Math.min(180, zoomDelta));
+      const factor = Math.exp(clampedDelta * 0.002);
+
+      const newZoom = Math.max(30, Math.min(800, Math.round(currentZoom * factor)));
+      if (newZoom === currentZoom) return;
+
+      const scaleRatio = newZoom / currentZoom;
+
+      const newPan = {
+        x: Math.round(mouseX - (mouseX - currentPan.x) * scaleRatio),
+        y: Math.round(mouseY - (mouseY - currentPan.y) * scaleRatio),
+      };
+
+      zoomRef.current = newZoom;
+      panRef.current = newPan;
+      setZoom(newZoom);
+      setPan(newPan);
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [activeItem?.id]);
+
+  // Pan via Mouse Dragging
+  const handleMouseDownPan = (e) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    if (e.target.closest('button')) return;
+
+    e.preventDefault();
+    isDraggingRef.current = true;
     setIsDragging(true);
     dragStartRef.current = { x: e.clientX, y: e.clientY };
-    panStartRef.current = { ...pan };
+    panStartRef.current = { ...panRef.current };
   };
 
-  const handleMouseMove = (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - dragStartRef.current.x;
-    const dy = e.clientY - dragStartRef.current.y;
-    setPan({
-      x: panStartRef.current.x + dx,
-      y: panStartRef.current.y + dy,
-    });
-  };
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (!isDraggingRef.current) return;
+      const dx = e.clientX - dragStartRef.current.x;
+      const dy = e.clientY - dragStartRef.current.y;
+      const newPan = {
+        x: panStartRef.current.x + dx,
+        y: panStartRef.current.y + dy,
+      };
+      panRef.current = newPan;
+      setPan(newPan);
+    };
 
-  const handleMouseUp = () => setIsDragging(false);
+    const handleMouseUp = () => {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        setIsDragging(false);
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, []);
+
+  const handleCanvasDoubleClick = (e) => {
+    if (e.target.closest('button')) return;
+    handleResetZoom();
+  };
 
   return (
     <div className="reviewer-container">
       {/* Topbar */}
       <header className="reviewer-topbar">
         <div className="reviewer-brand">
-          <FileCheck2 className="reviewer-brand-icon" />
-          <h1 className="reviewer-title">
-            Peer Review Workspace
-            <span className="reviewer-badge">Quality Verification</span>
-          </h1>
+          <h1 className="reviewer-title">Peer Review Workspace</h1>
         </div>
 
         {/* Global Review Stats */}
-        <div className="reviewer-stats-bar">
-          <span className="rev-stat">
-            Total: <strong>{stats.total}</strong>
-          </span>
-          <span>•</span>
-          <span className="rev-stat">
-            Approved: <strong className="approved">{stats.approved}</strong>
-          </span>
-          <span>•</span>
-          <span className="rev-stat">
-            Needs Revision: <strong className="revision">{stats.needsRevision}</strong>
-          </span>
-          <span>•</span>
-          <span className="rev-stat">
-            Pending: <strong className="pending">{stats.pending}</strong>
-          </span>
+        <div className="reviewer-topbar-center">
+          <div className="reviewer-stats">
+            <div className="stat-item" title="Total Assigned">
+              <span>Total:</span>
+              <span className="stat-value">{stats.total.toLocaleString()}</span>
+            </div>
+            <span className="stat-divider">|</span>
+            <div className="stat-item" title="Approved">
+              <span>Approved:</span>
+              <span className="stat-value highlight">{stats.approved.toLocaleString()}</span>
+            </div>
+            <span className="stat-divider">|</span>
+            <div className="stat-item" title="Needs Revision">
+              <span>Needs Revision:</span>
+              <span className="stat-value revision">{stats.needsRevision.toLocaleString()}</span>
+            </div>
+            <span className="stat-divider">|</span>
+            <div className="stat-item" title="Pending">
+              <span>Pending:</span>
+              <span className="stat-value pending">{stats.pending.toLocaleString()}</span>
+            </div>
+          </div>
         </div>
 
         <div className="reviewer-topbar-right">
-          <ThemeToggle />
-          <LanguageToggle />
+          <div className="reviewer-topbar-actions">
+            <ThemeToggle />
+            <LanguageToggle />
+          </div>
+
+          {currentUser?.role === 'ADMIN' && (
+            <button
+              type="button"
+              className="reviewer-nav-link"
+              onClick={() => navigate('/admin')}
+              title={t('annotator.adminDashboard') || 'Admin Dashboard'}
+            >
+              {t('annotator.adminDashboard') || 'Admin Dashboard'}
+            </button>
+          )}
+
           <button
             type="button"
-            className="reviewer-back-btn"
+            className="reviewer-nav-link"
             onClick={() => navigate('/annotator')}
             title="Return to primary annotation workspace"
           >
-            <ArrowLeft size={14} />
             <span>Annotator Workspace</span>
+          </button>
+
+          <button
+            type="button"
+            className="reviewer-logout-btn"
+            onClick={handleLogout}
+            title={t('annotator.signOut') || 'Sign Out'}
+          >
+            {t('annotator.signOut') || 'Sign Out'}
           </button>
         </div>
       </header>
@@ -407,70 +580,105 @@ export default function Reviewer() {
         <main className="reviewer-main">
           {activeItem ? (
             <>
-              <div className="reviewer-content-split">
+              <div
+                className={`reviewer-content-split ${isResizing ? 'is-resizing' : ''}`}
+                ref={splitContainerRef}
+              >
                 {/* Left: High-Res Image Viewer */}
                 <section className="reviewer-image-panel">
                   <div className="reviewer-viewport-header">
                     <div className="rev-view-id-badge">
                       <span>Image #{activeItem.id}</span>
-                      <span className="text-xs text-slate-400">({activeItem.path})</span>
-                    </div>
-
-                    <div className="rev-zoom-controls">
-                      <button
-                        type="button"
-                        className="rev-zoom-btn"
-                        onClick={handleZoomOut}
-                        title="Zoom Out"
-                      >
-                        <ZoomOut size={14} />
-                      </button>
-                      <span className="rev-zoom-label">{zoom}%</span>
-                      <button
-                        type="button"
-                        className="rev-zoom-btn"
-                        onClick={handleZoomIn}
-                        title="Zoom In"
-                      >
-                        <ZoomIn size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="rev-zoom-btn"
-                        onClick={handleResetZoom}
-                        title="Reset View"
-                      >
-                        <RotateCcw size={13} />
-                      </button>
+                      <span className="rev-view-path">({activeItem.path})</span>
                     </div>
                   </div>
 
                   <div
                     className={`reviewer-canvas-area ${isDragging ? 'dragging' : ''}`}
                     ref={canvasRef}
-                    onMouseDown={handleMouseDown}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseLeave={handleMouseUp}
+                    onMouseDown={handleMouseDownPan}
+                    onDoubleClick={handleCanvasDoubleClick}
+                    onContextMenu={(e) => e.preventDefault()}
                   >
-                    {activeItem.imageUrl ? (
-                      <img
-                        src={activeItem.imageUrl}
-                        alt={`OCR Page ${activeItem.id}`}
-                        className="reviewer-image"
-                        style={{
-                          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
-                        }}
-                        draggable={false}
-                      />
-                    ) : (
-                      <div className="text-sm text-slate-400">Loading document image...</div>
-                    )}
+                    <div
+                      className="reviewer-img-viewport"
+                      style={{
+                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
+                        transformOrigin: 'center center',
+                        transition: isDragging ? 'none' : 'transform 0.08s ease-out',
+                      }}
+                    >
+                      {activeItem.imageUrl ? (
+                        <img
+                          src={activeItem.imageUrl}
+                          alt={`OCR Page ${activeItem.id}`}
+                          className="reviewer-image"
+                          draggable={false}
+                          onDragStart={(e) => e.preventDefault()}
+                          onContextMenu={(e) => e.preventDefault()}
+                        />
+                      ) : (
+                        <div className="text-sm text-slate-400">Loading document image...</div>
+                      )}
+                    </div>
+
+                    {/* Floating Zoom Toolbar at the bottom of the image */}
+                    <div className="reviewer-zoom-toolbar" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="rev-zoom-btn"
+                        onClick={handleZoomOut}
+                        title="Zoom Out (- or Scroll Down)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="rev-zoom-label-btn"
+                        onClick={handleResetZoom}
+                        title="Reset to 100% (0)"
+                      >
+                        {zoom}%
+                      </button>
+                      <button
+                        type="button"
+                        className="rev-zoom-btn"
+                        onClick={handleZoomIn}
+                        title="Zoom In (+ or Scroll Up)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                      </button>
+                      <span className="rev-zoom-divider" />
+                      <button
+                        type="button"
+                        className="rev-zoom-btn rev-fit-btn"
+                        onClick={handleResetZoom}
+                        title="Fit Image (Reset)"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Fit</span>
+                      </button>
+                    </div>
                   </div>
                 </section>
 
+                {/* Resizer Divider Bar */}
+                <div
+                  className={`reviewer-resizer ${isResizing ? 'active' : ''}`}
+                  onMouseDown={handleMouseDownResize}
+                  title="Drag to resize panels"
+                />
+
                 {/* Right: Side-by-Side Verification Cards */}
-                <section className="reviewer-verify-panel">
+                <section
+                  className="reviewer-verify-panel"
+                  style={{ width: `${textPanelWidth}px` }}
+                >
                   <div className="reviewer-verify-header">
                     <div className="rev-annotator-info">
                       <span className="rev-annotator-name">
@@ -504,19 +712,35 @@ export default function Reviewer() {
                   )}
 
                   <div className="rev-text-cards">
-                    {/* Card 1: Raw OCR text */}
-                    <div className="rev-card">
-                      <span className="rev-card-title">Original OCR Text (Raw)</span>
-                      <div className="rev-ocr-box">
-                        {activeItem.originalContent || '(Original OCR text was empty)'}
-                      </div>
+                    {/* Header with Title and Toggle Original button */}
+                    <div className="rev-editor-header-bar">
+                      <span className="rev-card-title">
+                        Annotator's Transcribed Text (Review & Edits)
+                      </span>
+                      <button
+                        type="button"
+                        className="rev-btn-toggle-original"
+                        onClick={() => setShowOriginal((prev) => !prev)}
+                        title={showOriginal ? 'Hide original machine OCR text' : 'View original machine OCR text for reference'}
+                      >
+                        {showOriginal ? 'Hide Original OCR' : 'View Original OCR'}
+                      </button>
                     </div>
 
-                    {/* Card 2: Annotator's Corrected Text */}
-                    <div className="rev-card">
-                      <span className="rev-card-title">
-                        Annotator's Transcribed Text (Review & Fast-Track Edits)
-                      </span>
+                    {/* Collapsible Original OCR Reference Box */}
+                    {showOriginal && (
+                      <div className="rev-ocr-box">
+                        <div className="rev-ocr-box-header">
+                          <span className="rev-ocr-box-label">Original OCR Output (Machine Reference)</span>
+                        </div>
+                        <p className="rev-ocr-box-content">
+                          {activeItem.originalContent || '(Original machine OCR text was empty)'}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Transcribed text editor that expands to fill panel */}
+                    <div className="rev-editor-wrap">
                       <textarea
                         className="rev-editor-textarea"
                         value={editedText}
@@ -562,7 +786,6 @@ export default function Reviewer() {
                         disabled={isSubmitting}
                         title="Send back for corrections (Alt+R)"
                       >
-                        <AlertTriangle size={14} />
                         <span>Request Revision</span>
                       </button>
 
@@ -573,7 +796,6 @@ export default function Reviewer() {
                         disabled={isSubmitting}
                         title="Approve Ground Truth (Ctrl+Enter)"
                       >
-                        <Check size={15} strokeWidth={2.4} />
                         <span>Approve & Next</span>
                       </button>
                     </div>
