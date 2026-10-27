@@ -124,7 +124,13 @@
     "noOriginalOcr": "No original OCR text stored for this image.",
     "selectImagePrompt": "Select an image from the sidebar to start reviewing annotations.",
     "allSavedPraise": "Great job! You have saved all assigned images.",
-    "perBatch": "{{count}} / batch"
+    "perBatch": "{{count}} / batch",
+    "reviewMessages": "Revision requests",
+    "noRevisions": "No revisions requested. All annotations are up to date.",
+    "revisionsCount": "{{count}} revision requests",
+    "fixImage": "Open image",
+    "revisionFrom": "Reviewed by {{name}}",
+    "revisionNotice": "Needs revision"
   },
   "reviewer": {
     "workspaceTitle": "Peer Review Workspace",

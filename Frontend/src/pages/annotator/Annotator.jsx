@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
 import './Annotator.css';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, X } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import SidebarPagination from '../../components/SidebarPagination';
@@ -45,6 +45,8 @@ export const Annotator = () => {
     const [loadingMore, setLoadingMore] = useState(false);
     const [autoFetchCount, setAutoFetchCount] = useState(0);
     const [reviewSummary, setReviewSummary] = useState(null);
+    const [revisionMessages, setRevisionMessages] = useState([]);
+    const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
 
     // Editing State
     const [transcription, setTranscription] = useState('');
@@ -253,18 +255,57 @@ export const Annotator = () => {
                 .catch(() => null);
         };
 
+        const fetchRevisionMessages = () => {
+            api.get('/images/revisions')
+                .then((res) => {
+                    if (res.data?.revisions) {
+                        setRevisionMessages(res.data.revisions);
+                    }
+                })
+                .catch(() => null);
+        };
+
         fetchReviewSummary();
+        fetchRevisionMessages();
+
+        const handleReviewDecision = (payload) => {
+            fetchReviewSummary();
+            fetchRevisionMessages();
+
+            if (payload?.decision === 'NEEDS_REVISION') {
+                toast(
+                    (t) => (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontWeight: 600 }}>⚠️ Revision Requested on Image #{payload.imageId}</div>
+                            {payload.notes && <div style={{ fontSize: '12px', opacity: 0.9 }}>"{payload.notes}"</div>}
+                            {payload.reviewerName && (
+                                <div style={{ fontSize: '11px', opacity: 0.7 }}>By {payload.reviewerName}</div>
+                            )}
+                        </div>
+                    ),
+                    { duration: 6000, icon: '⚠️' }
+                );
+            }
+        };
 
         socket.on('review_assignment_created', fetchReviewSummary);
         socket.on('review_assignment_deleted', fetchReviewSummary);
-        socket.on('review_decision_saved', fetchReviewSummary);
+        socket.on('review_decision_saved', handleReviewDecision);
 
         return () => {
             socket.off('review_assignment_created', fetchReviewSummary);
             socket.off('review_assignment_deleted', fetchReviewSummary);
-            socket.off('review_decision_saved', fetchReviewSummary);
+            socket.off('review_decision_saved', handleReviewDecision);
         };
     }, []);
+
+    const handleJumpToRevision = (imageId) => {
+        setIsMessageModalOpen(false);
+        if (filter !== 'unsaved') {
+            handleFilterChange('unsaved');
+        }
+        setSearchQuery(String(imageId));
+    };
 
     // Search with debounce (strictly triggers only when searchQuery changes)
     const prevSearchQueryRef = useRef(searchQuery);
@@ -464,6 +505,9 @@ export const Annotator = () => {
                     unsaved: Math.max(0, prev.unsaved - 1),
                 }));
             }
+
+            // Clear from revisionMessages if this image was undergoing revision
+            setRevisionMessages((prev) => prev.filter((m) => m.imageId !== activeItem.id));
 
             setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
             toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
@@ -823,6 +867,20 @@ export const Annotator = () => {
                 <div className="annotator-topbar-right">
                     <div className="annotator-topbar-actions">
                         <ThemeToggle />
+                        <button
+                            type="button"
+                            className="annotator-msg-btn"
+                            onClick={() => setIsMessageModalOpen(true)}
+                            title={t('annotator.reviewMessages', 'Revision Feedback')}
+                            aria-label="Review Messages"
+                        >
+                            <MessageSquare size={17} />
+                            {revisionMessages.length > 0 && (
+                                <span className="annotator-msg-badge">
+                                    {revisionMessages.length > 99 ? '99+' : revisionMessages.length}
+                                </span>
+                            )}
+                        </button>
                         <LanguageToggle />
                     </div>
 
@@ -1196,6 +1254,19 @@ export const Annotator = () => {
                                         </div>
                                     </div>
 
+                                    {/* In-Editor Revision Feedback Strip */}
+                                    {activeItem?.status === 'NEEDS_REVISION' && activeItem?.reviewNotes && (
+                                        <div className="annotator-revision-strip" role="status">
+                                            <div className="annotator-revision-strip-meta">
+                                                <span className="annotator-revision-pill">{t('annotator.revisionNotice', 'Needs revision')}</span>
+                                                {activeItem.reviewerName && (
+                                                    <span className="annotator-revision-author">by {activeItem.reviewerName}</span>
+                                                )}
+                                            </div>
+                                            <p className="annotator-revision-strip-content">{activeItem.reviewNotes}</p>
+                                        </div>
+                                    )}
+
                                     {/* Optional Original OCR reference box */}
                                     {showOriginal && (
                                         <div className="original-ocr-box">
@@ -1272,6 +1343,72 @@ export const Annotator = () => {
                     )}
                 </main>
             </div>
+
+            {/* Revision Feedback Dialog */}
+            {isMessageModalOpen && (
+                <div className="annotator-rev-overlay" onClick={() => setIsMessageModalOpen(false)}>
+                    <div className="annotator-rev-dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+                        <div className="annotator-rev-dialog-head">
+                            <div className="annotator-rev-dialog-title">
+                                <h3>{t('annotator.reviewMessages', 'Revision requests')}</h3>
+                                {revisionMessages.length > 0 && (
+                                    <span className="annotator-rev-count">{revisionMessages.length}</span>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                className="annotator-rev-close"
+                                onClick={() => setIsMessageModalOpen(false)}
+                                aria-label="Close"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="annotator-rev-dialog-body">
+                            {revisionMessages.length === 0 ? (
+                                <div className="annotator-rev-empty-state">
+                                    <p>{t('annotator.noRevisions', 'No revisions requested. All annotations are up to date.')}</p>
+                                </div>
+                            ) : (
+                                <div className="annotator-rev-items">
+                                    {revisionMessages.map((msg) => (
+                                        <div key={msg.id || msg.imageId} className="annotator-rev-row">
+                                            <div className="annotator-rev-row-header">
+                                                <div className="annotator-rev-row-title">
+                                                    <span className="annotator-rev-index">Image #{msg.imageId}</span>
+                                                    {msg.reviewerName && (
+                                                        <span className="annotator-rev-by">by {msg.reviewerName}</span>
+                                                    )}
+                                                </div>
+                                                {msg.reviewedAt && (
+                                                    <time className="annotator-rev-date">
+                                                        {new Date(msg.reviewedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    </time>
+                                                )}
+                                            </div>
+
+                                            {msg.reviewNotes && (
+                                                <p className="annotator-rev-note">{msg.reviewNotes}</p>
+                                            )}
+
+                                            <div className="annotator-rev-row-action">
+                                                <button
+                                                    type="button"
+                                                    className="annotator-rev-open-btn"
+                                                    onClick={() => handleJumpToRevision(msg.imageId)}
+                                                >
+                                                    {t('annotator.fixImage', { id: msg.imageId, defaultValue: 'Open image' })}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
