@@ -54,6 +54,8 @@ export default function Reviewer() {
   const activeItemRef = useRef(activeItem);
   activeItemRef.current = activeItem;
   const [filter, setFilter] = useState('to_review'); // 'to_review' | 'reviewed'
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -61,6 +63,8 @@ export default function Reviewer() {
   const [pagination, setPagination] = useState({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
   const [stats, setStats] = useState({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
   const [assignments, setAssignments] = useState([]);
+  const assignmentsRef = useRef(assignments);
+  assignmentsRef.current = assignments;
 
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
@@ -297,16 +301,29 @@ export default function Reviewer() {
       loadReviewImages({ isSilent: true });
     };
 
+    // Silent WebSocket sync when an annotator saves an image:
+    // Updates counters and list without showing annoying toasts
+    const handleAnnotationSaved = (data) => {
+      const inRange = assignmentsRef.current.some(
+        (a) => data?.imageId >= a.startIndex && data?.imageId <= a.endIndex
+      );
+      if (inRange || currentUser?.role === 'ADMIN') {
+        loadReviewImages({ isSilent: true, targetFilter: filterRef.current });
+      }
+    };
+
     socket.on('review_decision_saved', handleDecisionSaved);
     socket.on('review_assignment_created', handleAssignmentCreated);
     socket.on('review_assignment_deleted', handleAssignmentDeleted);
+    socket.on('annotation_saved', handleAnnotationSaved);
 
     return () => {
       socket.off('review_decision_saved', handleDecisionSaved);
       socket.off('review_assignment_created', handleAssignmentCreated);
       socket.off('review_assignment_deleted', handleAssignmentDeleted);
+      socket.off('annotation_saved', handleAnnotationSaved);
     };
-  }, [currentUser?.id, loadReviewImages, t]);
+  }, [currentUser?.id, currentUser?.role, loadReviewImages, t]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);

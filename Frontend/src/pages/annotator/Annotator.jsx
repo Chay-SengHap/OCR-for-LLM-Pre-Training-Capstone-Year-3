@@ -332,19 +332,68 @@ export const Annotator = () => {
             fetchReviewSummary();
             fetchRevisionMessages();
 
-            if (payload?.decision === 'NEEDS_REVISION') {
-                toast(
-                    (t) => (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <div style={{ fontWeight: 600 }}>⚠️ Revision Requested on Image #{payload.imageId}</div>
-                            {payload.notes && <div style={{ fontSize: '12px', opacity: 0.9 }}>"{payload.notes}"</div>}
-                            {payload.reviewerName && (
-                                <div style={{ fontSize: '11px', opacity: 0.7 }}>By {payload.reviewerName}</div>
-                            )}
-                        </div>
-                    ),
-                    { duration: 6000, icon: '⚠️' }
+            const user = currentUserRef.current;
+            // Only process if this decision applies to the logged-in annotator (or ADMIN testing)
+            if (payload?.targetAnnotatorId && user?.id) {
+                const isTarget = String(payload.targetAnnotatorId).toLowerCase() === String(user.id).toLowerCase();
+                if (!isTarget && user.role !== 'ADMIN') {
+                    return;
+                }
+            }
+
+            const imgId = payload?.imageId;
+            const decision = payload?.decision;
+            const notes = payload?.notes;
+            const reviewerName = payload?.reviewerName;
+            const currentTab = filterRef.current;
+
+            if (decision === 'NEEDS_REVISION') {
+                // 1. Live stats counter update: Saved (completed) -1, Unsaved +1
+                setStats((prev) => ({
+                    ...prev,
+                    completed: Math.max(0, prev.completed - 1),
+                    unsaved: prev.unsaved + 1,
+                }));
+
+                // 2. If user is currently on 'saved' tab, silently remove it from this tab
+                if (currentTab === 'saved') {
+                    setItems((prevItems) => {
+                        const remaining = prevItems.filter((it) => it.id !== imgId);
+                        if (activeKeyRef.current === imgId) {
+                            setActiveKey(remaining.length > 0 ? remaining[0].id : null);
+                        }
+                        return remaining;
+                    });
+                    setPagination((prev) => {
+                        const newTotal = Math.max(0, (prev.totalFiltered || 0) - 1);
+                        return {
+                            ...prev,
+                            totalFiltered: newTotal,
+                            totalPages: Math.ceil(newTotal / (prev.limit || 10)) || 1,
+                        };
+                    });
+                } else if (currentTab === 'unsaved') {
+                    // If user is currently on 'unsaved' tab, silently refresh to include this image
+                    loadImagesRef.current?.({ isSilent: true, targetFilter: 'unsaved' });
+                }
+
+                // Invalidate cached tab snapshots so switching tabs fetches fresh data
+                tabsCacheRef.current.saved = null;
+                tabsCacheRef.current.unsaved = null;
+
+            } else if (decision === 'APPROVED') {
+                // If approved, update badge in-place in current view to APPROVED
+                setItems((prevItems) =>
+                    prevItems.map((it) =>
+                        it.id === imgId
+                            ? { ...it, status: 'APPROVED', reviewNotes: null }
+                            : it
+                    )
                 );
+
+                // Invalidate cached tab snapshots so switching tabs gets fresh data
+                tabsCacheRef.current.saved = null;
+                tabsCacheRef.current.unsaved = null;
             }
         };
 
