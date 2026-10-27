@@ -74,6 +74,11 @@ export const Annotator = () => {
     const lastFetchTimeRef = useRef(0);
     const autoFetchCountRef = useRef(0);
     const activeKeyRef = useRef(activeKey);
+    const filterRef = useRef(filter);
+    filterRef.current = filter;
+    const currentUserRef = useRef(currentUser);
+    currentUserRef.current = currentUser;
+    const loadImagesRef = useRef(null);
 
     // Keep activeKeyRef and cached activeKey synchronized with current selection
     useEffect(() => {
@@ -231,6 +236,7 @@ export const Annotator = () => {
             }
         }
     }, [filter, searchQuery, currentUser?.role]);
+    loadImagesRef.current = loadImages;
 
     // Handle filter tab click (switches tab, restoring from in-memory cache if available with 0 network calls)
     const handleFilterChange = (newFilter) => {
@@ -280,9 +286,9 @@ export const Annotator = () => {
 
     const handleLoadNext5 = handleLoadNext; // Backward-compatibility alias
 
-    // Initial load on mount & real-time socket events
+    // Initial load on mount ONLY
     useEffect(() => {
-        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
+        loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
 
         const fetchReviewSummary = () => {
             api.get('/images/reviews/summary')
@@ -302,6 +308,25 @@ export const Annotator = () => {
 
         fetchReviewSummary();
         fetchRevisionMessages();
+    }, []); // Strictly mount only
+
+    // Real-time socket events
+    useEffect(() => {
+        const fetchReviewSummary = () => {
+            api.get('/images/reviews/summary')
+                .then((res) => setReviewSummary(res.data))
+                .catch(() => null);
+        };
+
+        const fetchRevisionMessages = () => {
+            api.get('/images/revisions')
+                .then((res) => {
+                    if (res.data?.revisions) {
+                        setRevisionMessages(res.data.revisions);
+                    }
+                })
+                .catch(() => null);
+        };
 
         const handleReviewDecision = (payload) => {
             fetchReviewSummary();
@@ -324,26 +349,29 @@ export const Annotator = () => {
         };
 
         const handleAssignmentCreated = (data) => {
-            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+            const user = currentUserRef.current;
+            if (data?.assigneeId && user?.id && String(data.assigneeId).toLowerCase() !== String(user.id).toLowerCase()) {
                 return;
             }
             toast(t('annotator.toastNewTasks', 'New annotation tasks assigned to you!'));
-            loadImages({ isSilent: true });
+            loadImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
         };
 
         const handleAssignmentDeleted = (data) => {
-            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+            const user = currentUserRef.current;
+            if (data?.assigneeId && user?.id && String(data.assigneeId).toLowerCase() !== String(user.id).toLowerCase()) {
                 return;
             }
-            loadImages({ isSilent: true });
+            loadImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
         };
 
         const handleAssignmentUpdated = (data) => {
-            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+            const user = currentUserRef.current;
+            if (data?.assigneeId && user?.id && String(data.assigneeId).toLowerCase() !== String(user.id).toLowerCase()) {
                 return;
             }
             toast(t('annotator.toastTasksUpdated', 'Your assigned annotation tasks were updated!'));
-            loadImages({ isSilent: true });
+            loadImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
         };
 
         socket.on('assignment_created', handleAssignmentCreated);
@@ -361,7 +389,7 @@ export const Annotator = () => {
             socket.off('review_assignment_deleted', fetchReviewSummary);
             socket.off('review_decision_saved', handleReviewDecision);
         };
-    }, [currentUser?.id, loadImages, t]);
+    }, [t]);
 
     const handleJumpToRevision = (imageId) => {
         setIsMessageModalOpen(false);
