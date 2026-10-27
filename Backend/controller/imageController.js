@@ -155,7 +155,13 @@ export async function getAssignedImages(req, res) {
       prisma.image.findMany({
         where: whereCondition,
         include: {
-          annotation: true,
+          annotation: {
+            include: {
+              reviewer: {
+                select: { id: true, firstName: true, lastName: true, username: true },
+              },
+            },
+          },
         },
         orderBy: { id: "asc" },
         skip: (page - 1) * limit,
@@ -174,6 +180,9 @@ export async function getAssignedImages(req, res) {
         }
 
         const isCorrected = img.annotation?.status === "COMPLETED";
+        const reviewerName = img.annotation?.reviewer
+          ? `${img.annotation.reviewer.firstName || ""} ${img.annotation.reviewer.lastName || ""}`.trim() || img.annotation.reviewer.username
+          : null;
 
         return {
           id: img.id,
@@ -186,6 +195,9 @@ export async function getAssignedImages(req, res) {
           corrected: isCorrected,
           status: img.annotation?.status || "PENDING",
           updatedAt: img.annotation?.updatedAt || null,
+          reviewNotes: img.annotation?.reviewNotes || null,
+          reviewedAt: img.annotation?.reviewedAt || null,
+          reviewerName,
         };
       })
     );
@@ -663,13 +675,41 @@ export async function saveReviewDecision(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
+        // Resolve reviewer name and target annotator for real-time notification
+        let reviewerName = "Peer Reviewer";
+        try {
+          const revUser = await prisma.user.findUnique({
+            where: { id: userId },
+            select: { firstName: true, lastName: true, username: true },
+          });
+          if (revUser) {
+            reviewerName = `${revUser.firstName || ""} ${revUser.lastName || ""}`.trim() || revUser.username;
+          }
+        } catch (_) {}
+
+        let targetAnnotatorId = image.annotation?.userId || null;
+        if (!targetAnnotatorId) {
+          const asg = await prisma.assignment.findFirst({
+            where: { startIndex: { lte: imgId }, endIndex: { gte: imgId } },
+            select: { assigneeId: true },
+          });
+          targetAnnotatorId = asg?.assigneeId || null;
+        }
+
+        const freshOverview = await getOverviewData().catch(() => null);
         io.emit("review_decision_saved", {
           imageId: imgId,
           decision,
           reviewerId: userId,
+          reviewerName,
+          targetAnnotatorId,
           reviewedAt: new Date(),
           notes: notes?.trim() || null,
+          overview: freshOverview,
         });
+        if (freshOverview) {
+          io.emit("admin_overview_updated", freshOverview);
+        }
       }
     } catch (sockErr) {
       console.warn("Socket broadcast error on review decision:", sockErr.message);
@@ -682,5 +722,73 @@ export async function saveReviewDecision(req, res) {
   } catch (error) {
     console.error("Save review decision error:", error);
     return res.status(500).json({ message: "Failed to save review decision." });
+  }
+}
+
+/**
+ * GET /api/images/revisions
+ * Returns unresolved revision requests for the logged in annotator
+ */
+export async function getMyRevisionMessages(req, res) {
+  try {
+    const userId = req.user.userId;
+
+    // 1. Fetch user assignments
+    const assignments = await prisma.assignment.findMany({
+      where: { assigneeId: userId },
+      select: { startIndex: true, endIndex: true },
+    });
+
+    if (assignments.length === 0) {
+      return res.status(200).json({ count: 0, revisions: [] });
+    }
+
+    const rangeConditions = assignments.map((a) => ({
+      imageId: { gte: a.startIndex, lte: a.endIndex },
+    }));
+
+    // 2. Query annotations with status NEEDS_REVISION
+    const revisions = await prisma.annotation.findMany({
+      where: {
+        status: "NEEDS_REVISION",
+        OR: [
+          { userId },
+          ...rangeConditions,
+        ],
+      },
+      include: {
+        image: {
+          select: { id: true, path: true, bookId: true },
+        },
+        reviewer: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: { reviewedAt: "desc" },
+    });
+
+    const formatted = revisions.map((rev) => {
+      const reviewerName = rev.reviewer
+        ? `${rev.reviewer.firstName || ""} ${rev.reviewer.lastName || ""}`.trim() || rev.reviewer.username
+        : "Peer Reviewer";
+
+      return {
+        id: rev.id,
+        imageId: rev.imageId,
+        bookId: rev.image?.bookId || "",
+        reviewNotes: rev.reviewNotes || "",
+        reviewedAt: rev.reviewedAt,
+        reviewerName,
+        status: rev.status,
+      };
+    });
+
+    return res.status(200).json({
+      count: formatted.length,
+      revisions: formatted,
+    });
+  } catch (error) {
+    console.error("Get revision messages error:", error);
+    return res.status(500).json({ message: "Failed to fetch revision messages." });
   }
 }

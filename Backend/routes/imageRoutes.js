@@ -6,6 +6,7 @@ import {
   getMyReviewSummary,
   getAssignedReviewImages,
   saveReviewDecision,
+  getMyRevisionMessages,
 } from "../controller/imageController.js";
 
 const router = express.Router();
@@ -15,6 +16,9 @@ router.get("/assigned", authenticate, getAssignedImages);
 
 // POST /api/images/save-annotation - Save corrected OCR ground-truth text to annotations table
 router.post("/save-annotation", authenticate, saveAnnotation);
+
+// GET /api/images/revisions - Get unresolved revision feedback messages for authenticated annotator
+router.get("/revisions", authenticate, getMyRevisionMessages);
 
 // Reviewer routes
 router.get("/reviews/summary", authenticate, getMyReviewSummary);

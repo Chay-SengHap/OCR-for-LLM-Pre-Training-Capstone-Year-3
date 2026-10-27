@@ -59,7 +59,8 @@
     "totalImages": "រូបភាពសរុប",
     "completed": "បានបញ្ចប់",
     "inProgress": "កំពុងដំណើរការ",
-    "pending": "រង់ចាំ"
+    "pending": "រង់ចាំ",
+    "reviewed": "បានផ្ទៀងផ្ទាត់"
   },
   "annotator": {
     "workspaceTitle": "ខ្មែរ OCR – កន្លែងការងារចំណារពន្យល់",
@@ -125,7 +126,13 @@
     "noOriginalOcr": "មិនមានអត្ថបទ OCR ដើមសម្រាប់រូបភាពនេះទេ។",
     "selectImagePrompt": "ជ្រើសរើសរូបភាពពីរបារចំហៀងដើម្បីចាប់ផ្តើមពិនិត្យចំណារពន្យល់។",
     "allSavedPraise": "អបអរសាទរ! អ្នកបានពិនិត្យ និងរក្សាទុករូបភាពដែលបានចាត់តាំងទាំងអស់ហើយ។",
-    "perBatch": "{{count}} / កញ្ចប់"
+    "perBatch": "{{count}} / កញ្ចប់",
+    "reviewMessages": "សំណើកែសម្រួលឡើងវិញ",
+    "noRevisions": "គ្មានសំណើកែប្រែទេ។ ចំណារពន្យល់ទាំងអស់ត្រូវបានពិនិត្យត្រឹមត្រូវ។",
+    "revisionsCount": "មានសំណើកែប្រែចំនួន {{count}}",
+    "fixImage": "បើករូបភាព",
+    "revisionFrom": "ពិនិត្យដោយ {{name}}",
+    "revisionNotice": "ត្រូវការកែប្រែឡើងវិញ"
   },
   "reviewer": {
     "workspaceTitle": "កន្លែងការងារត្រួតពិនិត្យ (Peer Review)",

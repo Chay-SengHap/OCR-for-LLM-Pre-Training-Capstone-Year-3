@@ -12,9 +12,19 @@ const TOTAL_DATASET_IMAGES = 6000;
  * Data fetcher for overview metrics (used by API route and real-time broadcasts)
  */
 export async function getOverviewData() {
-  const [totalImagesInDb, totalCompleted, totalAnnotations, activeAnnotatorsCount, assignments] = await Promise.all([
+  const [
+    totalImagesInDb,
+    completedOnlyCount,
+    approvedCount,
+    revisionCount,
+    totalAnnotations,
+    activeAnnotatorsCount,
+    assignments,
+  ] = await Promise.all([
     prisma.image.count(),
     prisma.annotation.count({ where: { status: "COMPLETED" } }),
+    prisma.annotation.count({ where: { status: "APPROVED" } }),
+    prisma.annotation.count({ where: { status: "NEEDS_REVISION" } }),
     prisma.annotation.count(),
     prisma.user.count({ where: { role: "ANNOTATOR", isActive: true } }),
     prisma.assignment.findMany({
@@ -27,9 +37,16 @@ export async function getOverviewData() {
   ]);
 
   const totalImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
-  const completedImages = totalCompleted;
+  const completedImages = completedOnlyCount + approvedCount;
   const pendingImages = Math.max(0, totalImages - completedImages);
   const overallProgress = totalImages > 0 ? Number(((completedImages / totalImages) * 100).toFixed(1)) : 0;
+
+  // Review statistics
+  const reviewedImages = approvedCount;
+  const reviewedTotal = approvedCount + revisionCount;
+  const reviewedProgress = completedImages > 0
+    ? Number(((approvedCount / completedImages) * 100).toFixed(1))
+    : 0;
 
   return {
     totalImages,
@@ -39,6 +56,11 @@ export async function getOverviewData() {
     activeAnnotators: activeAnnotatorsCount,
     overallProgress,
     totalAssignments: assignments.length,
+    reviewedImages,
+    approvedImages: approvedCount,
+    revisionImages: revisionCount,
+    reviewedTotal,
+    reviewedProgress,
   };
 }
 
@@ -104,7 +126,7 @@ export async function getAnnotatorsData() {
       // Count annotations that are COMPLETED either by this user or within their assigned ranges
       const completedCount = await prisma.annotation.count({
         where: {
-          status: "COMPLETED",
+          status: { in: ["COMPLETED", "APPROVED"] },
           OR: [
             { userId: u.id },
             ...(rangeConditions.length > 0 ? rangeConditions : []),
