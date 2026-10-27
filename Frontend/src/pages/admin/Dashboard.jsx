@@ -208,12 +208,18 @@ export default function Dashboard() {
     };
 
     socket.on("annotation_saved", handleAnnotationSaved);
+    socket.on("assignment_created", fetchBackendData);
+    socket.on("assignment_deleted", fetchBackendData);
+    socket.on("assignment_updated", fetchBackendData);
     socket.on("review_assignment_created", fetchBackendData);
     socket.on("review_assignment_deleted", fetchBackendData);
     socket.on("review_decision_saved", fetchBackendData);
 
     return () => {
       socket.off("annotation_saved", handleAnnotationSaved);
+      socket.off("assignment_created", fetchBackendData);
+      socket.off("assignment_deleted", fetchBackendData);
+      socket.off("assignment_updated", fetchBackendData);
       socket.off("review_assignment_created", fetchBackendData);
       socket.off("review_assignment_deleted", fetchBackendData);
       socket.off("review_decision_saved", fetchBackendData);

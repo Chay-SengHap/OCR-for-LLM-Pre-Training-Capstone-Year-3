@@ -50,3 +50,4 @@ app.use("/api/images", imageRoutes);
 server.listen(3000, () => {
   console.log("Server running on port 3000 (with Socket.IO enabled)");
 });
+// Nodemon reload trigger

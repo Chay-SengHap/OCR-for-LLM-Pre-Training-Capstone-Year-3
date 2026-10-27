@@ -96,11 +96,14 @@ export const Annotator = () => {
         selectFirstNew = false,
         targetFilter = filter,
         search = searchQuery,
+        isSilent = false,
     } = {}) => {
-        if (isAppend) {
-            setLoadingMore(true);
-        } else {
-            setLoading(true);
+        if (!isSilent) {
+            if (isAppend) {
+                setLoadingMore(true);
+            } else {
+                setLoading(true);
+            }
         }
 
         try {
@@ -116,7 +119,33 @@ export const Annotator = () => {
             const data = res.data;
             const fetched = data.items || [];
 
-            if (isAppend) {
+            if (isSilent) {
+                // Silent merge: update list and stats without interrupting active annotation canvas or typing
+                setItems((prevItems) => {
+                    const existingMap = new Map(prevItems.map((it) => [it.id, it]));
+                    const uniqueNew = fetched.filter((it) => !existingMap.has(it.id));
+                    const updated = [
+                        ...uniqueNew,
+                        ...prevItems.map((it) => {
+                            const fresh = fetched.find((f) => f.id === it.id);
+                            return fresh ? { ...it, ...fresh } : it;
+                        }),
+                    ];
+                    if (!search.trim()) {
+                        tabsCacheRef.current[targetFilter] = {
+                            items: updated,
+                            page: targetPage,
+                            pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
+                            activeKey: activeKeyRef.current,
+                        };
+                    }
+                    return updated;
+                });
+
+                if (!activeKeyRef.current && fetched.length > 0) {
+                    setActiveKey(fetched[0].id);
+                }
+            } else if (isAppend) {
                 // Append without duplicates - previous images remain in memory and do not disappear
                 setItems((prevItems) => {
                     const existingIds = new Set(prevItems.map((it) => it.id));
@@ -170,7 +199,9 @@ export const Annotator = () => {
                 }
             }
 
-            setPage(targetPage);
+            if (!isSilent) {
+                setPage(targetPage);
+            }
             setPagination(data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 });
             if (data.stats) setStats(data.stats);
             if (data.assignments) {
@@ -186,12 +217,16 @@ export const Annotator = () => {
             return fetched;
         } catch (err) {
             console.error('Failed to load assigned images:', err);
-            const msg = err.response?.data?.message || 'Could not load assigned images from database.';
-            toast.error(msg);
+            if (!isSilent) {
+                const msg = err.response?.data?.message || 'Could not load assigned images from database.';
+                toast.error(msg);
+            }
             return [];
         } finally {
-            setLoading(false);
-            setLoadingMore(false);
+            if (!isSilent) {
+                setLoading(false);
+                setLoadingMore(false);
+            }
         }
     }, [filter, searchQuery, currentUser?.role]);
 
@@ -243,7 +278,7 @@ export const Annotator = () => {
 
     const handleLoadNext5 = handleLoadNext; // Backward-compatibility alias
 
-    // Initial load on mount
+    // Initial load on mount & real-time socket events
     useEffect(() => {
         loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
 
@@ -255,16 +290,45 @@ export const Annotator = () => {
 
         fetchReviewSummary();
 
+        const handleAssignmentCreated = (data) => {
+            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+                return;
+            }
+            toast(t('annotator.toastNewTasks', 'New annotation tasks assigned to you!'));
+            loadImages({ isSilent: true });
+        };
+
+        const handleAssignmentDeleted = (data) => {
+            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+                return;
+            }
+            loadImages({ isSilent: true });
+        };
+
+        const handleAssignmentUpdated = (data) => {
+            if (data?.assigneeId && currentUser?.id && String(data.assigneeId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+                return;
+            }
+            toast(t('annotator.toastTasksUpdated', 'Your assigned annotation tasks were updated!'));
+            loadImages({ isSilent: true });
+        };
+
+        socket.on('assignment_created', handleAssignmentCreated);
+        socket.on('assignment_deleted', handleAssignmentDeleted);
+        socket.on('assignment_updated', handleAssignmentUpdated);
         socket.on('review_assignment_created', fetchReviewSummary);
         socket.on('review_assignment_deleted', fetchReviewSummary);
         socket.on('review_decision_saved', fetchReviewSummary);
 
         return () => {
+            socket.off('assignment_created', handleAssignmentCreated);
+            socket.off('assignment_deleted', handleAssignmentDeleted);
+            socket.off('assignment_updated', handleAssignmentUpdated);
             socket.off('review_assignment_created', fetchReviewSummary);
             socket.off('review_assignment_deleted', fetchReviewSummary);
             socket.off('review_decision_saved', fetchReviewSummary);
         };
-    }, []);
+    }, [currentUser?.id, loadImages, t]);
 
     // Search with debounce (strictly triggers only when searchQuery changes)
     const prevSearchQueryRef = useRef(searchQuery);

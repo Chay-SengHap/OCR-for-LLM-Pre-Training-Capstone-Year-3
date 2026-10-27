@@ -385,6 +385,20 @@ export async function createAssignment(req, res) {
       }
     });
 
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("assignment_created", {
+          id: assignment.id,
+          assigneeId: assignment.assigneeId,
+          startIndex: assignment.startIndex,
+          endIndex: assignment.endIndex,
+        });
+      }
+    } catch (sockErr) {
+      console.warn("Socket.io emit error on assignment creation:", sockErr.message);
+    }
+
     return res.status(201).json({
       message: "Image range assigned successfully.",
       assignment: {
@@ -477,6 +491,20 @@ export async function updateAssignment(req, res) {
       }
     });
 
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("assignment_updated", {
+          id: updated.id,
+          assigneeId: updated.assigneeId,
+          startIndex: updated.startIndex,
+          endIndex: updated.endIndex,
+        });
+      }
+    } catch (sockErr) {
+      console.warn("Socket.io emit error on assignment update:", sockErr.message);
+    }
+
     return res.status(200).json({
       message: "Assignment updated successfully.",
       assignment: updated
@@ -494,7 +522,21 @@ export async function updateAssignment(req, res) {
 export async function deleteAssignment(req, res) {
   try {
     const { id } = req.params;
+    const existing = await prisma.assignment.findUnique({
+      where: { id },
+      select: { id: true, assigneeId: true },
+    });
     await prisma.assignment.delete({ where: { id } });
+
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("assignment_deleted", { id, assigneeId: existing?.assigneeId });
+      }
+    } catch (sockErr) {
+      console.warn("Socket.io emit error on assignment deletion:", sockErr.message);
+    }
+
     return res.status(200).json({ message: "Assignment deleted successfully." });
   } catch (error) {
     console.error("Delete assignment error:", error);
