@@ -663,13 +663,18 @@ export async function saveReviewDecision(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
+        const freshOverview = await getOverviewData().catch(() => null);
         io.emit("review_decision_saved", {
           imageId: imgId,
           decision,
           reviewerId: userId,
           reviewedAt: new Date(),
           notes: notes?.trim() || null,
+          overview: freshOverview,
         });
+        if (freshOverview) {
+          io.emit("admin_overview_updated", freshOverview);
+        }
       }
     } catch (sockErr) {
       console.warn("Socket broadcast error on review decision:", sockErr.message);

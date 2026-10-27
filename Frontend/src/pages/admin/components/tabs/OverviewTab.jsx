@@ -13,6 +13,8 @@ export default function OverviewTab({
   uniqueCompletedImages,
   pendingImages,
   overallProgressPercentage,
+  reviewedImages = 0,
+  reviewedProgressPercentage = 0,
   activeAnnotatorsCount,
   annotators,
   assignments,
@@ -62,19 +64,19 @@ export default function OverviewTab({
           subtitle={`Standard printed Khmer images (1–${totalDatasetImages.toLocaleString()})`}
         />
         <MetricCard
-          label="Completed"
-          value={uniqueCompletedImages.toLocaleString()}
-          subtitle={`${overallProgressPercentage}% of full training corpus`}
-        />
-        <MetricCard
           label="Pending Work"
           value={pendingImages.toLocaleString()}
           subtitle="Images awaiting text correction"
         />
         <MetricCard
-          label="Active Team"
-          value={String(activeAnnotatorsCount)}
-          subtitle={`${annotators.length} total annotators onboarded`}
+          label="Completed"
+          value={uniqueCompletedImages.toLocaleString()}
+          subtitle={`${overallProgressPercentage}% of full training corpus`}
+        />
+        <MetricCard
+          label="Reviewed"
+          value={Number(reviewedImages || 0).toLocaleString()}
+          subtitle={`${reviewedProgressPercentage}% of completed work approved`}
         />
       </section>
 

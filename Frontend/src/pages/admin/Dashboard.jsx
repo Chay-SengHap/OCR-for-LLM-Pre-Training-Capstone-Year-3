@@ -207,16 +207,31 @@ export default function Dashboard() {
       }, 800);
     };
 
+    const handleReviewDecisionSaved = (data) => {
+      if (data?.overview) {
+        setOverviewStats(data.overview);
+      }
+      fetchBackendData();
+    };
+
+    const handleOverviewUpdated = (data) => {
+      if (data) {
+        setOverviewStats(data);
+      }
+    };
+
     socket.on("annotation_saved", handleAnnotationSaved);
     socket.on("review_assignment_created", fetchBackendData);
     socket.on("review_assignment_deleted", fetchBackendData);
-    socket.on("review_decision_saved", fetchBackendData);
+    socket.on("review_decision_saved", handleReviewDecisionSaved);
+    socket.on("admin_overview_updated", handleOverviewUpdated);
 
     return () => {
       socket.off("annotation_saved", handleAnnotationSaved);
       socket.off("review_assignment_created", fetchBackendData);
       socket.off("review_assignment_deleted", fetchBackendData);
-      socket.off("review_decision_saved", fetchBackendData);
+      socket.off("review_decision_saved", handleReviewDecisionSaved);
+      socket.off("admin_overview_updated", handleOverviewUpdated);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -241,6 +256,19 @@ export default function Dashboard() {
   const activeAnnotatorsCount = useMemo(() => {
     return overviewStats?.activeAnnotators ?? annotators.filter((a) => a.isActive).length;
   }, [overviewStats, annotators]);
+
+  const reviewedImages = useMemo(() => {
+    return overviewStats?.reviewedImages ?? 0;
+  }, [overviewStats]);
+
+  const reviewedProgressPercentage = useMemo(() => {
+    if (overviewStats?.reviewedProgress !== undefined) {
+      return overviewStats.reviewedProgress;
+    }
+    return uniqueCompletedImages > 0
+      ? Number(((reviewedImages / uniqueCompletedImages) * 100).toFixed(1))
+      : 0;
+  }, [overviewStats, reviewedImages, uniqueCompletedImages]);
 
   const overallProgressPercentage = useMemo(() => {
     return overviewStats?.overallProgress ?? (totalDatasetImages > 0 ? Number(((uniqueCompletedImages / totalDatasetImages) * 100).toFixed(1)) : 0);
@@ -852,23 +880,6 @@ export default function Dashboard() {
 
                 <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-label">Completed</span>
-                  </div>
-                  {loading ? (
-                    <>
-                      <Skeleton width="90px" height="30px" />
-                      <Skeleton width="130px" height="12px" />
-                    </>
-                  ) : (
-                    <>
-                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
-                      <small>{overallProgressPercentage}% of full training corpus</small>
-                    </>
-                  )}
-                </div>
-
-                <div className="nd-stat-card">
-                  <div className="nd-stat-card-head">
                     <span className="nd-stat-label">Pending Work</span>
                   </div>
                   {loading ? (
@@ -886,7 +897,24 @@ export default function Dashboard() {
 
                 <div className="nd-stat-card">
                   <div className="nd-stat-card-head">
-                    <span className="nd-stat-label">Active Team</span>
+                    <span className="nd-stat-label">Completed</span>
+                  </div>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
+                      <small>{overallProgressPercentage}% of full training corpus</small>
+                    </>
+                  )}
+                </div>
+
+                <div className="nd-stat-card">
+                  <div className="nd-stat-card-head">
+                    <span className="nd-stat-label">Reviewed</span>
                   </div>
                   {loading ? (
                     <>
@@ -895,8 +923,8 @@ export default function Dashboard() {
                     </>
                   ) : (
                     <>
-                      <strong className="nd-stat-val">{activeAnnotatorsCount}</strong>
-                      <small>{annotators.length} total annotators onboarded</small>
+                      <strong className="nd-stat-val">{reviewedImages.toLocaleString()}</strong>
+                      <small>{reviewedProgressPercentage}% of completed work approved</small>
                     </>
                   )}
                 </div>
@@ -1586,9 +1614,11 @@ export default function Dashboard() {
           {/* TAB 4: STATISTICS & ANALYTICS */}
           {activeTab === "statistics" && (
             <div className="nd-tab-pane">
-              <div className="nd-stats-grid">
-                <div className="nd-stat-card nd-stat-1">
-                  <span className="nd-stat-card-head">Corpus Total</span>
+              <div className="nd-stats-grid" aria-label="Key metrics">
+                <div className="nd-stat-card">
+                  <div className="nd-stat-card-head">
+                    <span className="nd-stat-label">Total Dataset</span>
+                  </div>
                   {loading ? (
                     <>
                       <Skeleton width="90px" height="30px" />
@@ -1597,40 +1627,15 @@ export default function Dashboard() {
                   ) : (
                     <>
                       <strong className="nd-stat-val">{totalDatasetImages.toLocaleString()}</strong>
-                      <small>100% printed Khmer text images</small>
+                      <small>Standard printed Khmer images (1–{totalDatasetImages.toLocaleString()})</small>
                     </>
                   )}
                 </div>
-                <div className="nd-stat-card nd-stat-2">
-                  <span className="nd-stat-card-head">Completed Pass 1</span>
-                  {loading ? (
-                    <>
-                      <Skeleton width="90px" height="30px" />
-                      <Skeleton width="130px" height="12px" />
-                    </>
-                  ) : (
-                    <>
-                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
-                      <small>{overallProgressPercentage}% completed</small>
-                    </>
-                  )}
-                </div>
-                <div className="nd-stat-card nd-stat-3">
-                  <span className="nd-stat-card-head">Total Ground-Truth Passes</span>
-                  {loading ? (
-                    <>
-                      <Skeleton width="90px" height="30px" />
-                      <Skeleton width="130px" height="12px" />
-                    </>
-                  ) : (
-                    <>
-                      <strong className="nd-stat-val">{totalCompletedImages.toLocaleString()}</strong>
-                      <small>Includes cross-validation passes</small>
-                    </>
-                  )}
-                </div>
-                <div className="nd-stat-card nd-stat-4">
-                  <span className="nd-stat-card-head">Remaining Backlog</span>
+
+                <div className="nd-stat-card">
+                  <div className="nd-stat-card-head">
+                    <span className="nd-stat-label">Pending Work</span>
+                  </div>
                   {loading ? (
                     <>
                       <Skeleton width="90px" height="30px" />
@@ -1639,7 +1644,41 @@ export default function Dashboard() {
                   ) : (
                     <>
                       <strong className="nd-stat-val">{pendingImages.toLocaleString()}</strong>
-                      <small>Targeting 100% pre-training coverage</small>
+                      <small>Images awaiting text correction</small>
+                    </>
+                  )}
+                </div>
+
+                <div className="nd-stat-card">
+                  <div className="nd-stat-card-head">
+                    <span className="nd-stat-label">Completed</span>
+                  </div>
+                  {loading ? (
+                    <>
+                      <Skeleton width="90px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{uniqueCompletedImages.toLocaleString()}</strong>
+                      <small>{overallProgressPercentage}% of full training corpus</small>
+                    </>
+                  )}
+                </div>
+
+                <div className="nd-stat-card">
+                  <div className="nd-stat-card-head">
+                    <span className="nd-stat-label">Reviewed</span>
+                  </div>
+                  {loading ? (
+                    <>
+                      <Skeleton width="50px" height="30px" />
+                      <Skeleton width="130px" height="12px" />
+                    </>
+                  ) : (
+                    <>
+                      <strong className="nd-stat-val">{reviewedImages.toLocaleString()}</strong>
+                      <small>{reviewedProgressPercentage}% of completed work approved</small>
                     </>
                   )}
                 </div>

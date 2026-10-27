@@ -59,7 +59,8 @@
     "totalImages": "រូបភាពសរុប",
     "completed": "បានបញ្ចប់",
     "inProgress": "កំពុងដំណើរការ",
-    "pending": "រង់ចាំ"
+    "pending": "រង់ចាំ",
+    "reviewed": "បានផ្ទៀងផ្ទាត់"
   },
   "annotator": {
     "workspaceTitle": "ខ្មែរ OCR – កន្លែងការងារចំណារពន្យល់",

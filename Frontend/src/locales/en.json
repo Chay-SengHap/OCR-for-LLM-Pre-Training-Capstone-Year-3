@@ -59,7 +59,8 @@
     "totalImages": "Total Images",
     "completed": "Completed",
     "inProgress": "In Progress",
-    "pending": "Pending"
+    "pending": "Pending",
+    "reviewed": "Reviewed"
   },
   "annotator": {
     "workspaceTitle": "Khmer OCR – Annotation Workspace",
