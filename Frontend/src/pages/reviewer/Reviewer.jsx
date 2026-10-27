@@ -51,6 +51,8 @@ export default function Reviewer() {
   // Data states
   const [items, setItems] = useState([]);
   const [activeItem, setActiveItem] = useState(null);
+  const activeItemRef = useRef(activeItem);
+  activeItemRef.current = activeItem;
   const [filter, setFilter] = useState('to_review'); // 'to_review' | 'reviewed'
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -96,11 +98,14 @@ export default function Reviewer() {
     isAppend = false,
     selectId = null,
     targetFilter = filter,
+    isSilent = false,
   } = {}) => {
-    if (isAppend) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
+    if (!isSilent) {
+      if (isAppend) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
     }
     try {
       const res = await api.get('/images/reviews/assigned', {
@@ -116,7 +121,35 @@ export default function Reviewer() {
       const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
       const newPagination = res.data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
 
-      if (isAppend) {
+      if (isSilent) {
+        // Silent update: update stats, pagination, assignments, and merge list without touching active item or canvas
+        setItems((prev) => {
+          const existingIds = new Set(prev.map((it) => it.id));
+          const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
+          const updated = [
+            ...uniqueNew,
+            ...prev.map((it) => {
+              const fresh = fetched.find((f) => f.id === it.id);
+              return fresh ? { ...it, ...fresh } : it;
+            }),
+          ];
+          if (!searchQuery.trim()) {
+            tabsCacheRef.current[targetFilter] = {
+              items: updated,
+              page: targetPage,
+              pagination: newPagination,
+              activeItem: activeItemRef.current,
+              stats: newStats,
+            };
+          }
+          return updated;
+        });
+
+        // Only set activeItem if there wasn't one selected yet
+        if (!activeItemRef.current && fetched.length > 0) {
+          setActiveItem(fetched[0]);
+        }
+      } else if (isAppend) {
         setItems((prev) => {
           const existingIds = new Set(prev.map((it) => it.id));
           const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
@@ -159,16 +192,22 @@ export default function Reviewer() {
         }
       }
 
-      setPage(targetPage);
+      if (!isSilent) {
+        setPage(targetPage);
+      }
       setPagination(newPagination);
       setStats(newStats);
       setAssignments(res.data.assignments || []);
     } catch (err) {
       console.error('Failed to load review images:', err);
-      toast.error(t('reviewer.toastLoadError', 'Could not load images assigned for review.'));
+      if (!isSilent) {
+        toast.error(t('reviewer.toastLoadError', 'Could not load images assigned for review.'));
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (!isSilent) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [filter, searchQuery, activeItem]);
 
@@ -233,7 +272,7 @@ export default function Reviewer() {
     }
   }, [activeItem?.id]);
 
-  // Real-time socket listener for review updates
+  // Real-time socket listeners for review updates
   useEffect(() => {
     const handleDecisionSaved = (data) => {
       setItems((prev) =>
@@ -245,11 +284,29 @@ export default function Reviewer() {
       );
     };
 
+    const handleAssignmentCreated = (data) => {
+      // If specified, only notify if assigned to this reviewer
+      if (data?.reviewerId && currentUser?.id && String(data.reviewerId) !== String(currentUser.id)) {
+        return;
+      }
+      toast(t('reviewer.toastNewTasks', 'New review tasks assigned to you!'));
+      loadReviewImages({ isSilent: true });
+    };
+
+    const handleAssignmentDeleted = () => {
+      loadReviewImages({ isSilent: true });
+    };
+
     socket.on('review_decision_saved', handleDecisionSaved);
+    socket.on('review_assignment_created', handleAssignmentCreated);
+    socket.on('review_assignment_deleted', handleAssignmentDeleted);
+
     return () => {
       socket.off('review_decision_saved', handleDecisionSaved);
+      socket.off('review_assignment_created', handleAssignmentCreated);
+      socket.off('review_assignment_deleted', handleAssignmentDeleted);
     };
-  }, []);
+  }, [currentUser?.id, loadReviewImages, t]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);

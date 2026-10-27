@@ -186,6 +186,7 @@
     "toastSpecifyRevision": "Please specify what needs revision.",
     "toastLoadError": "Could not load images assigned for review.",
     "toastSignOut": "Signed out successfully.",
+    "toastNewTasks": "New review tasks assigned to you!",
     "toastFailedApprove": "Failed to approve image: {{error}}",
     "toastFailedRevision": "Failed to submit revision request: {{error}}"
   }
