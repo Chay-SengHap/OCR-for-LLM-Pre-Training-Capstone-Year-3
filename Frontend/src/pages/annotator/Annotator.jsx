@@ -10,6 +10,7 @@ import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import SidebarPagination from '../../components/SidebarPagination';
 import { useAuth } from '../../context/AuthContext';
+import StructuredEditor from '../../components/StructuredEditor';
 
 const getItemStatus = (item) => {
     if (!item) return { label: 'PENDING', className: 'pending' };
@@ -853,7 +854,7 @@ export const Annotator = () => {
     // Keyboard shortcuts for zooming (+, -, 0) when not typing in the text editor
     useEffect(() => {
         const handleKeyDown = (e) => {
-            const isEditing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+            const isEditing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
             if (isEditing) return;
 
             if (e.key === '+' || e.key === '=') {
@@ -1429,14 +1430,12 @@ export const Annotator = () => {
                                         </div>
                                     )}
 
-                                    <textarea
-                                        ref={textEditorRef}
-                                        className="text-editor"
-                                        style={{ fontSize: `${fontSize}px` }}
+                                    <StructuredEditor
                                         value={transcription}
-                                        onChange={(e) => setTranscription(e.target.value)}
-                                        spellCheck={false}
+                                        onChange={setTranscription}
+                                        fontSize={fontSize}
                                         placeholder={t('annotator.editorPlaceholder')}
+                                        editorRef={textEditorRef}
                                     />
 
                                     <div className="text-panel-footer">
