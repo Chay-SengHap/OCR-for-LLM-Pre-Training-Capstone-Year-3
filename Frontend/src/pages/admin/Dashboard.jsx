@@ -717,7 +717,7 @@ export default function Dashboard() {
               onClick={() => setActiveTab("dataset")}
             >
               <Upload size={18} strokeWidth={2.2} />
-              <span>{t('dashboard.uploadDataset') || "Upload Dataset"}</span>
+              <span>{t('dashboard.uploadDataset')}</span>
             </button>
           </nav>
           <div className="nd-sidebar-quick">
@@ -793,7 +793,7 @@ export default function Dashboard() {
                   {activeTab === "annotators" && t('dashboard.annotators')}
                   {activeTab === "assignments" && t('dashboard.imageRanges')}
                   {activeTab === "statistics" && t('dashboard.statistics')}
-                  {activeTab === "dataset" && (t('dashboard.uploadDataset') || "Upload Dataset")}
+                  {activeTab === "dataset" && t('dashboard.uploadDataset')}
                 </span>
               </div>
               <h1 className="nd-page-title">
@@ -801,7 +801,7 @@ export default function Dashboard() {
                 {activeTab === "annotators" && t('dashboard.annotatorsTitle')}
                 {activeTab === "assignments" && t('dashboard.assignmentsTitle')}
                 {activeTab === "statistics" && t('dashboard.statisticsTitle')}
-                {activeTab === "dataset" && (t('dashboard.uploadDatasetTitle') || "Dataset Ingestion & Cloudflare R2 Upload")}
+                {activeTab === "dataset" && t('dashboard.uploadDatasetTitle')}
               </h1>
             </div>
 

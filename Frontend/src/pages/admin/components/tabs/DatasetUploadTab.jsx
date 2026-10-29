@@ -4,6 +4,7 @@ import {
   Loader2, CloudUpload, Database, ArrowRight, FolderOpen,
   RotateCcw, ChevronLeft, ChevronRight, FileImage
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import api from "../../../../api.js";
 
 const BATCH_SIZE = 500;
@@ -27,8 +28,13 @@ function basename(p) {
 }
 
 // ── sub-components ────────────────────────────────────────────────────────────
-function StepIndicator({ step }) {
-  const steps = ["Select Files", "Preview", "Upload", "Done"];
+function StepIndicator({ step, t }) {
+  const steps = [
+    t ? t("datasetUpload.selectFiles") : "Select Files",
+    t ? t("datasetUpload.preview") : "Preview",
+    t ? t("datasetUpload.uploading") : "Upload",
+    t ? t("datasetUpload.done") : "Done"
+  ];
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 32 }}>
       {steps.map((label, i) => {
@@ -125,6 +131,7 @@ function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFile
 
 // ── main component ────────────────────────────────────────────────────────────
 export default function DatasetUploadTab({ onDone }) {
+  const { t } = useTranslation();
   const [step, setStep]             = useState(1);
 
   // Step 1
@@ -311,13 +318,13 @@ export default function DatasetUploadTab({ onDone }) {
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div style={{ maxWidth: 860, margin: "0 auto" }}>
-      <StepIndicator step={step} />
+      <StepIndicator step={step} t={t} />
 
       {/* ─ STEP 1: SELECT FILES ─────────────────────────────────────────── */}
       {step === 1 && (
         <div className="nd-card" style={{ padding: "32px 36px" }}>
           <div style={{ marginBottom: 24 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Select Your Dataset Files</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.selectFiles")}</h2>
             <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
               Select the folder of images and the accompanying <code>.jsonl</code> label file.
               The JSONL file must have one entry per line with <code>path</code>, <code>book_id</code>, and <code>content</code> fields.
@@ -326,21 +333,21 @@ export default function DatasetUploadTab({ onDone }) {
 
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <DropZone
-              label="Click or drag to select your image folder"
+              label={t("datasetUpload.dropImages")}
               icon={FolderOpen}
               multiple
               webkitdirectory
               onFiles={handleImageFiles}
-              hint="Supports PNG, JPG, JPEG, WEBP"
+              hint={t("datasetUpload.dropImagesHint")}
               count={imageFiles.length}
             />
 
             <DropZone
-              label="Click or drag to select your .jsonl label file"
+              label={t("datasetUpload.dropJsonl")}
               icon={FileJson}
               accept=".jsonl"
               onFiles={handleJsonlFiles}
-              hint="One JSON object per line: { path, book_id, content }"
+              hint={t("datasetUpload.dropJsonlHint")}
               count={jsonlEntries.length}
             />
           </div>
@@ -365,7 +372,7 @@ export default function DatasetUploadTab({ onDone }) {
               onClick={handlePreview}
               style={{ opacity: imageFiles.length === 0 || jsonlEntries.length === 0 ? 0.45 : 1 }}
             >
-              Preview & Validate <ArrowRight size={15} />
+              {t("datasetUpload.previewValidate")} <ArrowRight size={15} />
             </button>
           </div>
         </div>
@@ -442,7 +449,7 @@ export default function DatasetUploadTab({ onDone }) {
               style={{ opacity: matched.length === 0 ? 0.45 : 1 }}
             >
               <CloudUpload size={15} />
-              Upload {matched.length.toLocaleString()} Images to R2 + DB
+              {t("datasetUpload.uploadAction", { count: matched.length.toLocaleString() })}
             </button>
           </div>
         </div>
@@ -452,9 +459,9 @@ export default function DatasetUploadTab({ onDone }) {
       {step === 3 && (
         <div className="nd-card" style={{ padding: "40px 36px", textAlign: "center" }}>
           <CloudUpload size={40} style={{ color: "var(--accent-violet, #A78BFA)", marginBottom: 16, animation: "ndSpin 3s linear infinite" }} />
-          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Uploading to Cloudflare R2 + Database</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.uploadingTitle")}</h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 28 }}>
-            Do not close this tab during upload.
+            {t("datasetUpload.doNotClose")}
           </p>
 
           {/* Progress bar */}
@@ -509,7 +516,7 @@ export default function DatasetUploadTab({ onDone }) {
       {step === 4 && summary && (
         <div className="nd-card" style={{ padding: "40px 36px", textAlign: "center" }}>
           <CheckCircle2 size={48} style={{ color: "var(--accent-lime, #84CC16)", marginBottom: 16 }} />
-          <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>Upload Complete!</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>{t("datasetUpload.uploadComplete")}</h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 28 }}>
             Images are now stored in Cloudflare R2 and registered in the database.
             You can now assign image ranges to annotators.
@@ -534,11 +541,11 @@ export default function DatasetUploadTab({ onDone }) {
 
           <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
             <button className="nd-btn-outline" onClick={handleReset}>
-              <RotateCcw size={15} /> Upload Another Dataset
+              <RotateCcw size={15} /> {t("datasetUpload.uploadAnother")}
             </button>
             {onDone && (
               <button className="nd-btn-primary" onClick={onDone}>
-                <Database size={15} /> Go to Assignments <ArrowRight size={15} />
+                <Database size={15} /> {t("datasetUpload.goToAssignments")}
               </button>
             )}
           </div>

@@ -60,7 +60,27 @@
     "completed": "Completed",
     "inProgress": "In Progress",
     "pending": "Pending",
-    "reviewed": "Reviewed"
+    "reviewed": "Reviewed",
+    "uploadDataset": "Upload Dataset",
+    "uploadDatasetTitle": "Dataset Ingestion & Cloudflare R2 Upload"
+  },
+  "datasetUpload": {
+    "btnUpload": "Upload Dataset",
+    "uploadAction": "Upload {{count}} Images to R2 + DB",
+    "selectFiles": "Select Files",
+    "preview": "Preview",
+    "uploading": "Upload",
+    "done": "Done",
+    "dropImages": "Drop images folder here, or click to browse",
+    "dropImagesHint": "Select a folder containing your dataset images (.png, .jpg, .webp)",
+    "dropJsonl": "Drop .jsonl label file here, or click to browse",
+    "dropJsonlHint": "Each line: {\"book_id\": \"...\", \"path\": \"...\", \"content\": \"...\"}",
+    "previewValidate": "Preview & Validate →",
+    "uploadingTitle": "Uploading to Cloudflare R2 + Database",
+    "doNotClose": "Do not close this tab during upload.",
+    "uploadComplete": "Upload Complete!",
+    "uploadAnother": "Upload Another Dataset",
+    "goToAssignments": "Go to Assignments →"
   },
   "annotator": {
     "workspaceTitle": "Khmer OCR – Annotation Workspace",
