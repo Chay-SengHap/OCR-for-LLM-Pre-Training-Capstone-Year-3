@@ -60,7 +60,27 @@
     "completed": "បានបញ្ចប់",
     "inProgress": "កំពុងដំណើរការ",
     "pending": "រង់ចាំ",
-    "reviewed": "បានផ្ទៀងផ្ទាត់"
+    "reviewed": "បានផ្ទៀងផ្ទាត់",
+    "uploadDataset": "ដាក់បញ្ចូលរូបភាព",
+    "uploadDatasetTitle": "ការដាក់បញ្ចូលរូបភាព និងរក្សាទុកក្នុង Cloudflare R2"
+  },
+  "datasetUpload": {
+    "btnUpload": "ដាក់បញ្ចូលរូបភាព",
+    "uploadAction": "ដាក់បញ្ចូលរូបភាព {{count}} ទៅកាន់ R2 + DB",
+    "selectFiles": "ជ្រើសរើសឯកសារ",
+    "preview": "មើលជាមុន",
+    "uploading": "ដាក់បញ្ចូល",
+    "done": "រួចរាល់",
+    "dropImages": "ទម្លាក់ថតរូបភាពនៅទីនេះ ឬចុចដើម្បីជ្រើសរើស",
+    "dropImagesHint": "ជ្រើសរើសថតដែលមានរូបភាព (.png, .jpg, .webp)",
+    "dropJsonl": "ទម្លាក់ឯកសារស្លាក .jsonl នៅទីនេះ ឬចុចដើម្បីជ្រើសរើស",
+    "dropJsonlHint": "បន្ទាត់នីមួយៗ: {\"book_id\": \"...\", \"path\": \"...\", \"content\": \"...\"}",
+    "previewValidate": "មើលជាមុន និងផ្ទៀងផ្ទាត់ →",
+    "uploadingTitle": "កំពុងបញ្ចូលទៅកាន់ Cloudflare R2 និងមូលដ្ឋានទិន្នន័យ",
+    "doNotClose": "សូមកុំបិទផ្ទាំងនេះកំឡុងពេលកំពុងបញ្ចូល។",
+    "uploadComplete": "ការបញ្ចូលត្រូវបានបញ្ចប់ដោយជោគជ័យ!",
+    "uploadAnother": "ដាក់បញ្ចូលសំណុំទិន្នន័យផ្សេងទៀត",
+    "goToAssignments": "ទៅកាន់ការចាត់តាំង →"
   },
   "annotator": {
     "workspaceTitle": "ខ្មែរ OCR – កន្លែងការងារចំណារពន្យល់",

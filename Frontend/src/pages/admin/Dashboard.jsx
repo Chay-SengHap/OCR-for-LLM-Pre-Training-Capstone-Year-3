@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Users, Layers, BarChart3, Download, LogOut, Bell,
   Plus, Search, Filter, AlertTriangle, CheckCircle2, X, Edit3, Trash2,
   Shield, ExternalLink, ArrowRight, UserCheck, UserX,
-  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2
+  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2, Upload
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -16,6 +16,7 @@ import { useTheme } from "../../context/ThemeContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useTranslation } from "react-i18next";
 import LanguageToggle from "../../components/LanguageToggle.jsx";
+import DatasetUploadTab from "./components/tabs/DatasetUploadTab.jsx";
 
 const DEFAULT_TOTAL_IMAGES = 6000;
 
@@ -711,6 +712,13 @@ export default function Dashboard() {
               <BarChart3 size={18} strokeWidth={2.2} />
               <span>{t('dashboard.statistics')}</span>
             </button>
+            <button
+              className={`nd-nav-btn ${activeTab === "dataset" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("dataset")}
+            >
+              <Upload size={18} strokeWidth={2.2} />
+              <span>{t('dashboard.uploadDataset')}</span>
+            </button>
           </nav>
           <div className="nd-sidebar-quick">
             <div className="nd-quick-card">
@@ -785,6 +793,7 @@ export default function Dashboard() {
                   {activeTab === "annotators" && t('dashboard.annotators')}
                   {activeTab === "assignments" && t('dashboard.imageRanges')}
                   {activeTab === "statistics" && t('dashboard.statistics')}
+                  {activeTab === "dataset" && t('dashboard.uploadDataset')}
                 </span>
               </div>
               <h1 className="nd-page-title">
@@ -792,6 +801,7 @@ export default function Dashboard() {
                 {activeTab === "annotators" && t('dashboard.annotatorsTitle')}
                 {activeTab === "assignments" && t('dashboard.assignmentsTitle')}
                 {activeTab === "statistics" && t('dashboard.statisticsTitle')}
+                {activeTab === "dataset" && t('dashboard.uploadDatasetTitle')}
               </h1>
             </div>
 
@@ -1750,6 +1760,18 @@ export default function Dashboard() {
                   )}
                 </div>
               </section>
+            </div>
+          )}
+
+          {/* TAB 5: DATASET UPLOAD */}
+          {activeTab === "dataset" && (
+            <div className="nd-tab-pane">
+              <DatasetUploadTab
+                onDone={() => {
+                  setActiveTab("assignments");
+                  fetchBackendData();
+                }}
+              />
             </div>
           )}
         </main>
