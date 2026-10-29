@@ -9,6 +9,7 @@ import Dashboard from './pages/admin/Dashboard.jsx'
 import Annotator from './pages/annotator/Annotator.jsx'
 import Reviewer from './pages/reviewer/Reviewer.jsx'
 import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute.jsx'
+import Landing from './pages/landing/Landing.jsx'
 
 const App = () => {
   return (
@@ -80,7 +81,7 @@ const App = () => {
             path="/"
             element={
               <PublicRoute>
-                <Login />
+                <Landing />
               </PublicRoute>
             }
           />
