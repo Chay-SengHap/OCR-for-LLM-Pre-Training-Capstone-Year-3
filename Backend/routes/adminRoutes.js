@@ -15,6 +15,11 @@ import {
   createReviewAssignment,
   deleteReviewAssignment,
 } from "../controller/adminController.js";
+import {
+  uploadDataset,
+  getUploadProgress,
+  multerMiddleware,
+} from "../controller/datasetController.js";
 
 const adminRouter = express.Router();
 
@@ -38,5 +43,9 @@ adminRouter.post("/reviews", createReviewAssignment);
 adminRouter.delete("/reviews/:id", deleteReviewAssignment);
 
 adminRouter.get("/export-jsonl", exportJsonl);
+
+// Dataset upload routes
+adminRouter.post("/upload-dataset", multerMiddleware, uploadDataset);
+adminRouter.get("/upload-dataset/progress/:sessionId", getUploadProgress);
 
 export default adminRouter;
