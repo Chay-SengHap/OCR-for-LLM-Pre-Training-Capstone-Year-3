@@ -8,7 +8,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Authenticate session from backend via httpOnly cookie (no localStorage)
+  // Authenticate session from backend via httpOnly cookie (zero localStorage)
   const checkAuth = useCallback(async () => {
     try {
       const { data } = await api.get('/auth/me');
