@@ -2549,7 +2549,7 @@ const dualThemeStyles = `
 :root[data-lang="km"] .nd-root button,
 :root[data-lang="km"] .nd-root input,
 :root[data-lang="km"] .nd-root select {
-  font-family: 'Kantumruy Pro', 'Koh Santepheap', 'Battambang', system-ui, sans-serif !important;
+  font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, sans-serif !important;
 }
 
 /* Dark Theme */
