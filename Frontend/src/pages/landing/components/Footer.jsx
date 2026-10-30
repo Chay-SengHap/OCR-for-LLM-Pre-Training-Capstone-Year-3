@@ -14,9 +14,9 @@ export function Footer() {
                     {/* Left Brand Details */}
                     <div className="lg:col-span-6 flex flex-col items-start gap-5">
                         <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-500 font-bold text-zinc-950 text-xl shadow-md shadow-lime-500/20">
+                            {/* <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-500 font-bold text-zinc-950 text-xl shadow-md shadow-lime-500/20">
                                 K
-                            </div>
+                            </div> */}
                             <div>
                                 <span className="text-lg font-bold tracking-tight text-white block">
                                     {t("landing.footer.brandTitle", "Khmer OCR Platform")}
@@ -52,7 +52,7 @@ export function Footer() {
                                     { label: t("landing.nav.overview", "Overview"), href: "#overview" },
                                     { label: t("landing.nav.whyWeDoIt", "Why We Do It"), href: "#why-we-do-it" },
                                     { label: t("landing.footer.capstoneTeam", "Capstone Team"), href: "#team" },
-                                    { label: t("landing.footer.whyGroundTruth", "Why Ground-Truth"), href: "#features" },
+                                    // { label: t("landing.footer.whyGroundTruth", "Why Ground-Truth"), href: "#features" },
                                     { label: t("landing.footer.workspaceLogin", "Workspace Login"), href: "/login" },
                                 ].map((item, idx) => (
                                     <motion.a 

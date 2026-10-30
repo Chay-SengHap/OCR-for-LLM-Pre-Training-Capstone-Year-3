@@ -41,9 +41,9 @@ export function Navbar() {
                         className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 rounded-lg p-1"
                         aria-label="Khmer OCR Platform Homepage"
                     >
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime-500 font-bold text-zinc-950 transition-transform group-hover:scale-105 shadow-sm shadow-lime-500/30">
+                        {/* <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime-500 font-bold text-zinc-950 transition-transform group-hover:scale-105 shadow-sm shadow-lime-500/30">
                             K
-                        </div>
+                        </div> */}
                         <div className="flex flex-col">
                             <span className="text-sm font-semibold tracking-tight text-white transition-colors group-hover:text-lime-400">
                                 {t("landing.nav.brand", "Khmer OCR")}
