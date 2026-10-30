@@ -211,13 +211,13 @@ function Landing() {
                             </p>
                         </div>
 
-                        <div className="mt-12 grid grid-cols-2 gap-6 md:grid-cols-3">
+                        <div className="mt-12 grid grid-cols-2 gap-6 md:grid-cols-3 ">
                             {teamMembers.map((member) => (
                                 <div key={member.id} className="text-center">
                                     <img
                                         src={member.img}
                                         alt={member.name}
-                                        className="mx-auto aspect-[3/4] w-full max-w-[16rem] rounded-2xl object-cover"
+                                        className="mx-auto aspect-[3/4] w-full max-w-[9rem] rounded-2xl object-cover"
                                     />
                                     <h3 className="mt-3 font-semibold">{member.name}</h3>
                                     <p className="text-gray-500">IDTB{member.id}</p>
