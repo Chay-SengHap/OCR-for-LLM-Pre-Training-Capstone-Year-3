@@ -1,103 +1,120 @@
 import React from "react";
-import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import CountNumber from "../components/CountNumber";
-import { ArrowUpRight } from "lucide-react";
 
 export function Stats() {
     const { t } = useTranslation();
 
+    const metrics = [
+        {
+            value: 5000,
+            suffix: "+",
+            title: t("landing.whyWeDoIt.stat1Title", "Verified document pages"),
+            description: t(
+                "landing.whyWeDoIt.stat1Desc",
+                "Real historical book and newspaper pages carefully checked line by line."
+            ),
+        },
+        {
+            value: 98,
+            suffix: "%",
+            title: t("landing.whyWeDoIt.stat2Title", "High accuracy rate"),
+            description: t(
+                "landing.whyWeDoIt.stat2Desc",
+                "Reviewers correct spelling mistakes and missing Khmer letters to match the original scan."
+            ),
+        },
+        {
+            value: 2,
+            suffix: "x",
+            title: t("landing.whyWeDoIt.stat3Title", "Double-checked review"),
+            description: t(
+                "landing.whyWeDoIt.stat3Desc",
+                "Every page is reviewed twice by different team members so AI models learn from clean data."
+            ),
+        },
+    ];
+
     return (
-        <section id="why-we-do-it" className="py-20 md:py-28 px-4 sm:px-8 md:px-16 lg:px-24 xl:px-32 w-full bg-white text-zinc-900 border-b border-zinc-100">
-            <div className="flex flex-col items-start max-w-4xl">
-                <motion.div 
-                    className="flex items-center gap-2" 
-                    initial={{ y: -15, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.1, type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-                >
-                    <span className="size-2 rounded-full bg-lime-600"></span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-lime-700">
-                        {t("landing.whyWeDoIt.badge", "WHY WE DO IT")}
-                    </span>
-                </motion.div>
+        <section
+            id="why-we-do-it"
+            aria-labelledby="why-title"
+            className="py-24 sm:py-32 px-4 sm:px-8 md:px-12 lg:px-16 w-full bg-[var(--page)] text-[var(--ink)] border-t border-b border-[var(--line)] relative overflow-hidden transition-colors duration-200"
+        >
+            {/* Subtle background glow */}
+            <div
+                className="absolute top-1/2 left-0 w-96 h-96 rounded-full pointer-events-none opacity-5 blur-3xl select-none"
+                style={{
+                    background:
+                        "radial-gradient(circle, var(--brand) 0%, transparent 70%)",
+                }}
+                aria-hidden="true"
+            />
 
-                <motion.h2 
-                    className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-zinc-950 mt-4 leading-tight tracking-tight max-w-3xl"
-                    initial={{ y: 30, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ type: "spring", stiffness: 240, damping: 70, mass: 1 }}
-                >
-                    {t("landing.whyWeDoIt.title", "Making Khmer Documents")}{" "}
-                    <span className="text-lime-600">
-                        {t("landing.whyWeDoIt.titleHighlight", "Machine-Readable.")}
-                    </span>
-                </motion.h2>
+            <div className="max-w-7xl mx-auto relative z-10">
+                {/* Editorial Top Split: Heading on Left, Narrative on Right */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-start pb-16 sm:pb-20">
+                    <div className="lg:col-span-6 flex flex-col items-start">
+                        {/* Section Tag */}
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--chip)] text-xs text-[var(--chip-text)] mb-5 font-mono">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--green)]" aria-hidden="true" />
+                            <span>{t("landing.whyWeDoIt.badge", "Why we do it")}</span>
+                        </div>
 
-                <motion.p 
-                    className="text-zinc-600 text-sm sm:text-base mt-4 max-w-2xl leading-relaxed"
-                    initial={{ y: 30, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.15, type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-                >
-                    {t(
-                        "landing.whyWeDoIt.description",
-                        "Khmer is a low-resource language, and clean Khmer text is hard to find. Much of our literature and cultural knowledge exists only in printed books and physical archives where machines cannot use it. By building a verified ground-truth dataset, we help make printed Khmer literature searchable, reduce errors in Khmer language AI, and give researchers clean data for future fine-tuning and LLM pre-training."
-                    )}
-                </motion.p>
+                        {/* Heading: weight 500, tight tracking */}
+                        <h2
+                            id="why-title"
+                            className="text-2xl sm:text-4xl lg:text-5xl font-medium tracking-[-0.03em] leading-tight text-[var(--ink)] max-w-xl"
+                        >
+                            {t("landing.whyWeDoIt.fullTitle", "Making historical Khmer documents machine-readable")}
+                        </h2>
+                    </div>
 
-                <motion.a 
-                    href="#features"
-                    className="mt-6 inline-flex items-center gap-2 bg-zinc-950 hover:bg-zinc-800 text-white font-medium px-6 py-3 rounded-full text-xs sm:text-sm transition cursor-pointer active:scale-95 shadow-md shadow-zinc-900/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-500" 
-                    initial={{ y: 30, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-                >
-                    <span>{t("landing.whyWeDoIt.viewFeatures", "Explore Key Features")}</span>
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                </motion.a>
-            </div>
+                    <div className="lg:col-span-6 flex flex-col items-start space-y-6">
+                        {/* Body narrative in clear, simple English */}
+                        <p className="text-[var(--muted)] text-sm sm:text-base leading-relaxed max-w-[56ch]">
+                            {t(
+                                "landing.whyWeDoIt.description",
+                                "Much of Cambodia's literature and history exists only in printed books that computers cannot read. Our platform allows volunteers and reviewers to verify scanned pages, fixing errors so that Khmer text can be searched online and used to train future Khmer AI."
+                            )}
+                        </p>
 
-            {/* Metric Counters */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6 max-w-5xl mt-16 md:mt-20 pt-10 border-t border-zinc-200">
-                <div className="flex flex-col justify-center">
-                    <span className="text-4xl sm:text-5xl font-extrabold text-zinc-950 tracking-tight">
-                        <CountNumber from={0} to={5000} separator="," />+
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-zinc-500 mt-2 uppercase tracking-wide">
-                        {t("landing.whyWeDoIt.stat1Title", "Verified Text & Image Pairs")}
-                    </span>
-                    <p className="text-xs text-zinc-400 mt-1">
-                        {t("landing.whyWeDoIt.stat1Desc", "High-resolution scans checked by trained human annotators.")}
-                    </p>
+                        {/* Active CTA button pointing to research team */}
+                        <a
+                            href="#team"
+                            className="inline-flex items-center justify-center px-6 py-2.5 rounded-full text-xs sm:text-sm font-medium border border-[var(--line)] bg-[var(--card)] hover:bg-[var(--chip)] text-[var(--ink)] transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+                        >
+                            {t("landing.whyWeDoIt.viewTeam", "Meet our research team")}
+                        </a>
+                    </div>
                 </div>
 
-                <div className="flex flex-col justify-center sm:border-l sm:border-zinc-200 sm:pl-8">
-                    <span className="text-4xl sm:text-5xl font-extrabold text-lime-600 tracking-tight">
-                        <CountNumber from={0} to={98} />%
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-zinc-500 mt-2 uppercase tracking-wide">
-                        {t("landing.whyWeDoIt.stat2Title", "Character Accuracy (CER)")}
-                    </span>
-                    <p className="text-xs text-zinc-400 mt-1">
-                        {t("landing.whyWeDoIt.stat2Desc", "Rigorous double-pass review eliminating typographical errors.")}
-                    </p>
-                </div>
+                {/* Benchmark Metric Cards in simple English */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12 border-t border-[var(--line)]">
+                    {metrics.map((metric, idx) => (
+                        <div
+                            key={idx}
+                            className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--line)] shadow-sm hover:border-[var(--brand)] transition-colors flex flex-col justify-between"
+                        >
+                            <div>
+                                {/* Number with animated count */}
+                                <div className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-[var(--ink)] font-sans mb-3">
+                                    <CountNumber from={0} to={metric.value} separator="," />
+                                    <span>{metric.suffix}</span>
+                                </div>
 
-                <div className="flex flex-col justify-center sm:border-l sm:border-zinc-200 sm:pl-8">
-                    <span className="text-4xl sm:text-5xl font-extrabold text-zinc-950 tracking-tight">
-                        100%
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-zinc-500 mt-2 uppercase tracking-wide">
-                        {t("landing.whyWeDoIt.stat3Title", "Standardized UTF-8 Export")}
-                    </span>
-                    <p className="text-xs text-zinc-400 mt-1">
-                        {t("landing.whyWeDoIt.stat3Desc", "Ready-to-train JSONL format compatible with HuggingFace & PyTorch.")}
-                    </p>
+                                {/* Metric title in simple English */}
+                                <h3 className="text-sm sm:text-base font-medium text-[var(--ink)] mb-2">
+                                    {metric.title}
+                                </h3>
+
+                                {/* Clear, simple description */}
+                                <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed font-normal">
+                                    {metric.description}
+                                </p>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             </div>
         </section>

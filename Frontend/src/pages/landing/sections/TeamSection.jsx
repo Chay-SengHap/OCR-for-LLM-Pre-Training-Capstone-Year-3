@@ -16,7 +16,7 @@ export function TeamSection() {
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
                 <div className="flex flex-col items-center text-center max-w-2xl mx-auto">
-                    <motion.div 
+                    <motion.div
                         className="flex items-center gap-2"
                         initial={{ y: -15, opacity: 0 }}
                         whileInView={{ y: 0, opacity: 1 }}
@@ -29,7 +29,7 @@ export function TeamSection() {
                         </span>
                     </motion.div>
 
-                    <motion.h2 
+                    <motion.h2
                         className="text-3xl sm:text-4xl font-extrabold text-zinc-950 mt-3 leading-tight tracking-tight"
                         initial={{ y: 30, opacity: 0 }}
                         whileInView={{ y: 0, opacity: 1 }}
@@ -39,7 +39,7 @@ export function TeamSection() {
                         Group 12 · CADT Institute of Digital Technology
                     </motion.h2>
 
-                    <motion.p 
+                    <motion.p
                         className="text-zinc-600 text-xs sm:text-sm mt-3 leading-relaxed"
                         initial={{ y: 20, opacity: 0 }}
                         whileInView={{ y: 0, opacity: 1 }}
@@ -53,8 +53,8 @@ export function TeamSection() {
                 {/* Team Grid */}
                 <div className="mt-14 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5 sm:gap-6">
                     {teamMembers.map((member, index) => (
-                        <motion.div 
-                            key={member.id} 
+                        <motion.div
+                            key={member.id}
                             className="bg-white rounded-2xl p-3 border border-zinc-200/80 shadow-sm hover:shadow-lg transition-all duration-300 group flex flex-col items-center text-center"
                             initial={{ y: 30, opacity: 0 }}
                             whileInView={{ y: 0, opacity: 1 }}

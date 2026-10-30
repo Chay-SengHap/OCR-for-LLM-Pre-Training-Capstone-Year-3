@@ -1,149 +1,148 @@
-// import React, { useState } from "react";
-// import { motion } from "framer-motion"; 
-// import { Plus, Minus } from "lucide-react";
-// import { useTranslation } from "react-i18next";
-// import { whyChooseUsData } from "../data/landingData";
-// import cadtBuilding from "../assets/cadt-building.jpg";
+import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ShieldCheck, Database, FileText, Cpu, Users } from "lucide-react";
 
-// export function WhyChooseUs() {
-//     const [openIndex, setOpenIndex] = useState(0);
-//     const { t } = useTranslation();
+export function WhyChooseUs() {
+    const { t } = useTranslation();
+    const [activeFeature, setActiveFeature] = useState(0);
 
-//     return (
-//         <section id="features" className="py-20 md:py-28 px-4 sm:px-8 md:px-16 lg:px-24 xl:px-32 w-full bg-zinc-50 border-b border-zinc-200/80">
-//             <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-16 lg:gap-24 items-center">
-                
-//                 {/* Left Column: Accordion */}
-//                 <div className="flex flex-col">
-//                     <motion.div 
-//                         className="flex items-center gap-2" 
-//                         initial={{ y: -15, opacity: 0 }}
-//                         whileInView={{ y: 0, opacity: 1 }}
-//                         viewport={{ once: true }}
-//                         transition={{ delay: 0.1, type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-//                     >
-//                         <span className="size-2 rounded-full bg-lime-600"></span>
-//                         <span className="text-xs font-bold uppercase tracking-wider text-lime-700">
-//                             {t("landing.features.badge", "WHY GROUND TRUTH MATTERS")}
-//                         </span>
-//                     </motion.div>
+    const features = [
+        {
+            icon: ShieldCheck,
+            title: t("landing.features.items.0.title", "Verified ground-truth dataset"),
+            description: t(
+                "landing.features.items.0.description",
+                "Every scanned document page is paired with verified ground-truth text, eliminating hallucinations and ensuring high data fidelity for Khmer LLM pre-training."
+            ),
+            badge: "Zero Hallucination",
+        },
+        {
+            icon: Database,
+            title: t("landing.features.items.1.title", "Standardized JSONL export"),
+            description: t(
+                "landing.features.items.1.description",
+                "Seamlessly export paired text and images formatted directly for modern vision-language models, PyTorch dataloaders, and HuggingFace pipelines."
+            ),
+            badge: "HuggingFace Ready",
+        },
+        {
+            icon: FileText,
+            title: t("landing.features.items.2.title", "Dual review & quality control"),
+            description: t(
+                "landing.features.items.2.description",
+                "Integrated review loops between annotators and advisors guarantee that complex ligatures, subscript consonants, and vintage typography are accurately transcribed."
+            ),
+            badge: "Double-Pass QA",
+        },
+        {
+            icon: Cpu,
+            title: t("landing.features.items.3.title", "Pre-filled OCR intelligence"),
+            description: t(
+                "landing.features.items.3.description",
+                "Reviewers verify intelligent machine pre-filled text rather than typing from scratch, accelerating dataset curation throughput."
+            ),
+            badge: "High Throughput",
+        },
+        {
+            icon: Users,
+            title: t("landing.features.items.4.title", "Collaborative workspace"),
+            description: t(
+                "landing.features.items.4.description",
+                "Engineered for teachers, student annotators, and researchers to review document batches collaboratively with assigned queues and progress metrics."
+            ),
+            badge: "Multi-Role Queues",
+        },
+    ];
 
-//                     <motion.h2 
-//                         className="text-3xl sm:text-4xl font-extrabold text-zinc-950 mt-4 leading-tight tracking-tight max-w-lg"
-//                         initial={{ y: 30, opacity: 0 }}
-//                         whileInView={{ y: 0, opacity: 1 }}
-//                         viewport={{ once: true }}
-//                         transition={{ type: "spring", stiffness: 240, damping: 70, mass: 1 }}
-//                     >
-//                         {t("landing.features.title", "Built Specifically for the Nuances of Khmer Script")}
-//                     </motion.h2>
+    return (
+        <section
+            id="features"
+            aria-labelledby="features-title"
+            className="py-24 sm:py-32 px-4 sm:px-8 md:px-12 lg:px-16 w-full bg-[#090b0e] text-zinc-100 border-t border-b border-zinc-800/80 relative overflow-hidden"
+        >
+            {/* Subtle atmospheric glow */}
+            <div
+                className="absolute top-1/4 right-0 w-96 h-96 rounded-full pointer-events-none opacity-10 blur-3xl select-none"
+                style={{
+                    background:
+                        "radial-gradient(circle, rgba(56, 189, 248, 0.2) 0%, transparent 70%)",
+                }}
+                aria-hidden="true"
+            />
 
-//                     {/* Accordion List */}
-//                     <div className="flex flex-col gap-3.5 mt-8 md:mt-10 w-full" role="region" aria-label="Feature list">
-//                         {whyChooseUsData.map((item, index) => {
-//                             const isOpen = openIndex === index;
-//                             const title = t(`landing.features.items.${index}.title`, item.title);
-//                             const description = t(`landing.features.items.${index}.description`, item.description);
+            <div className="max-w-7xl mx-auto relative z-10">
+                {/* Section Header */}
+                <div className="max-w-3xl mb-16 sm:mb-20">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-zinc-800 bg-zinc-900/70 text-xs text-zinc-400 mb-5 font-mono">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" aria-hidden="true" />
+                        <span>{t("landing.features.badge", "Features")}</span>
+                        <span className="text-zinc-600">/</span>
+                        <span>{t("landing.features.badgeSub", "Platform Capabilities")}</span>
+                    </div>
 
-//                             return (
-//                                 <motion.div 
-//                                     key={index} 
-//                                     className={`rounded-xl border transition-all duration-200 overflow-hidden ${
-//                                         isOpen 
-//                                             ? "bg-white border-lime-500/50 shadow-md shadow-lime-500/5" 
-//                                             : "bg-white/70 hover:bg-white border-zinc-200/70"
-//                                     }`}
-//                                     initial={{ y: 20, opacity: 0 }}
-//                                     whileInView={{ y: 0, opacity: 1 }}
-//                                     viewport={{ once: true }}
-//                                     transition={{ delay: index * 0.08, type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-//                                 >
-//                                     <button 
-//                                         type="button"
-//                                         onClick={() => setOpenIndex(isOpen ? null : index)} 
-//                                         aria-expanded={isOpen}
-//                                         aria-controls={`accordion-panel-${index}`}
-//                                         className="w-full flex items-center justify-between p-4 sm:p-5 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-500"
-//                                     >
-//                                         <div className="flex items-center gap-3.5 pr-3">
-//                                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-lime-50 text-lime-700">
-//                                                 {item.icon}
-//                                             </div>
-//                                             <span className="text-sm sm:text-base font-semibold text-zinc-800">
-//                                                 {title}
-//                                             </span>
-//                                         </div>
-//                                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600">
-//                                             {isOpen ? (
-//                                                 <Minus className="size-3.5" aria-hidden="true" />
-//                                             ) : (
-//                                                 <Plus className="size-3.5" aria-hidden="true" />
-//                                             )}
-//                                         </div>
-//                                     </button>
+                    <h2
+                        id="features-title"
+                        className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-[-0.03em] text-white leading-tight mb-4"
+                    >
+                        {t(
+                            "landing.features.title",
+                            "Built specifically for the nuances of Khmer script"
+                        )}
+                    </h2>
 
-//                                     {/* Expandable Description */}
-//                                     <div 
-//                                         id={`accordion-panel-${index}`}
-//                                         className={`grid transition-all duration-300 ease-in-out ${
-//                                             isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-//                                         }`}
-//                                     >
-//                                         <div className="overflow-hidden">
-//                                             <p className="px-5 pb-5 pt-0 text-xs sm:text-sm text-zinc-600 leading-relaxed">
-//                                                 {description}
-//                                             </p>
-//                                         </div>
-//                                     </div>
-//                                 </motion.div>
-//                             );
-//                         })}
-//                     </div>
-//                 </div>
+                    <p className="text-zinc-400 text-sm sm:text-base leading-relaxed max-w-[58ch]">
+                        {t(
+                            "landing.features.subtitle",
+                            "From stacked subscripts to aged historical newsprints, our verification tools turn fragile paper archives into clean machine-readable corpora."
+                        )}
+                    </p>
+                </div>
 
-//                 {/* Right Column: Synchronized Feature Image */}
-//                 <div className="flex flex-col justify-center items-center">
-//                     <motion.div 
-//                         className="relative w-full aspect-[4/3] max-w-lg rounded-2xl overflow-hidden shadow-xl bg-zinc-900 border border-zinc-200" 
-//                         initial={{ y: 30, opacity: 0 }}
-//                         whileInView={{ y: 0, opacity: 1 }}
-//                         viewport={{ once: true }}
-//                         transition={{ type: "spring", stiffness: 320, damping: 70, mass: 1 }}
-//                     >
-//                         {/* Default Image fallback */}
-//                         <img 
-//                             src={cadtBuilding} 
-//                             alt="CADT Research Overview" 
-//                             className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-in-out ${
-//                                 openIndex === null ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
-//                             }`}
-//                         />
-//                         {/* Accordion-specific images */}
-//                         {whyChooseUsData.map((item, index) => (
-//                             <img 
-//                                 key={index} 
-//                                 src={item.image} 
-//                                 alt={t(`landing.features.items.${index}.title`, item.title)}
-//                                 className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-in-out ${
-//                                     openIndex === index ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
-//                                 }`}
-//                             />
-//                         ))}
+                {/* Features Grid: Modern 3-column cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                    {features.map((feature, idx) => {
+                        const Icon = feature.icon;
+                        const isSelected = activeFeature === idx;
 
-//                         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-6 text-white">
-//                             <span className="text-[11px] font-semibold text-lime-400 uppercase tracking-wider block">
-//                                 {t("landing.features.previewBadge", "Interactive Preview")}
-//                             </span>
-//                             <span className="text-sm font-bold mt-1 block">
-//                                 {openIndex !== null 
-//                                     ? t(`landing.features.items.${openIndex}.title`, whyChooseUsData[openIndex]?.title) 
-//                                     : t("landing.features.previewDefault", "Annotation Preview")}
-//                             </span>
-//                         </div>
-//                     </motion.div>
-//                 </div>
+                        return (
+                            <div
+                                key={idx}
+                                onClick={() => setActiveFeature(idx)}
+                                className={`cursor-pointer rounded-2xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between ${
+                                    isSelected
+                                        ? "bg-zinc-900/80 border-sky-500/50 shadow-lg shadow-sky-500/5"
+                                        : "bg-zinc-900/30 hover:bg-zinc-900/50 border-zinc-800/80 hover:border-zinc-700"
+                                }`}
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between mb-6">
+                                        <div
+                                            className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${
+                                                isSelected
+                                                    ? "bg-sky-500/10 border-sky-500/30 text-sky-400"
+                                                    : "bg-zinc-800/50 border-zinc-700/50 text-zinc-400"
+                                            }`}
+                                        >
+                                            <Icon className="w-5 h-5" aria-hidden="true" />
+                                        </div>
+                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-800/80 text-zinc-400 border border-zinc-700/60">
+                                            {feature.badge}
+                                        </span>
+                                    </div>
 
-//             </div>
-//         </section>
-//     );
-// }
+                                    <h3 className="text-base sm:text-lg font-medium text-white mb-2.5">
+                                        {feature.title}
+                                    </h3>
+
+                                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-normal">
+                                        {feature.description}
+                                    </p>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </section>
+    );
+}

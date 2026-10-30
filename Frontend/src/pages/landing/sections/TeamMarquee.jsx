@@ -1,6 +1,20 @@
 import React from "react";
-import { Users } from "lucide-react";
+import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { Mail } from "lucide-react";
+
+const LinkedinIcon = ({ size = 15 }) => (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M13.633 13.633h-2.37V9.92c0-.885-.017-2.025-1.234-2.025-1.235 0-1.424.965-1.424 1.96v3.778h-2.37V5.998H8.51v1.043h.031a2.5 2.5 0 0 1 2.246-1.233c2.403 0 2.846 1.58 2.846 3.637zM3.56 4.954a1.376 1.376 0 1 1 0-2.751 1.376 1.376 0 0 1 0 2.751m1.185 8.679H2.372V5.998h2.373zM14.815.001H1.18A1.17 1.17 0 0 0 0 1.154v13.691A1.17 1.17 0 0 0 1.18 16h13.635A1.17 1.17 0 0 0 16 14.845V1.153A1.17 1.17 0 0 0 14.815 0" />
+    </svg>
+);
+
+const GithubIcon = ({ size = 15 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+        <path d="M9 18c-4.51 2-5-2-7-2" />
+    </svg>
+);
 
 export function TeamMarquee() {
     const { t } = useTranslation();
@@ -9,188 +23,212 @@ export function TeamMarquee() {
         {
             id: "110286",
             name: t("landing.team.members.senghap.name", "Chay Senghap"),
-            // role: t("landing.team.members.senghap.role", "Team Lead & Full-Stack"),
-            image: "/images/senghap.jpg"
+            role: t("landing.team.members.senghap.role", "Team Lead & Full-Stack"),
+            image: "/images/senghap.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com/Chay-SengHap", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:senghap.chay@cadt.edu.kh", label: "Email" },
+            ],
         },
         {
             id: "110074",
             name: t("landing.team.members.srongchhay.name", "Ly Srongchhay"),
-            // role: t("landing.team.members.srongchhay.role", "Frontend & Annotation UI"),
-            image: "/images/srongchay.jpg"
+            role: t("landing.team.members.srongchhay.role", "Frontend & Annotation UI"),
+            image: "/images/srongchay.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:srongchhay.ly@cadt.edu.kh", label: "Email" },
+            ],
         },
         {
             id: "110270",
             name: t("landing.team.members.sorayuth.name", "Roth Sorayuth"),
-            // role: t("landing.team.members.sorayuth.role", "Backend & Data Pipeline"),
-            image: "/images/yuth.jpg"
+            role: t("landing.team.members.sorayuth.role", "Backend & Data Pipeline"),
+            image: "/images/yuth.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:sorayuth.roth@cadt.edu.kh", label: "Email" },
+            ],
         },
         {
             id: "110007",
             name: t("landing.team.members.sreyka.name", "Heng Sreyka"),
-            // role: t("landing.team.members.sreyka.role", "Quality Reviewer & Testing"),
-            image: "/images/sreyka.jpg"
+            role: t("landing.team.members.sreyka.role", "Quality Reviewer & Testing"),
+            image: "/images/sreyka.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:sreyka.heng@cadt.edu.kh", label: "Email" },
+            ],
         },
         {
             id: "110249",
             name: t("landing.team.members.veasna.name", "Chan Veasna"),
-            // role: t("landing.team.members.veasna.role", "OCR Inference & Processing"),
-            image: "/images/veasna.jpg"
+            role: t("landing.team.members.veasna.role", "OCR Inference & Processing"),
+            image: "/images/veasna.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:veasna.chan@cadt.edu.kh", label: "Email" },
+            ],
         },
         {
             id: "110085",
             name: t("landing.team.members.kimsorng.name", "Sarong Kimsorng"),
-            // role: t("landing.team.members.kimsorng.role", "Dataset Curation & Validation"),
-            image: "/images/kimsorng.jpg"
-        }
+            role: t("landing.team.members.kimsorng.role", "Dataset Curation & Validation"),
+            image: "/images/kimsorng.jpg",
+            socials: [
+                { icon: <GithubIcon size={15} />, link: "https://github.com", label: "GitHub" },
+                { icon: <LinkedinIcon size={15} />, link: "https://linkedin.com", label: "LinkedIn" },
+                { icon: <Mail size={15} />, link: "mailto:kimsorng.sarong@cadt.edu.kh", label: "Email" },
+            ],
+        },
     ];
 
-    // Duplicate list once to achieve seamless continuous loop in CSS marquee
-    const marqueeList = [...teamMembers, ...teamMembers];
-
     return (
-        <section 
-            id="team" 
-            className="relative w-full overflow-hidden bg-zinc-950 py-16 md:py-24 text-white border-b border-zinc-800/80"
+        <section
+            id="team"
+            aria-labelledby="team-heading"
+            className="w-full bg-[var(--page)] text-[var(--ink)] py-24 sm:py-32 px-4 sm:px-8 md:px-12 lg:px-16 border-t border-b border-[var(--line)] relative overflow-hidden transition-colors duration-200"
         >
-            {/* Background Decorative Accent SVG from 21st.dev template */}
-            <div className="pointer-events-none select-none">
-                <svg 
-                    className="absolute right-0 bottom-0 text-zinc-900/60" 
-                    fill="none" 
-                    height="154" 
-                    viewBox="0 0 460 154" 
-                    width="460" 
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                >
-                    <g clipPath="url(#clip0_494_1104)">
-                        <path 
-                            d="M-87.463 458.432C-102.118 348.092 -77.3418 238.841 -15.0744 188.274C57.4129 129.408 180.708 150.071 351.748 341.128C278.246 -374.233 633.954 380.602 548.123 42.7707" 
-                            stroke="currentColor" 
-                            strokeLinecap="round" 
-                            strokeLinejoin="round" 
-                            strokeWidth="40" 
-                        />
-                    </g>
-                    <defs>
-                        <clipPath id="clip0_494_1104">
-                            <rect fill="white" height="154" width="460" />
-                        </clipPath>
-                    </defs>
-                </svg>
+            {/* Subtle atmospheric ambient light */}
+            <div
+                className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full pointer-events-none opacity-5 blur-3xl select-none"
+                style={{
+                    background:
+                        "radial-gradient(circle, var(--brand) 0%, transparent 70%)",
+                }}
+                aria-hidden="true"
+            />
 
-                {/* Subtle Lime Ambient Light */}
-                <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-80 h-80 bg-lime-500/10 rounded-full blur-3xl pointer-events-none" />
-            </div>
+            <div className="mx-auto max-w-7xl relative z-10">
+                <div className="flex flex-col items-center justify-center gap-16">
+                    {/* Header: team-02 structure */}
+                    <motion.div
+                        initial={{ y: -30, opacity: 0 }}
+                        whileInView={{ y: 0, opacity: 1 }}
+                        viewport={{ once: true }}
+                        transition={{
+                            duration: 0.7,
+                            ease: [0.21, 0.47, 0.32, 0.98],
+                        }}
+                        className="max-w-xl mx-auto flex flex-col items-center justify-center text-center gap-4"
+                    >
+                        {/* Team Badge */}
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[var(--line)] bg-[var(--chip)] text-xs font-mono text-[var(--chip-text)]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--green)]" aria-hidden="true" />
+                            <span>{t("landing.team.badge", "Capstone I, Group 12")}</span>
+                        </div>
 
-            <div className="relative z-10 mx-auto max-w-7xl">
-                {/* Header */}
-                <div className="mx-auto mb-14 flex max-w-4xl flex-col items-center px-4 text-center sm:px-6">
-                    {/* Icon Badge */}
-                    <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-500 text-zinc-950 shadow-lg shadow-lime-500/25">
-                        <Users size={24} aria-hidden="true" />
-                    </div>
-
-                    {/* Headline with Hand-drawn Vector Accent SVG */}
-                    <h2 className="relative mb-3 font-extrabold text-3xl sm:text-4xl md:text-5xl text-white tracking-tight">
-                        {t("landing.team.title", "Capstone Research Team")}
-                        <svg 
-                            className="absolute -top-3 -right-6 sm:-right-8 -z-10 w-20 sm:w-24 text-lime-400/30" 
-                            fill="currentColor" 
-                            height="86" 
-                            viewBox="0 0 108 86" 
-                            width="108" 
-                            xmlns="http://www.w3.org/2000/svg"
-                            aria-hidden="true"
-                        >
-                            <path 
-                                d="M38.8484 16.236L15 43.5793L78.2688 15L18.1218 71L93 34.1172L70.2047 65.2739" 
-                                stroke="currentColor" 
-                                strokeLinecap="round" 
-                                strokeLinejoin="round" 
-                                strokeWidth="28" 
-                            />
-                        </svg>
-                    </h2>
-
-                    <p className="max-w-2xl text-zinc-400 text-sm sm:text-base leading-relaxed">
-                        {t(
-                            "landing.team.subtitle",
-                            "Group 12 · Institute of Digital Technology at CADT. Six dedicated student researchers engineering the verified ground-truth dataset and annotation platform for Khmer OCR and LLM pre-training."
-                        )}
-                    </p>
-                </div>
-
-                {/* Horizontal Infinite Marquee Carousel */}
-                <div className="relative w-full overflow-hidden">
-                    {/* Left & Right Gradient Fade-out Overlays */}
-                    <div className="pointer-events-none absolute top-0 left-0 z-20 h-full w-20 sm:w-36 bg-gradient-to-r from-zinc-950 to-transparent" />
-                    <div className="pointer-events-none absolute top-0 right-0 z-20 h-full w-20 sm:w-36 bg-gradient-to-l from-zinc-950 to-transparent" />
-
-                    {/* Infinite Marquee Track with Pause on Hover */}
-                    <div className="flex animate-marquee-left gap-6 py-4">
-                        {marqueeList.map((member, idx) => (
-                            <div 
-                                className="group flex w-64 sm:w-72 shrink-0 flex-col select-none cursor-pointer" 
-                                key={`${member.id}-${idx}`}
+                        <div className="flex flex-col items-center justify-center gap-3">
+                            <h2
+                                id="team-heading"
+                                className="text-3xl md:text-5xl font-semibold text-[var(--ink)] tracking-tight"
                             >
-                                <div className="relative h-88 sm:h-96 w-full overflow-hidden rounded-2xl bg-zinc-900 border border-zinc-800 shadow-xl transition-all duration-300 group-hover:border-lime-500/50 group-hover:shadow-lime-500/10">
-                                    {/* Member Image in full color */}
-                                    <img 
-                                        alt={member.name} 
-                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none" 
+                                {t("landing.team.title", "Meet our team")}
+                            </h2>
+                            <p className="text-sm sm:text-base font-normal text-[var(--muted)] leading-relaxed max-w-[54ch]">
+                                {t(
+                                    "landing.team.subtitle",
+                                    "Six dedicated student researchers from the Institute of Digital Technology at CADT engineering the verified ground-truth dataset and annotation platform for Khmer OCR and LLM pre-training."
+                                )}
+                            </p>
+                        </div>
+                    </motion.div>
+
+                    {/* Team Grid: Responsive 3x2 matching 21st.dev team-02 pattern with hover-revealed socials */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 w-full">
+                        {teamMembers.map((member, index) => (
+                            <motion.div
+                                key={member.id}
+                                initial={{ y: 30, opacity: 0 }}
+                                whileInView={{ y: 0, opacity: 1 }}
+                                viewport={{ once: true }}
+                                transition={{
+                                    duration: 0.7,
+                                    delay: index * 0.08,
+                                    ease: [0.21, 0.47, 0.32, 0.98],
+                                }}
+                                className="group flex flex-col items-start gap-4"
+                            >
+                                {/* Photo Container with Hover Overlay */}
+                                <div className="relative w-full h-88 sm:h-96 rounded-2xl overflow-hidden bg-[var(--card)] border border-[var(--line)] shadow-sm">
+                                    <img
                                         src={member.image}
+                                        alt={member.name}
+                                        className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
                                         onError={(e) => {
-                                            e.currentTarget.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?fit=crop&w=400&h=500&q=80";
+                                            e.currentTarget.src =
+                                                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?fit=crop&w=400&h=500&q=80";
                                         }}
                                     />
 
-                                    {/* Top Student ID Pill Badge */}
-                                    <div className="absolute top-3 left-3 bg-zinc-950/80 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-bold text-lime-400 border border-zinc-700/60 shadow-sm">
+                                    {/* Student ID Badge */}
+                                    <div className="absolute top-3 left-3 bg-[var(--card)]/90 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono font-medium text-[var(--ink)] border border-[var(--line)] shadow-sm">
                                         IDTB{member.id}
                                     </div>
 
-                                    {/* Floating Bottom Card with Details */}
-                                    <div className="absolute bottom-3 inset-x-3 rounded-xl bg-zinc-950/85 backdrop-blur-md p-3.5 border border-zinc-800/80 transition-transform duration-300 group-hover:-translate-y-1">
-                                        <div className="flex items-center justify-between">
-                                            <h3 className="font-bold text-sm sm:text-base text-white group-hover:text-lime-400 transition-colors">
-                                                {member.name}
-                                            </h3>
-                                            <span className="text-[10px] font-semibold text-lime-400/90 bg-lime-500/10 px-2 py-0.5 rounded">
-                                                CADT
-                                            </span>
+                                    {/* Hover-revealed Social Links Overlay (team-02 pattern) */}
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-end p-4">
+                                        <div className="flex gap-2">
+                                            {member.socials.map((social, idx) => (
+                                                <a
+                                                    key={idx}
+                                                    href={social.link}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    aria-label={`${member.name} ${social.label}`}
+                                                    className="flex items-center justify-center w-9 h-9 bg-zinc-900/90 text-zinc-200 hover:text-[var(--brand-active)] hover:bg-[var(--brand)] border border-white/10 rounded-full transition-all duration-200 shadow-md"
+                                                >
+                                                    {social.icon}
+                                                </a>
+                                            ))}
                                         </div>
-                                        <p className="text-zinc-400 text-xs mt-1">
-                                            {member.role}
-                                        </p>
                                     </div>
                                 </div>
-                            </div>
+
+                                {/* Details */}
+                                <div className="flex flex-col gap-1 w-full">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-lg font-medium text-[var(--ink)] group-hover:text-[var(--green)] transition-colors">
+                                            {member.name}
+                                        </h3>
+                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--chip)] text-[var(--chip-text)] border border-[var(--line)]">
+                                            CADT
+                                        </span>
+                                    </div>
+                                    <p className="text-sm font-normal text-[var(--muted)]">
+                                        {member.role}
+                                    </p>
+                                </div>
+                            </motion.div>
                         ))}
                     </div>
-                </div>
 
-                {/* Bottom Quote & Affiliation Callout from 21st.dev template */}
-                <div className="mx-auto mt-16 max-w-3xl px-6 text-center">
-                    <p className="mb-6 font-medium text-base sm:text-lg text-zinc-300 leading-relaxed italic">
-                        {t(
-                            "landing.team.quote",
-                            "\"Every verified character and image pair brings Cambodia's written literature closer to being computationally searchable, machine-readable, and ready for generative Khmer AI.\""
-                        )}
-                    </p>
-                    <div className="flex flex-col items-center gap-2">
-                        <div className="flex items-center gap-2">
-                            <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />
-                            <p className="font-semibold text-sm text-white">
+                    {/* Institutional Quote & Affiliation Callout */}
+                    <div className="mx-auto mt-6 max-w-3xl pt-10 border-t border-[var(--line)] text-center w-full">
+                        <blockquote className="mb-6 font-normal text-sm sm:text-base text-[var(--ink)] leading-relaxed italic max-w-[60ch] mx-auto opacity-90">
+                            {t(
+                                "landing.team.quote",
+                                "\"Every verified character and image pair brings Cambodia's written literature closer to being computationally searchable, machine-readable, and ready for generative Khmer AI.\""
+                            )}
+                        </blockquote>
+                        <div className="flex flex-col items-center gap-1.5">
+                            <p className="font-medium text-sm text-[var(--ink)]">
                                 {t("landing.team.capstoneGroup", "Capstone Group 12 · CADT")}
                             </p>
+                            <p className="text-xs text-[var(--muted)] font-mono">
+                                {t(
+                                    "landing.team.instituteLocation",
+                                    "Institute of Digital Technology · Phnom Penh, Cambodia"
+                                )}
+                            </p>
                         </div>
-                        <p className="text-xs text-zinc-400">
-                            {t("landing.team.instituteLocation", "Institute of Digital Technology · Phnom Penh, Cambodia")}
-                        </p>
                     </div>
                 </div>
-
             </div>
         </section>
     );
