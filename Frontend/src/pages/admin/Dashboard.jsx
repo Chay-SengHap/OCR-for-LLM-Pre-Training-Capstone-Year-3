@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Users, Layers, BarChart3, Download, LogOut, Bell,
   Plus, Search, Filter, AlertTriangle, CheckCircle2, X, Edit3, Trash2,
   Shield, ExternalLink, ArrowRight, UserCheck, UserX,
-  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2
+  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2, Upload
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -16,6 +16,7 @@ import { useTheme } from "../../context/ThemeContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useTranslation } from "react-i18next";
 import LanguageToggle from "../../components/LanguageToggle.jsx";
+import DatasetUploadTab from "./components/tabs/DatasetUploadTab.jsx";
 
 const DEFAULT_TOTAL_IMAGES = 6000;
 
@@ -711,6 +712,13 @@ export default function Dashboard() {
               <BarChart3 size={18} strokeWidth={2.2} />
               <span>{t('dashboard.statistics')}</span>
             </button>
+            <button
+              className={`nd-nav-btn ${activeTab === "dataset" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("dataset")}
+            >
+              <Upload size={18} strokeWidth={2.2} />
+              <span>{t('dashboard.uploadDataset')}</span>
+            </button>
           </nav>
           <div className="nd-sidebar-quick">
             <div className="nd-quick-card">
@@ -785,6 +793,7 @@ export default function Dashboard() {
                   {activeTab === "annotators" && t('dashboard.annotators')}
                   {activeTab === "assignments" && t('dashboard.imageRanges')}
                   {activeTab === "statistics" && t('dashboard.statistics')}
+                  {activeTab === "dataset" && t('dashboard.uploadDataset')}
                 </span>
               </div>
               <h1 className="nd-page-title">
@@ -792,6 +801,7 @@ export default function Dashboard() {
                 {activeTab === "annotators" && t('dashboard.annotatorsTitle')}
                 {activeTab === "assignments" && t('dashboard.assignmentsTitle')}
                 {activeTab === "statistics" && t('dashboard.statisticsTitle')}
+                {activeTab === "dataset" && t('dashboard.uploadDatasetTitle')}
               </h1>
             </div>
 
@@ -1752,6 +1762,18 @@ export default function Dashboard() {
               </section>
             </div>
           )}
+
+          {/* TAB 5: DATASET UPLOAD */}
+          {activeTab === "dataset" && (
+            <div className="nd-tab-pane">
+              <DatasetUploadTab
+                onDone={() => {
+                  setActiveTab("assignments");
+                  fetchBackendData();
+                }}
+              />
+            </div>
+          )}
         </main>
       </div>
 
@@ -2527,7 +2549,7 @@ const dualThemeStyles = `
 :root[data-lang="km"] .nd-root button,
 :root[data-lang="km"] .nd-root input,
 :root[data-lang="km"] .nd-root select {
-  font-family: 'Kantumruy Pro', 'Koh Santepheap', 'Battambang', system-ui, sans-serif !important;
+  font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, sans-serif !important;
 }
 
 /* Dark Theme */
@@ -2596,33 +2618,28 @@ const dualThemeStyles = `
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  padding: 24px 16px;
-  gap: 20px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  padding: 16px 14px;
+  gap: 12px;
+  overflow: hidden;
   box-sizing: border-box;
   transition: all 0.25s ease;
 }
 
 /* Custom Sleek Scrollbars */
-.nd-sidebar::-webkit-scrollbar,
 .nd-content-area::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.nd-sidebar::-webkit-scrollbar-track,
 .nd-content-area::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.nd-sidebar::-webkit-scrollbar-thumb,
 .nd-content-area::-webkit-scrollbar-thumb {
   background: var(--border-color);
   border-radius: 9999px;
 }
 
-.nd-sidebar::-webkit-scrollbar-thumb:hover,
 .nd-content-area::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
@@ -2631,8 +2648,9 @@ const dualThemeStyles = `
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 10px 14px;
+  padding: 4px 8px 10px;
   border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
 }
 
 .nd-brand-icon {
@@ -2663,7 +2681,8 @@ const dualThemeStyles = `
 .nd-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .nd-nav-btn {
@@ -2704,6 +2723,7 @@ const dualThemeStyles = `
 
 .nd-sidebar-quick {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 .nd-quick-card {
@@ -2787,10 +2807,11 @@ const dualThemeStyles = `
 
 .nd-sidebar-footer {
   border-top: 1px solid var(--border-color);
-  padding-top: 14px;
+  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .nd-admin-profile {

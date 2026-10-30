@@ -9,6 +9,7 @@ import cookieParser from "cookie-parser";
 
 const app = express();
 const server = http.createServer(app);
+const PORT = process.env.PORT || 3000;
 
 // Initialize Socket.IO with CORS configured for Vite frontend
 const io = new SocketIOServer(server, {
@@ -29,6 +30,7 @@ io.on("connection", (socket) => {
   });
 });
 
+
 app.use(express.json());
 app.use(
   cors({
@@ -47,7 +49,7 @@ app.use("/api/admin", adminRouter);
 // Images
 app.use("/api/images", imageRoutes);
 
-server.listen(3000, () => {
+server.listen(PORT, () => {
   console.log("Server running on port 3000 (with Socket.IO enabled)");
 });
 // Nodemon reload trigger
