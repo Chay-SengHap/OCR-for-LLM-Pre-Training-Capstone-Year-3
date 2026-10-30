@@ -1,19 +1,26 @@
 import React, { useState, useRef, useCallback } from "react";
 import {
-  Upload, FileJson, CheckCircle2, AlertTriangle, X,
-  Loader2, CloudUpload, Database, ArrowRight, FolderOpen,
+  Upload, FileArchive, CheckCircle2, AlertTriangle, X,
+  Loader2, CloudUpload, Database, ArrowRight,
   RotateCcw, ChevronLeft, ChevronRight, FileImage
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import JSZip from "jszip";
 import api from "../../../../api.js";
 
-const BATCH_SIZE = 500;
+const BATCH_SIZE = 100;
 const VITE_BASE_URL = import.meta.env.VITE_BASE_URL || "http://localhost:3000";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-function parseJsonl(text) {
-  return text
-    .trim()
+function parseJsonlOrJson(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr)) return arr;
+    } catch (_) {}
+  }
+  return trimmed
     .split("\n")
     .filter(Boolean)
     .map((line) => {
@@ -27,13 +34,24 @@ function basename(p) {
   return (p || "").split("/").pop().split("\\").pop();
 }
 
+function getMimeType(filename) {
+  const ext = (filename.split(".").pop() || "").toLowerCase();
+  const map = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp"
+  };
+  return map[ext] || "image/png";
+}
+
 // ── sub-components ────────────────────────────────────────────────────────────
 function StepIndicator({ step, t }) {
   const steps = [
-    t ? t("datasetUpload.selectFiles") : "Select Files",
-    t ? t("datasetUpload.preview") : "Preview",
-    t ? t("datasetUpload.uploading") : "Upload",
-    t ? t("datasetUpload.done") : "Done"
+    t("datasetUpload.selectFiles"),
+    t("datasetUpload.preview"),
+    t("datasetUpload.uploading"),
+    t("datasetUpload.done")
   ];
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 32 }}>
@@ -73,7 +91,7 @@ function StepIndicator({ step, t }) {
   );
 }
 
-function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFiles, hint, count }) {
+function DropZone({ label, icon: Icon, accept, onFile, hint, selectedFile, isReading, t }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
@@ -81,7 +99,7 @@ function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFile
     e.preventDefault();
     setDragging(false);
     const files = Array.from(e.dataTransfer.files);
-    if (files.length) onFiles(files);
+    if (files.length > 0) onFile(files[0]);
   };
 
   return (
@@ -89,14 +107,16 @@ function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFile
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
-      onClick={() => inputRef.current?.click()}
+      onClick={() => {
+        if (!isReading) inputRef.current?.click();
+      }}
       style={{
-        border: `2px dashed ${dragging ? "var(--accent-violet, #A78BFA)" : count ? "var(--accent-lime, #84CC16)" : "var(--border-color, #E5E7EB)"}`,
+        border: `2px dashed ${dragging ? "var(--accent-violet, #A78BFA)" : selectedFile ? "var(--accent-lime, #84CC16)" : "var(--border-color, #E5E7EB)"}`,
         borderRadius: 12,
-        padding: "28px 24px",
+        padding: "36px 24px",
         textAlign: "center",
-        cursor: "pointer",
-        background: dragging ? "rgba(167,139,250,0.06)" : count ? "rgba(132,204,22,0.05)" : "var(--bg-card-subtle, #F9FAFB)",
+        cursor: isReading ? "wait" : "pointer",
+        background: dragging ? "rgba(167,139,250,0.06)" : selectedFile ? "rgba(132,204,22,0.05)" : "var(--bg-card-subtle, #F9FAFB)",
         transition: "all 0.2s",
         userSelect: "none",
       }}
@@ -105,25 +125,35 @@ function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFile
         ref={inputRef}
         type="file"
         accept={accept}
-        multiple={multiple}
-        {...(webkitdirectory ? { webkitdirectory: "", directory: "" } : {})}
         style={{ display: "none" }}
         onChange={(e) => {
           const files = Array.from(e.target.files || []);
-          if (files.length) onFiles(files);
+          if (files.length > 0) onFile(files[0]);
           e.target.value = "";
         }}
       />
-      <Icon size={28} style={{ color: count ? "var(--accent-lime, #84CC16)" : "var(--text-muted, #6B7280)", marginBottom: 8 }} />
-      {count ? (
-        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-main)" }}>
-          {count.toLocaleString()} {label.includes("jsonl") ? "entries" : "image files"} selected ✓
+      {isReading ? (
+        <div>
+          <Loader2 size={32} className="db-spinning" style={{ color: "var(--accent-lime, #84CC16)", margin: "0 auto 10px" }} />
+          <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-main)" }}>
+            {t("datasetUpload.readingZip")}
+          </div>
+          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("datasetUpload.readingZipHint")}</span>
         </div>
       ) : (
-        <div style={{ fontWeight: 500, fontSize: 13, color: "var(--text-muted)" }}>
-          {label}<br />
-          <span style={{ fontSize: 11 }}>{hint}</span>
-        </div>
+        <>
+          <Icon size={32} style={{ color: selectedFile ? "var(--accent-lime, #84CC16)" : "var(--text-muted, #6B7280)", margin: "0 auto 10px" }} />
+          {selectedFile ? (
+            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-main)" }}>
+              {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(1)} MB) ✓
+            </div>
+          ) : (
+            <div style={{ fontWeight: 500, fontSize: 13, color: "var(--text-muted)" }}>
+              {label}<br />
+              <span style={{ fontSize: 11 }}>{hint}</span>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -132,21 +162,25 @@ function DropZone({ label, icon: Icon, accept, multiple, webkitdirectory, onFile
 // ── main component ────────────────────────────────────────────────────────────
 export default function DatasetUploadTab({ onDone }) {
   const { t } = useTranslation();
-  const [step, setStep]             = useState(1);
+  const [step, setStep] = useState(1);
 
-  // Step 1
-  const [imageFiles, setImageFiles]   = useState([]);
-  const [jsonlEntries, setJsonlEntries] = useState([]);
-  const [jsonlError, setJsonlError]   = useState("");
+  // Step 1: ZIP Archive & Parsing
+  const [zipFile, setZipFile] = useState(null);
+  const [zipInstance, setZipInstance] = useState(null);
+  const [isReadingZip, setIsReadingZip] = useState(false);
+  const [zipError, setZipError] = useState("");
+  const [foundLabelFile, setFoundLabelFile] = useState("");
+  const [imageEntryNames, setImageEntryNames] = useState([]);
+  const [jsonEntries, setJsonEntries] = useState([]);
 
-  // Step 2 — preview
-  const [matched, setMatched]         = useState([]);
-  const [unmatched, setUnmatched]     = useState([]);
+  // Step 2: preview
+  const [matched, setMatched] = useState([]);
+  const [unmatched, setUnmatched] = useState([]);
   const [previewPage, setPreviewPage] = useState(1);
   const PREVIEW_PAGE_SIZE = 20;
 
-  // Step 3 — upload progress
-  const [sessionId, setSessionId]         = useState(null);
+  // Step 3: upload progress
+  const [sessionId, setSessionId] = useState(null);
   const [progressTotal, setProgressTotal] = useState(0);
   const [progressDone, setProgressDone]   = useState(0);
   const [progressUploaded, setProgressUploaded] = useState(0);
@@ -155,51 +189,100 @@ export default function DatasetUploadTab({ onDone }) {
   const [currentFile, setCurrentFile]     = useState("");
   const [uploadError, setUploadError]     = useState("");
 
-  // Step 4 — summary
+  // Step 4: summary
   const [summary, setSummary] = useState(null);
 
-  // ── Step 1: parse JSONL ─────────────────────────────────────────────────────
-  const handleJsonlFiles = useCallback((files) => {
-    const file = files[0];
+  // ── Step 1: Parse ZIP central directory lazily ──────────────────────────────
+  const handleZipFile = useCallback(async (file) => {
     if (!file) return;
-    if (!file.name.endsWith(".jsonl")) {
-      setJsonlError("Please select a valid .jsonl file.");
+    if (!file.name.toLowerCase().endsWith(".zip")) {
+      setZipError("Please select a valid .zip file containing images and JSON/JSONL.");
       return;
     }
-    setJsonlError("");
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const entries = parseJsonl(e.target.result);
-      setJsonlEntries(entries);
-    };
-    reader.readAsText(file, "utf-8");
+
+    setZipError("");
+    setIsReadingZip(true);
+    setZipFile(file);
+
+    try {
+      const zip = new JSZip();
+      const loadedZip = await zip.loadAsync(file);
+      setZipInstance(loadedZip);
+
+      const allPaths = Object.keys(loadedZip.files);
+
+      const labelPath = allPaths.find((p) => {
+        const lower = p.toLowerCase();
+        return !p.startsWith("__MACOSX") && (lower.endsWith(".jsonl") || lower.endsWith(".json"));
+      });
+
+      if (!labelPath) {
+        throw new Error("No .json or .jsonl label file was found inside this ZIP archive.");
+      }
+      setFoundLabelFile(basename(labelPath));
+
+      const labelText = await loadedZip.files[labelPath].async("text");
+      const entries = parseJsonlOrJson(labelText);
+      if (!entries.length) {
+        throw new Error(`Found ${basename(labelPath)}, but it contained no valid label records.`);
+      }
+      setJsonEntries(entries);
+
+      const imgPaths = allPaths.filter((p) => {
+        if (p.startsWith("__MACOSX") || loadedZip.files[p].dir) return false;
+        return /\.(png|jpg|jpeg|webp)$/i.test(p);
+      });
+
+      if (!imgPaths.length) {
+        throw new Error("No images (.png, .jpg, .jpeg, .webp) were found inside this ZIP archive.");
+      }
+      setImageEntryNames(imgPaths);
+    } catch (err) {
+      console.error("ZIP reading error:", err);
+      setZipError(err.message || "Failed to read ZIP file.");
+      setZipInstance(null);
+      setZipFile(null);
+    } finally {
+      setIsReadingZip(false);
+    }
   }, []);
 
-  const handleImageFiles = useCallback((files) => {
-    const imgs = files.filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f.name));
-    setImageFiles(imgs);
-  }, []);
-
-  // ── Step 2: match images to JSONL ──────────────────────────────────────────
+  // ── Step 2: Match entries ──────────────────────────────────────────────────
   const handlePreview = () => {
+    if (!zipInstance || !imageEntryNames.length || !jsonEntries.length) return;
+
     const labelMap = new Map();
-    for (const entry of jsonlEntries) {
+    for (const entry of jsonEntries) {
       const fn = basename(entry.path || entry.filename || "");
       if (fn) labelMap.set(fn, entry);
     }
-    const m = [], um = [];
-    for (const f of imageFiles) {
-      if (labelMap.has(f.name)) m.push({ file: f, label: labelMap.get(f.name) });
-      else um.push(f);
+
+    const m = [];
+    const um = [];
+
+    for (const zipPath of imageEntryNames) {
+      const fileName = basename(zipPath);
+      if (labelMap.has(fileName)) {
+        m.push({
+          zipPath,
+          fileName,
+          label: labelMap.get(fileName),
+        });
+      } else {
+        um.push({ zipPath, fileName });
+      }
     }
+
     setMatched(m);
     setUnmatched(um);
     setPreviewPage(1);
     setStep(2);
   };
 
-  // ── Step 3: start upload ────────────────────────────────────────────────────
+  // ── Step 3: Lazy Batch Upload (Decompress on-the-fly) ───────────────────────
   const handleUpload = async () => {
+    if (!zipInstance || !matched.length) return;
+
     const sid = crypto.randomUUID();
     setSessionId(sid);
     setProgressTotal(matched.length);
@@ -211,7 +294,6 @@ export default function DatasetUploadTab({ onDone }) {
     setUploadError("");
     setStep(3);
 
-    // 1. Open SSE connection for live progress
     const evtSource = new EventSource(
       `${VITE_BASE_URL}/api/admin/upload-dataset/progress/${sid}`,
       { withCredentials: true }
@@ -244,9 +326,8 @@ export default function DatasetUploadTab({ onDone }) {
       setUploadError("Connection to progress stream lost. The upload may still be running in the background.");
     };
 
-    // 2. Build full labels JSON once (sent with every batch)
     const labelsJson = JSON.stringify(
-      jsonlEntries.map((e) => ({
+      jsonEntries.map((e) => ({
         path: e.path || "",
         book_id: e.book_id || "unknown",
         content: e.content || "",
@@ -255,26 +336,31 @@ export default function DatasetUploadTab({ onDone }) {
 
     const totalBatches = Math.ceil(matched.length / BATCH_SIZE);
 
-    // 3. Send batches sequentially
     for (let i = 0; i < totalBatches; i++) {
-      const batch = matched.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+      const batchItems = matched.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
       const form = new FormData();
       form.append("sessionId", sid);
       form.append("batchIndex", String(i));
       form.append("totalBatches", String(totalBatches));
       form.append("totalFiles", String(matched.length));
       form.append("labels", labelsJson);
-      for (const { file } of batch) {
-        form.append("images", file, file.name);
+
+      for (const item of batchItems) {
+        const zipEntry = zipInstance.files[item.zipPath];
+        if (zipEntry) {
+          const blob = await zipEntry.async("blob");
+          const mime = getMimeType(item.fileName);
+          const file = new File([blob], item.fileName, { type: mime });
+          form.append("images", file, item.fileName);
+        }
       }
 
       try {
         const resp = await api.post("/admin/upload-dataset", form, {
           headers: { "Content-Type": "multipart/form-data" },
-          timeout: 10 * 60 * 1000, // 10 min timeout per batch
+          timeout: 10 * 60 * 1000,
         });
 
-        // Fallback: if backend returns isDone in HTTP response
         if (resp.data?.isDone) {
           setSummary({
             uploaded: resp.data.uploaded ?? 0,
@@ -295,9 +381,13 @@ export default function DatasetUploadTab({ onDone }) {
   // ── Reset ───────────────────────────────────────────────────────────────────
   const handleReset = () => {
     setStep(1);
-    setImageFiles([]);
-    setJsonlEntries([]);
-    setJsonlError("");
+    setZipFile(null);
+    setZipInstance(null);
+    setIsReadingZip(false);
+    setZipError("");
+    setFoundLabelFile("");
+    setImageEntryNames([]);
+    setJsonEntries([]);
     setMatched([]);
     setUnmatched([]);
     setSessionId(null);
@@ -320,57 +410,50 @@ export default function DatasetUploadTab({ onDone }) {
     <div style={{ maxWidth: 860, margin: "0 auto" }}>
       <StepIndicator step={step} t={t} />
 
-      {/* ─ STEP 1: SELECT FILES ─────────────────────────────────────────── */}
+      {/* ─ STEP 1: SELECT ZIP FILE ──────────────────────────────────────── */}
       {step === 1 && (
         <div className="nd-card" style={{ padding: "32px 36px" }}>
           <div style={{ marginBottom: 24 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.selectFiles")}</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.zipTitle")}</h2>
             <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Select the folder of images and the accompanying <code>.jsonl</code> label file.
-              The JSONL file must have one entry per line with <code>path</code>, <code>book_id</code>, and <code>content</code> fields.
+              {t("datasetUpload.zipDesc")}
             </p>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <DropZone
-              label={t("datasetUpload.dropImages")}
-              icon={FolderOpen}
-              multiple
-              webkitdirectory
-              onFiles={handleImageFiles}
-              hint={t("datasetUpload.dropImagesHint")}
-              count={imageFiles.length}
-            />
-
-            <DropZone
-              label={t("datasetUpload.dropJsonl")}
-              icon={FileJson}
-              accept=".jsonl"
-              onFiles={handleJsonlFiles}
-              hint={t("datasetUpload.dropJsonlHint")}
-              count={jsonlEntries.length}
+              label={t("datasetUpload.dropZip")}
+              icon={FileArchive}
+              accept=".zip,application/zip"
+              onFile={handleZipFile}
+              hint={t("datasetUpload.dropZipHint")}
+              selectedFile={zipFile}
+              isReading={isReadingZip}
+              t={t}
             />
           </div>
 
-          {jsonlError && (
-            <div style={{ marginTop: 12, padding: "10px 14px", borderRadius: 8, background: "rgba(239,68,68,0.08)", color: "#EF4444", fontSize: 13, display: "flex", gap: 8, alignItems: "center" }}>
-              <AlertTriangle size={15} /> {jsonlError}
+          {zipError && (
+            <div style={{ marginTop: 14, padding: "10px 14px", borderRadius: 8, background: "rgba(239,68,68,0.08)", color: "#EF4444", fontSize: 13, display: "flex", gap: 8, alignItems: "center" }}>
+              <AlertTriangle size={15} /> {zipError}
             </div>
           )}
 
-          {imageFiles.length > 0 && jsonlEntries.length > 0 && (
-            <div style={{ marginTop: 8, padding: "10px 14px", borderRadius: 8, background: "rgba(132,204,22,0.08)", fontSize: 13, color: "var(--text-main)", display: "flex", gap: 8, alignItems: "center" }}>
-              <CheckCircle2 size={15} style={{ color: "var(--accent-lime, #84CC16)" }} />
-              {imageFiles.length.toLocaleString()} images · {jsonlEntries.length.toLocaleString()} label entries ready
+          {imageEntryNames.length > 0 && jsonEntries.length > 0 && (
+            <div style={{ marginTop: 14, padding: "12px 16px", borderRadius: 8, background: "rgba(132,204,22,0.08)", fontSize: 13, color: "var(--text-main)", display: "flex", gap: 10, alignItems: "center" }}>
+              <CheckCircle2 size={16} style={{ color: "var(--accent-lime, #84CC16)", flexShrink: 0 }} />
+              <div>
+                <strong>{imageEntryNames.length.toLocaleString()} images</strong> and <strong>{jsonEntries.length.toLocaleString()} label records</strong> detected in <code>{foundLabelFile}</code>.
+              </div>
             </div>
           )}
 
           <div style={{ marginTop: 24, display: "flex", justifyContent: "flex-end" }}>
             <button
               className="nd-btn-primary"
-              disabled={imageFiles.length === 0 || jsonlEntries.length === 0}
+              disabled={imageEntryNames.length === 0 || jsonEntries.length === 0 || isReadingZip}
               onClick={handlePreview}
-              style={{ opacity: imageFiles.length === 0 || jsonlEntries.length === 0 ? 0.45 : 1 }}
+              style={{ opacity: imageEntryNames.length === 0 || jsonEntries.length === 0 || isReadingZip ? 0.45 : 1 }}
             >
               {t("datasetUpload.previewValidate")} <ArrowRight size={15} />
             </button>
@@ -384,12 +467,12 @@ export default function DatasetUploadTab({ onDone }) {
           <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
             <div style={{ flex: 1, padding: "14px 18px", borderRadius: 10, background: "rgba(132,204,22,0.08)", border: "1px solid rgba(132,204,22,0.2)" }}>
               <div style={{ fontSize: 22, fontWeight: 700, color: "var(--accent-lime, #84CC16)" }}>{matched.length.toLocaleString()}</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>✅ Matched images (will upload)</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>✅ {t("datasetUpload.matchedImages")}</div>
             </div>
             {unmatched.length > 0 && (
               <div style={{ flex: 1, padding: "14px 18px", borderRadius: 10, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)" }}>
                 <div style={{ fontSize: 22, fontWeight: 700, color: "#F59E0B" }}>{unmatched.length.toLocaleString()}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>⚠️ No JSONL match (will skip)</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>⚠️ {t("datasetUpload.unmatchedImages")}</div>
               </div>
             )}
           </div>
@@ -397,8 +480,8 @@ export default function DatasetUploadTab({ onDone }) {
           {unmatched.length > 0 && (
             <div style={{ marginBottom: 16, padding: "10px 14px", borderRadius: 8, background: "rgba(245,158,11,0.07)", fontSize: 12, color: "var(--text-muted)", border: "1px solid rgba(245,158,11,0.2)" }}>
               <AlertTriangle size={13} style={{ display: "inline", marginRight: 6, color: "#F59E0B" }} />
-              These {unmatched.length} images have no matching JSONL entry and will be skipped:{" "}
-              <span style={{ fontFamily: "monospace" }}>{unmatched.slice(0, 5).map(f => f.name).join(", ")}{unmatched.length > 5 ? ` +${unmatched.length - 5} more` : ""}</span>
+              {t("datasetUpload.unmatchedWarning", { count: unmatched.length })}{" "}
+              <span style={{ fontFamily: "monospace" }}>{unmatched.slice(0, 5).map(f => f.fileName).join(", ")}{unmatched.length > 5 ? ` +${unmatched.length - 5} more` : ""}</span>
             </div>
           )}
 
@@ -406,18 +489,18 @@ export default function DatasetUploadTab({ onDone }) {
             <table className="nd-table" style={{ fontSize: 12 }}>
               <thead>
                 <tr>
-                  <th><FileImage size={12} style={{ display: "inline", marginRight: 4 }} />Filename</th>
-                  <th>Book ID</th>
-                  <th>Content Preview</th>
+                  <th><FileImage size={12} style={{ display: "inline", marginRight: 4 }} />{t("datasetUpload.colFilename")}</th>
+                  <th>{t("datasetUpload.colBookId")}</th>
+                  <th>{t("datasetUpload.colContent")}</th>
                 </tr>
               </thead>
               <tbody>
-                {previewSlice.map(({ file, label }, idx) => (
+                {previewSlice.map(({ fileName, label }, idx) => (
                   <tr key={idx}>
-                    <td style={{ fontFamily: "monospace", fontSize: 11 }}>{file.name}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: 11 }}>{fileName}</td>
                     <td style={{ fontSize: 11 }}>{label.book_id || "—"}</td>
                     <td style={{ maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, color: "var(--text-muted)" }}>
-                      {label.content ? label.content.slice(0, 80) + (label.content.length > 80 ? "…" : "") : <em>empty</em>}
+                      {label.content ? label.content.slice(0, 80) + (label.content.length > 80 ? "…" : "") : <em>{t("datasetUpload.emptyContent")}</em>}
                     </td>
                   </tr>
                 ))}
@@ -431,22 +514,21 @@ export default function DatasetUploadTab({ onDone }) {
               <button className="nd-btn-outline" disabled={previewPage === 1} onClick={() => setPreviewPage(p => p - 1)} style={{ padding: "4px 10px" }}>
                 <ChevronLeft size={14} />
               </button>
-              <span style={{ color: "var(--text-muted)" }}>Page {previewPage} / {totalPreviewPages}</span>
+              <span style={{ color: "var(--text-muted)" }}>{t("datasetUpload.page", { current: previewPage, total: totalPreviewPages })}</span>
               <button className="nd-btn-outline" disabled={previewPage === totalPreviewPages} onClick={() => setPreviewPage(p => p + 1)} style={{ padding: "4px 10px" }}>
                 <ChevronRight size={14} />
               </button>
             </div>
           )}
 
-          <div style={{ display: "flex", gap: 10, justifyContent: "space-between" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: 20 }}>
             <button className="nd-btn-outline" onClick={() => setStep(1)}>
-              <ChevronLeft size={15} /> Back
+              <RotateCcw size={14} /> {t("datasetUpload.back")}
             </button>
             <button
               className="nd-btn-primary"
               disabled={matched.length === 0}
               onClick={handleUpload}
-              style={{ opacity: matched.length === 0 ? 0.45 : 1 }}
             >
               <CloudUpload size={15} />
               {t("datasetUpload.uploadAction", { count: matched.length.toLocaleString() })}
@@ -455,48 +537,45 @@ export default function DatasetUploadTab({ onDone }) {
         </div>
       )}
 
-      {/* ─ STEP 3: UPLOADING ────────────────────────────────────────────── */}
+      {/* ─ STEP 3: UPLOADING (SSE Live Progress) ─────────────────────────── */}
       {step === 3 && (
-        <div className="nd-card" style={{ padding: "40px 36px", textAlign: "center" }}>
-          <CloudUpload size={40} style={{ color: "var(--accent-violet, #A78BFA)", marginBottom: 16, animation: "ndSpin 3s linear infinite" }} />
-          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.uploadingTitle")}</h2>
+        <div className="nd-card" style={{ padding: "36px 36px", textAlign: "center" }}>
+          <div style={{ display: "inline-flex", padding: 14, borderRadius: 16, background: "rgba(167,139,250,0.1)", marginBottom: 16 }}>
+            <CloudUpload size={32} style={{ color: "var(--accent-violet, #A78BFA)" }} />
+          </div>
+          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{t("datasetUpload.uploadingTitle")}</h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 28 }}>
             {t("datasetUpload.doNotClose")}
           </p>
 
           {/* Progress bar */}
-          <div style={{ width: "100%", height: 8, borderRadius: 99, background: "var(--border-color)", overflow: "hidden", marginBottom: 10 }}>
+          <div style={{ height: 10, borderRadius: 5, background: "var(--border-color)", overflow: "hidden", marginBottom: 12 }}>
             <div style={{
-              height: "100%", borderRadius: 99,
-              background: "linear-gradient(90deg, var(--accent-violet, #A78BFA), var(--accent-lime, #84CC16))",
-              width: `${pct}%`, transition: "width 0.4s ease",
+              height: "100%",
+              width: `${pct}%`,
+              background: "linear-gradient(90deg, var(--accent-lime, #84CC16), var(--accent-violet, #A78BFA))",
+              transition: "width 0.3s ease",
+              borderRadius: 5,
             }} />
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--text-muted)", marginBottom: 24 }}>
-            <span>{progressDone.toLocaleString()} / {progressTotal.toLocaleString()} processed</span>
-            <span>{pct}%</span>
+            <span>{t("datasetUpload.completedPct", { pct })}</span>
+            <span>{t("datasetUpload.completedImages", { done: progressDone.toLocaleString(), total: progressTotal.toLocaleString() })}</span>
+          </div>
+
+          {/* Sub-counters */}
+          <div style={{ display: "flex", justifyContent: "center", gap: 20, fontSize: 12, marginBottom: 24 }}>
+            <span style={{ color: "var(--accent-lime, #84CC16)" }}>{t("datasetUpload.statUploaded", { count: progressUploaded.toLocaleString() })}</span>
+            <span style={{ color: "var(--text-muted)" }}>{t("datasetUpload.statSkipped", { count: progressSkipped.toLocaleString() })}</span>
+            {progressFailed > 0 && <span style={{ color: "#EF4444" }}>{t("datasetUpload.statFailed", { count: progressFailed.toLocaleString() })}</span>}
           </div>
 
           {currentFile && (
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 20, fontFamily: "monospace" }}>
-              Processing: {currentFile}
+            <div style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 400, margin: "0 auto" }}>
+              {t("datasetUpload.processingFile", { file: currentFile })}
             </div>
           )}
-
-          <div style={{ display: "flex", justifyContent: "center", gap: 24, fontSize: 13 }}>
-            <div style={{ color: "var(--accent-lime, #84CC16)" }}>
-              <strong>{progressUploaded.toLocaleString()}</strong> uploaded
-            </div>
-            <div style={{ color: "var(--text-muted)" }}>
-              <strong>{progressSkipped.toLocaleString()}</strong> skipped
-            </div>
-            {progressFailed > 0 && (
-              <div style={{ color: "#EF4444" }}>
-                <strong>{progressFailed.toLocaleString()}</strong> failed
-              </div>
-            )}
-          </div>
 
           {uploadError && (
             <div style={{ marginTop: 20 }}>
@@ -505,7 +584,7 @@ export default function DatasetUploadTab({ onDone }) {
                 {uploadError}
               </div>
               <button className="nd-btn-outline" onClick={() => setStep(2)}>
-                <RotateCcw size={14} /> Back to Preview
+                <RotateCcw size={14} /> {t("datasetUpload.backToPreview")}
               </button>
             </div>
           )}
@@ -518,23 +597,22 @@ export default function DatasetUploadTab({ onDone }) {
           <CheckCircle2 size={48} style={{ color: "var(--accent-lime, #84CC16)", marginBottom: 16 }} />
           <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>{t("datasetUpload.uploadComplete")}</h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 28 }}>
-            Images are now stored in Cloudflare R2 and registered in the database.
-            You can now assign image ranges to annotators.
+            {t("datasetUpload.r2StoredDesc")}
           </p>
 
           <div style={{ display: "flex", justifyContent: "center", gap: 24, marginBottom: 32 }}>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 28, fontWeight: 700, color: "var(--accent-lime, #84CC16)" }}>{summary.uploaded.toLocaleString()}</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Uploaded</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("datasetUpload.uploadedLabel")}</div>
             </div>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-muted)" }}>{summary.skipped.toLocaleString()}</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Already existed (skipped)</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("datasetUpload.skippedLabel")}</div>
             </div>
             {summary.failed > 0 && (
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 28, fontWeight: 700, color: "#EF4444" }}>{summary.failed.toLocaleString()}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Failed</div>
+                <div style={{ fontSize: 12, color: "#EF4444" }}>{t("datasetUpload.failedLabel")}</div>
               </div>
             )}
           </div>

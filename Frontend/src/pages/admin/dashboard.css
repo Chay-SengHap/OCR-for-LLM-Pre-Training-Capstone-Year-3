@@ -81,8 +81,8 @@
   border-right: 1px solid var(--border);
   transition: width 0.2s ease;
   position: relative;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
+  height: 100%;
   z-index: 10;
 }
 
@@ -117,6 +117,7 @@
   padding: 20px 18px 16px;
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
 }
 
 .db-brand-icon {
@@ -153,6 +154,14 @@
   gap: 2px;
   position: relative;
   z-index: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  scrollbar-width: none;
+}
+
+.db-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .db-nav-btn {
@@ -210,6 +219,7 @@
   border: 1px solid var(--border);
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
 }
 
 /* ---------- Sidebar Footer ---------- */
@@ -219,6 +229,7 @@
   border-top: 1px solid var(--border);
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
 }
 
 /* ---------- Main Content ---------- */
@@ -1088,19 +1099,16 @@
 
 /* ---------- Scrollbar ---------- */
 .db-main::-webkit-scrollbar,
-.db-sidebar::-webkit-scrollbar,
 .db-terminal::-webkit-scrollbar {
   width: 6px;
 }
 
 .db-main::-webkit-scrollbar-track,
-.db-sidebar::-webkit-scrollbar-track,
 .db-terminal::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.db-main::-webkit-scrollbar-thumb,
-.db-sidebar::-webkit-scrollbar-thumb {
+.db-main::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 3px;
 }
