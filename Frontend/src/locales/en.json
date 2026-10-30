@@ -12,7 +12,8 @@
     "lightMode": "Light Mode",
     "darkMode": "Dark Mode",
     "success": "Success",
-    "error": "Error"
+    "error": "Error",
+    "back": "Back"
   },
   "login": {
     "badge": "Khmer OCR Platform Annotation Tool",
@@ -219,5 +220,124 @@
     "toastNewTasks": "New review tasks assigned to you!",
     "toastFailedApprove": "Failed to approve image: {{error}}",
     "toastFailedRevision": "Failed to submit revision request: {{error}}"
+  },
+  "landing": {
+    "nav": {
+      "brand": "Khmer OCR",
+      "brandSub": "Capstone Platform",
+      "overview": "Overview",
+      "whyWeDoIt": "Why We Do It",
+      "team": "Team",
+      "features": "Features",
+      "reviews": "Reviews",
+      "contact": "Contact",
+      "loginWorkspace": "Log in / Workspace →"
+    },
+    "hero": {
+      "badge": "OCR for Khmer LLM Pre-Training",
+      "subBadge": "Capstone I · Group 12",
+      "titlePrefix": "Bringing Printed",
+      "titleHighlight": "Khmer Text",
+      "titleSuffix": "into the Digital AI Future",
+      "subtitle": "A collaborative web annotation platform for verifying and correcting historical and contemporary Khmer document images against pre-filled text — building verified ground truth for Khmer OCR and Large Language Models.",
+      "launchWorkspace": "Launch Workspace",
+      "exploreWorkflow": "Explore Workflow"
+    },
+    "whyWeDoIt": {
+      "badge": "WHY WE DO IT",
+      "title": "Making Khmer Documents",
+      "titleHighlight": "Machine-Readable.",
+      "description": "Khmer is a low-resource language, and clean Khmer text is hard to find. Much of our literature and cultural knowledge exists only in printed books and physical archives where machines cannot use it. By building a verified ground-truth dataset, we help make printed Khmer literature searchable, reduce errors in Khmer language AI, and give researchers clean data for future fine-tuning and LLM pre-training.",
+      "viewFeatures": "Explore Key Features",
+      "stat1Title": "Verified Text & Image Pairs",
+      "stat1Desc": "High-resolution scans checked by trained human annotators.",
+      "stat2Title": "Character Accuracy (CER)",
+      "stat2Desc": "Rigorous double-pass review eliminating typographical errors.",
+      "stat3Title": "Standardized UTF-8 Export",
+      "stat3Desc": "Ready-to-train JSONL format compatible with HuggingFace & PyTorch."
+    },
+    "team": {
+      "badge": "RESEARCH TEAM",
+      "title": "Capstone Research Team",
+      "subtitle": "Group 12 · Institute of Digital Technology at CADT. Six dedicated student researchers engineering the verified ground-truth dataset and annotation platform for Khmer OCR and LLM pre-training.",
+      "quote": "\"Every verified character and image pair brings Cambodia's written literature closer to being computationally searchable, machine-readable, and ready for generative Khmer AI.\"",
+      "capstoneGroup": "Capstone Group 12 · CADT",
+      "instituteLocation": "Institute of Digital Technology · Phnom Penh, Cambodia",
+      "members": {
+        "senghap": {
+          "name": "Chay Senghap",
+          "role": "Team Lead & Full-Stack"
+        },
+        "srongchhay": {
+          "name": "Ly Srongchhay",
+          "role": "Frontend & Annotation UI"
+        },
+        "sorayuth": {
+          "name": "Roth Sorayuth",
+          "role": "Backend & Data Pipeline"
+        },
+        "sreyka": {
+          "name": "Heng Sreyka",
+          "role": "Quality Reviewer & Testing"
+        },
+        "veasna": {
+          "name": "Chan Veasna",
+          "role": "OCR Inference & Processing"
+        },
+        "kimsorng": {
+          "name": "Sarong Kimsorng",
+          "role": "Dataset Curation & Validation"
+        }
+      }
+    },
+    "features": {
+      "badge": "WHY GROUND TRUTH MATTERS",
+      "title": "Built Specifically for the Nuances of Khmer Script",
+      "previewBadge": "Interactive Preview",
+      "previewDefault": "Annotation Preview",
+      "items": [
+        {
+          "title": "Verified Ground-Truth Dataset",
+          "description": "Every scanned page is paired with verified ground-truth text, ensuring zero hallucinations and high data fidelity for Khmer LLM pre-training."
+        },
+        {
+          "title": "Standardized JSONL Export",
+          "description": "Seamlessly export paired text and images formatted directly for modern vision-language models and OCR training pipelines."
+        },
+        {
+          "title": "Dual Review & Quality Control",
+          "description": "Integrated review loops between annotators and advisors guarantee that complex ligatures, subscripts, and vintage fonts are accurately transcribed."
+        },
+        {
+          "title": "Pre-Filled OCR Intelligence",
+          "description": "Annotators review intelligent pre-filled text rather than typing from scratch, multiplying dataset creation speed tenfold."
+        },
+        {
+          "title": "Collaborative Academic Team",
+          "description": "Built at the Institute of Digital Technology (CADT) by Capstone Group 12 to preserve printed Khmer cultural heritage."
+        }
+      ]
+    },
+    "footer": {
+      "brandTitle": "Khmer OCR Platform",
+      "brandSub": "OCR for LLM Pre-Training · Capstone Year 3",
+      "brandDesc": "A dedicated annotation platform empowering researchers and students to transcribe, verify, and preserve printed Khmer archives for LLM and Vision-Language Model pre-training.",
+      "cadtInstitute": "Institute of Digital Technology · CADT",
+      "colPlatform": "Platform",
+      "colResearch": "Research",
+      "colInstitute": "Institute",
+      "capstoneTeam": "Capstone Team",
+      "whyGroundTruth": "Why Ground-Truth",
+      "workspaceLogin": "Workspace Login",
+      "dataset": "Khmer OCR Dataset",
+      "qualityBenchmarks": "Quality Benchmarks",
+      "multiReview": "Multi-Review Pipeline",
+      "cadtEdu": "CADT Institute",
+      "studentTeam": "Student Team",
+      "annotationWorkspace": "Annotation Workspace",
+      "copyright": "© {{year}} Khmer OCR Platform · Capstone I, Group 12 · CADT. All Rights Reserved.",
+      "aboutUs": "Overview",
+      "ourTeam": "Our Team"
+    }
   }
 }
