@@ -32,9 +32,13 @@ i18n
   });
 
 // Keep document language and dir updated
-i18n.on('languageChanged', (lng) => {
-  document.documentElement.lang = lng;
-  document.documentElement.setAttribute('data-lang', lng);
-});
+const updateHtmlLang = (lng) => {
+  const resolved = lng || i18n.resolvedLanguage || i18n.language || 'en';
+  document.documentElement.lang = resolved;
+  document.documentElement.setAttribute('data-lang', resolved);
+};
+
+updateHtmlLang(i18n.resolvedLanguage || i18n.language);
+i18n.on('languageChanged', updateHtmlLang);
 
 export default i18n;

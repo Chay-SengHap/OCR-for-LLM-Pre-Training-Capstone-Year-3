@@ -16,6 +16,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
 import LanguageToggle from '../../components/LanguageToggle.jsx';
 import SidebarPagination from '../../components/SidebarPagination.jsx';
+import StructuredEditor from '../../components/StructuredEditor.jsx';
 import './Reviewer.css';
 
 // Map database annotation status to friendly UI badges (COMPLETED -> SAVED)
@@ -986,11 +987,10 @@ export default function Reviewer() {
 
                     {/* Transcribed text editor that expands to fill panel */}
                     <div className="rev-editor-wrap">
-                      <textarea
-                        className="rev-editor-textarea"
-                        style={{ fontSize: `${fontSize}px` }}
+                      <StructuredEditor
                         value={editedText}
-                        onChange={(e) => setEditedText(e.target.value)}
+                        onChange={setEditedText}
+                        fontSize={fontSize}
                         placeholder={t('reviewer.placeholderGroundTruth', 'Ground truth text...')}
                       />
                     </div>

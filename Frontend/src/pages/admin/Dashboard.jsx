@@ -2549,7 +2549,7 @@ const dualThemeStyles = `
 :root[data-lang="km"] .nd-root button,
 :root[data-lang="km"] .nd-root input,
 :root[data-lang="km"] .nd-root select {
-  font-family: 'Kantumruy Pro', 'Koh Santepheap', 'Battambang', system-ui, sans-serif !important;
+  font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, sans-serif !important;
 }
 
 /* Dark Theme */
@@ -2618,33 +2618,28 @@ const dualThemeStyles = `
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  padding: 24px 16px;
-  gap: 20px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  padding: 16px 14px;
+  gap: 12px;
+  overflow: hidden;
   box-sizing: border-box;
   transition: all 0.25s ease;
 }
 
 /* Custom Sleek Scrollbars */
-.nd-sidebar::-webkit-scrollbar,
 .nd-content-area::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.nd-sidebar::-webkit-scrollbar-track,
 .nd-content-area::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.nd-sidebar::-webkit-scrollbar-thumb,
 .nd-content-area::-webkit-scrollbar-thumb {
   background: var(--border-color);
   border-radius: 9999px;
 }
 
-.nd-sidebar::-webkit-scrollbar-thumb:hover,
 .nd-content-area::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
@@ -2653,8 +2648,9 @@ const dualThemeStyles = `
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 10px 14px;
+  padding: 4px 8px 10px;
   border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
 }
 
 .nd-brand-icon {
@@ -2685,7 +2681,8 @@ const dualThemeStyles = `
 .nd-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .nd-nav-btn {
@@ -2726,6 +2723,7 @@ const dualThemeStyles = `
 
 .nd-sidebar-quick {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 .nd-quick-card {
@@ -2809,10 +2807,11 @@ const dualThemeStyles = `
 
 .nd-sidebar-footer {
   border-top: 1px solid var(--border-color);
-  padding-top: 14px;
+  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .nd-admin-profile {

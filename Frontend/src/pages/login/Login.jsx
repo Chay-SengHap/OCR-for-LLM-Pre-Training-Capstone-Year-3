@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { ArrowLeft } from 'lucide-react';
 import api from '../../api.js';
 import { useAuth } from '../../context/AuthContext';
 import ThemeToggle from '../../components/ThemeToggle';
@@ -150,6 +151,19 @@ const Login = () => {
 
     return (
         <div className="login-page">
+            <div className="login-back-nav">
+                <button
+                    type="button"
+                    className="login-back-btn"
+                    onClick={() => navigate('/')}
+                    title={t('common.back', 'Back')}
+                    aria-label={t('common.back', 'Back')}
+                >
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    <span>{t('common.back', 'Back')}</span>
+                </button>
+            </div>
+
             <div className="login-controls">
                 <LanguageToggle />
                 <ThemeToggle />
