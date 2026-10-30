@@ -1080,7 +1080,7 @@ const StructuredEditor = ({ value, onChange, fontSize, placeholder, readOnly, ed
                 <div className="structured-stats-group">
                     {tableCount > 0 && (
                         <span className="structured-stat-chip table-chip">
-                            📊 {tableCount} {tableCount === 1 ? 'Table' : 'Tables'}
+                            {tableCount} {tableCount === 1 ? 'Table' : 'Tables'}
                         </span>
                     )}
                     {mathCount > 0 && (
