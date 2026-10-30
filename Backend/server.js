@@ -29,10 +29,7 @@ io.on("connection", (socket) => {
   });
 });
 
-// Simple health‑check endpoint
-app.get('/api/ping', (req, res) => {
-  res.json({ pong: true });
-});
+
 app.use(express.json());
 app.use(
   cors({

@@ -13,6 +13,13 @@
  *       • Instant live preview as you type
  *       • Keyboard shortcuts: Ctrl+Enter (Save), Esc (Cancel)
  *   - Full table parsing and rendering with editable cells and KaTeX support
+ *   - Full Table Row & Column Management:
+ *       • Insert Row Above / Below
+ *       • Delete Row
+ *       • Insert Column Left / Right
+ *       • Delete Column
+ *       • Quick Append Row & Column
+ *       • Delete Table
  *   - Seamless two-way serialization: edits always round-trip to original OCR format
  */
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
@@ -720,35 +727,160 @@ const EditableCell = ({ html, onChange, fontSize, readOnly }) => {
 };
 
 /**
- * A fully rendered, editable table block.
+ * A fully rendered, editable table block with complete row & column management.
  */
-const EditableTableBlock = ({ rows, onCellChange, fontSize, readOnly }) => {
+const EditableTableBlock = ({
+    rows,
+    onCellChange,
+    onAddRow,
+    onDeleteRow,
+    onAddColumn,
+    onDeleteColumn,
+    onDeleteTable,
+    fontSize,
+    readOnly,
+}) => {
     const maxCols = useMemo(() => Math.max(...rows.map((r) => r.length), 1), [rows]);
 
     return (
         <div className="structured-table-wrapper">
+            {/* Table Header Bar with Meta & Quick Actions */}
             <div className="structured-table-badge">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                <span>Table · {rows.length} rows × {maxCols} cols</span>
+                <div className="structured-table-badge-info">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                    <span>Table · {rows.length} rows × {maxCols} cols</span>
+                </div>
+                {!readOnly && (
+                    <div className="structured-table-actions">
+                        <button
+                            type="button"
+                            className="structured-table-btn"
+                            onClick={() => onAddRow(-1)}
+                            title="Add a new row at the bottom"
+                        >
+                            <span>+ Row</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="structured-table-btn"
+                            onClick={() => onAddColumn(-1)}
+                            title="Add a new column at the right"
+                        >
+                            <span>+ Col</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="structured-table-btn delete-table-btn"
+                            onClick={onDeleteTable}
+                            title="Delete this entire table"
+                        >
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            <span>Delete</span>
+                        </button>
+                    </div>
+                )}
             </div>
-            <table className="structured-table">
-                <tbody>
-                    {rows.map((cells, ri) => (
-                        <tr key={ri} className="structured-row">
-                            <td className="structured-row-num">{ri + 1}</td>
-                            {cells.map((cellHtml, ci) => (
-                                <EditableCell
-                                    key={`${ri}-${ci}`}
-                                    html={cellHtml}
-                                    onChange={(val) => onCellChange(ri, ci, val)}
-                                    fontSize={fontSize}
-                                    readOnly={readOnly}
-                                />
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+
+            {/* Scrollable Table View with Column and Row Controls */}
+            <div className="structured-table-scroll-container">
+                <table className="structured-table">
+                    {!readOnly && (
+                        <thead>
+                            <tr className="structured-table-col-header-row">
+                                <th className="structured-corner-cell">#</th>
+                                {Array.from({ length: maxCols }).map((_, ci) => (
+                                    <th key={`col-head-${ci}`} className="structured-col-header-cell">
+                                        <div className="structured-col-header-content">
+                                            <span className="structured-col-label">
+                                                {String.fromCharCode(65 + (ci % 26))}
+                                            </span>
+                                            <div className="structured-col-actions">
+                                                <button
+                                                    type="button"
+                                                    className="structured-mini-btn add-btn"
+                                                    onClick={() => onAddColumn(ci + 1)}
+                                                    title={`Insert column after ${String.fromCharCode(65 + (ci % 26))}`}
+                                                >
+                                                    +
+                                                </button>
+                                                {maxCols > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        className="structured-mini-btn del-btn"
+                                                        onClick={() => onDeleteColumn(ci)}
+                                                        title={`Delete column ${String.fromCharCode(65 + (ci % 26))}`}
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                    )}
+                    <tbody>
+                        {rows.map((cells, ri) => (
+                            <tr key={ri} className="structured-row">
+                                <td className="structured-row-num">
+                                    <div className="structured-row-num-content">
+                                        <span className="row-num-label">{ri + 1}</span>
+                                        {!readOnly && (
+                                            <div className="structured-row-actions">
+                                                <button
+                                                    type="button"
+                                                    className="structured-mini-btn add-btn"
+                                                    onClick={() => onAddRow(ri + 1)}
+                                                    title={`Insert row below row ${ri + 1}`}
+                                                >
+                                                    +
+                                                </button>
+                                                {rows.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        className="structured-mini-btn del-btn"
+                                                        onClick={() => onDeleteRow(ri)}
+                                                        title={`Delete row ${ri + 1}`}
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </td>
+                                {Array.from({ length: maxCols }).map((_, ci) => {
+                                    const cellHtml = cells[ci] !== undefined ? cells[ci] : '';
+                                    return (
+                                        <EditableCell
+                                            key={`${ri}-${ci}`}
+                                            html={cellHtml}
+                                            onChange={(val) => onCellChange(ri, ci, val)}
+                                            fontSize={fontSize}
+                                            readOnly={readOnly}
+                                        />
+                                    );
+                                })}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            {/* Bottom bar for quick row append */}
+            {!readOnly && (
+                <div className="structured-table-bottom-bar">
+                    <button
+                        type="button"
+                        className="structured-table-add-row-btn"
+                        onClick={() => onAddRow(-1)}
+                        title="Add a new empty row at the bottom"
+                    >
+                        <span>+ Add Row Below</span>
+                    </button>
+                </div>
+            )}
         </div>
     );
 };
@@ -797,9 +929,110 @@ const StructuredEditor = ({ value, onChange, fontSize, placeholder, readOnly, ed
                 const next = [...prev];
                 const tableBlock = { ...next[blockIndex] };
                 const newRows = tableBlock.rows.map((r) => [...r]);
+                if (!newRows[rowIndex]) return prev;
                 newRows[rowIndex][colIndex] = newHtml;
                 tableBlock.rows = newRows;
                 next[blockIndex] = tableBlock;
+                const raw = blocksToHtml(next);
+                onChange(raw);
+                return next;
+            });
+        },
+        [onChange],
+    );
+
+    /* ── Table Row & Column Management Handlers ── */
+
+    const handleAddRow = useCallback(
+        (blockIndex, atIndex = -1) => {
+            setBlocks((prev) => {
+                const next = [...prev];
+                const tableBlock = { ...next[blockIndex] };
+                const maxCols = Math.max(...tableBlock.rows.map((r) => r.length), 1);
+                const newEmptyRow = Array(maxCols).fill('');
+                const newRows = tableBlock.rows.map((r) => [...r]);
+                if (atIndex >= 0 && atIndex <= newRows.length) {
+                    newRows.splice(atIndex, 0, newEmptyRow);
+                } else {
+                    newRows.push(newEmptyRow);
+                }
+                tableBlock.rows = newRows;
+                next[blockIndex] = tableBlock;
+                const raw = blocksToHtml(next);
+                onChange(raw);
+                return next;
+            });
+        },
+        [onChange],
+    );
+
+    const handleDeleteRow = useCallback(
+        (blockIndex, rowIndex) => {
+            setBlocks((prev) => {
+                const next = [...prev];
+                const tableBlock = { ...next[blockIndex] };
+                if (tableBlock.rows.length <= 1) return prev; // Keep at least 1 row
+                const newRows = tableBlock.rows.filter((_, idx) => idx !== rowIndex).map((r) => [...r]);
+                tableBlock.rows = newRows;
+                next[blockIndex] = tableBlock;
+                const raw = blocksToHtml(next);
+                onChange(raw);
+                return next;
+            });
+        },
+        [onChange],
+    );
+
+    const handleAddColumn = useCallback(
+        (blockIndex, atColIndex = -1) => {
+            setBlocks((prev) => {
+                const next = [...prev];
+                const tableBlock = { ...next[blockIndex] };
+                const maxCols = Math.max(...tableBlock.rows.map((r) => r.length), 1);
+                const newRows = tableBlock.rows.map((row) => {
+                    const nextRow = Array.from({ length: maxCols }, (_, i) => row[i] || '');
+                    if (atColIndex >= 0 && atColIndex <= nextRow.length) {
+                        nextRow.splice(atColIndex, 0, '');
+                    } else {
+                        nextRow.push('');
+                    }
+                    return nextRow;
+                });
+                tableBlock.rows = newRows;
+                next[blockIndex] = tableBlock;
+                const raw = blocksToHtml(next);
+                onChange(raw);
+                return next;
+            });
+        },
+        [onChange],
+    );
+
+    const handleDeleteColumn = useCallback(
+        (blockIndex, colIndex) => {
+            setBlocks((prev) => {
+                const next = [...prev];
+                const tableBlock = { ...next[blockIndex] };
+                const maxCols = Math.max(...tableBlock.rows.map((r) => r.length), 1);
+                if (maxCols <= 1) return prev; // Keep at least 1 column
+                const newRows = tableBlock.rows.map((row) => {
+                    const padded = Array.from({ length: maxCols }, (_, i) => row[i] || '');
+                    return padded.filter((_, idx) => idx !== colIndex);
+                });
+                tableBlock.rows = newRows;
+                next[blockIndex] = tableBlock;
+                const raw = blocksToHtml(next);
+                onChange(raw);
+                return next;
+            });
+        },
+        [onChange],
+    );
+
+    const handleDeleteTable = useCallback(
+        (blockIndex) => {
+            setBlocks((prev) => {
+                const next = prev.filter((_, idx) => idx !== blockIndex);
                 const raw = blocksToHtml(next);
                 onChange(raw);
                 return next;
@@ -847,7 +1080,7 @@ const StructuredEditor = ({ value, onChange, fontSize, placeholder, readOnly, ed
                 <div className="structured-stats-group">
                     {tableCount > 0 && (
                         <span className="structured-stat-chip table-chip">
-                            📊 {tableCount} {tableCount === 1 ? 'Table' : 'Tables'}
+                            {tableCount} {tableCount === 1 ? 'Table' : 'Tables'}
                         </span>
                     )}
                     {mathCount > 0 && (
@@ -914,6 +1147,11 @@ const StructuredEditor = ({ value, onChange, fontSize, placeholder, readOnly, ed
                                     onCellChange={(ri, ci, val) =>
                                         handleCellChange(bi, ri, ci, val)
                                     }
+                                    onAddRow={(atIndex) => handleAddRow(bi, atIndex)}
+                                    onDeleteRow={(ri) => handleDeleteRow(bi, ri)}
+                                    onAddColumn={(atColIndex) => handleAddColumn(bi, atColIndex)}
+                                    onDeleteColumn={(ci) => handleDeleteColumn(bi, ci)}
+                                    onDeleteTable={() => handleDeleteTable(bi)}
                                     fontSize={fontSize}
                                     readOnly={readOnly}
                                 />

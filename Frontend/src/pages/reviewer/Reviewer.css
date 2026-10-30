@@ -700,6 +700,14 @@
   min-height: 0;
 }
 
+.rev-editor-wrap .structured-editor-root {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-height: 260px;
+  flex: 1;
+  overflow: hidden;
+}
+
 .rev-editor-textarea {
   width: 100%;
   flex: 1;
