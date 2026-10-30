@@ -11,10 +11,47 @@ const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
 
+// Support multiple origins: configured FRONTEND_URL (stripped of trailing slashes), localhost, and any *.vercel.app domain
+const configuredFrontend = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.replace(/\/+$/, "")
+  : null;
+
+const allowedOrigins = [
+  configuredFrontend,
+  "http://localhost:5173",
+  "http://localhost:3000",
+].filter(Boolean);
+
+const isOriginAllowed = (origin) => {
+  if (!origin) return true; // Allow requests with no origin (curl, server-to-server, etc.)
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  return (
+    allowedOrigins.includes(cleanOrigin) ||
+    cleanOrigin.endsWith(".vercel.app")
+  );
+};
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      callback(null, true);
+    } else {
+      callback(null, false);
+    }
+  },
+  credentials: true,
+};
+
 // Initialize Socket.IO with CORS configured for Vite frontend
 const io = new SocketIOServer(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
     credentials: true,
   },
 });
@@ -30,14 +67,8 @@ io.on("connection", (socket) => {
   });
 });
 
-
 app.use(express.json());
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173", // your Vite frontend address
-    credentials: true,               // allows cookies to be sent and received
-  })
-);
+app.use(cors(corsOptions));
 app.use(cookieParser());
 
 // POST /api/auth/login
@@ -50,6 +81,7 @@ app.use("/api/admin", adminRouter);
 app.use("/api/images", imageRoutes);
 
 server.listen(PORT, () => {
-  console.log("Server running on port 3000 (with Socket.IO enabled)");
+  console.log(`Server running on port ${PORT} (with Socket.IO enabled)`);
 });
-// Nodemon reload trigger
+
+export default app;
