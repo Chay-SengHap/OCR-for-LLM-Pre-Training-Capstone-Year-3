@@ -9,37 +9,37 @@ export function TeamMarquee() {
         {
             id: "110286",
             name: t("landing.team.members.senghap.name", "Chay Senghap"),
-            role: t("landing.team.members.senghap.role", "Team Lead & Full-Stack"),
+            // role: t("landing.team.members.senghap.role", "Team Lead & Full-Stack"),
             image: "/images/senghap.jpg"
         },
         {
             id: "110074",
             name: t("landing.team.members.srongchhay.name", "Ly Srongchhay"),
-            role: t("landing.team.members.srongchhay.role", "Frontend & Annotation UI"),
+            // role: t("landing.team.members.srongchhay.role", "Frontend & Annotation UI"),
             image: "/images/srongchay.jpg"
         },
         {
             id: "110270",
             name: t("landing.team.members.sorayuth.name", "Roth Sorayuth"),
-            role: t("landing.team.members.sorayuth.role", "Backend & Data Pipeline"),
+            // role: t("landing.team.members.sorayuth.role", "Backend & Data Pipeline"),
             image: "/images/yuth.jpg"
         },
         {
             id: "110007",
             name: t("landing.team.members.sreyka.name", "Heng Sreyka"),
-            role: t("landing.team.members.sreyka.role", "Quality Reviewer & Testing"),
+            // role: t("landing.team.members.sreyka.role", "Quality Reviewer & Testing"),
             image: "/images/sreyka.jpg"
         },
         {
             id: "110249",
             name: t("landing.team.members.veasna.name", "Chan Veasna"),
-            role: t("landing.team.members.veasna.role", "OCR Inference & Processing"),
+            // role: t("landing.team.members.veasna.role", "OCR Inference & Processing"),
             image: "/images/veasna.jpg"
         },
         {
             id: "110085",
             name: t("landing.team.members.kimsorng.name", "Sarong Kimsorng"),
-            role: t("landing.team.members.kimsorng.role", "Dataset Curation & Validation"),
+            // role: t("landing.team.members.kimsorng.role", "Dataset Curation & Validation"),
             image: "/images/kimsorng.jpg"
         }
     ];

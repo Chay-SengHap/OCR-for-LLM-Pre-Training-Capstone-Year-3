@@ -4,7 +4,7 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './sections/HeroSection';
 import { Stats } from './sections/Stats';
 import { TeamMarquee } from './sections/TeamMarquee';
-import { WhyChooseUs } from './sections/WhyChooseUs';
+// import { WhyChooseUs } from './sections/WhyChooseUs';
 import { Footer } from './components/Footer';
 
 export default function Landing() {
@@ -28,7 +28,7 @@ export default function Landing() {
                 <TeamMarquee />
 
                 {/* 4. Why Khmer Ground-Truth Matters (Interactive Synced Accordion) */}
-                <WhyChooseUs />
+                {/* <WhyChooseUs /> */}
             </main>
 
             {/* Platform Footer */}
