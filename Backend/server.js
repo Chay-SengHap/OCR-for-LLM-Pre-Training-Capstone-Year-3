@@ -14,7 +14,7 @@ const PORT = process.env.PORT || 3000;
 // Initialize Socket.IO with CORS configured for Vite frontend
 const io = new SocketIOServer(server, {
   cors: {
-    origin: "http://localhost:5173",
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
     credentials: true,
   },
 });
@@ -34,7 +34,7 @@ io.on("connection", (socket) => {
 app.use(express.json());
 app.use(
   cors({
-    origin: "http://localhost:5173", // your Vite frontend address
+    origin: process.env.FRONTEND_URL || "http://localhost:5173", // your Vite frontend address
     credentials: true,               // allows cookies to be sent and received
   })
 );
