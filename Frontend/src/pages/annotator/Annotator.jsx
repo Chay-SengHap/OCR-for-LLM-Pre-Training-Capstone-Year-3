@@ -552,17 +552,32 @@ export const Annotator = () => {
 
     // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
-        if (!activeItem) return;
+        if (!activeItem || isSaving) return;
         setIsSaving(true);
         setSaveMessage(t('annotator.savingToDb', 'Saving to database…'));
 
+        let saveResponse = null;
         try {
-            await api.post('/images/save-annotation', {
+            saveResponse = await api.post('/images/save-annotation', {
                 imageId: activeItem.id,
                 correctedContent: transcription,
                 status: 'COMPLETED',
             });
+        } catch (err) {
+            console.error('Error saving annotation to backend:', err);
+            setSaveMessage(t('annotator.errorSaving', 'Error saving'));
+            toast.error(err.response?.data?.message || t('annotator.toastSaveError', { error: err.message, defaultValue: 'Failed to save annotation to database.' }));
+            setIsSaving(false);
+            return;
+        }
 
+        // Save succeeded on backend: confirm immediately to the user
+        setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
+        toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
+        setIsSaving(false);
+
+        // Update local React UI and tab caches safely
+        try {
             // Newly saved item representation
             const updatedActiveItem = {
                 ...activeItem,
@@ -624,12 +639,12 @@ export const Annotator = () => {
                 }
 
                 // 6. Pre-populate in-memory tab cache for 'saved' so switching tabs is instant and has this item
-                if (tabsCacheRef.current.saved) {
-                    const existingIdx = (tabsCacheRef.current.saved.items || []).findIndex((it) => it.id === activeItem.id);
+                if (tabsCacheRef.current.saved && Array.isArray(tabsCacheRef.current.saved.items)) {
+                    const existingIdx = tabsCacheRef.current.saved.items.findIndex((it) => it.id === activeItem.id);
                     if (existingIdx >= 0) {
                         tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
                     } else {
-                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...(tabsCacheRef.current.saved.items || [])];
+                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
                         if (tabsCacheRef.current.saved.pagination) {
                             const updatedSavedTotal = (tabsCacheRef.current.saved.pagination.totalFiltered || 0) + 1;
                             tabsCacheRef.current.saved.pagination.totalFiltered = updatedSavedTotal;
@@ -673,16 +688,11 @@ export const Annotator = () => {
             }
 
             // Clear from revisionMessages if this image was undergoing revision
-            setRevisionMessages((prev) => prev.filter((m) => m.imageId !== activeItem.id));
-
-            setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
-            toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
-        } catch (err) {
-            console.error('Error saving annotation:', err);
-            setSaveMessage(t('annotator.errorSaving', 'Error saving'));
-            toast.error(err.response?.data?.message || t('annotator.toastSaveError', { error: err.message, defaultValue: 'Failed to save annotation to database.' }));
-        } finally {
-            setIsSaving(false);
+            setRevisionMessages((prev) => (Array.isArray(prev) ? prev.filter((m) => m?.imageId !== activeItem.id) : []));
+        } catch (stateErr) {
+            console.warn('Annotation saved to database, but local tab state encountered an issue:', stateErr);
+            // Non-destructive fallback: refresh current view silently
+            loadImages({ isSilent: true, targetFilter: filter });
         }
     }, [
         activeItem,
@@ -695,6 +705,7 @@ export const Annotator = () => {
         loadImages,
         searchQuery,
         t,
+        isSaving,
     ]);
 
     // Keyboard shortcut: Ctrl + S to save
