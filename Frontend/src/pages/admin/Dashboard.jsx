@@ -127,8 +127,9 @@ export default function Dashboard() {
   });
 
   // Fetch real data from backend API (with cache-busting to prevent stale 304 responses)
-  const fetchBackendData = async () => {
-    setLoading(true);
+  const fetchBackendData = async ({ silent = false } = {}) => {
+    // Only show loading skeletons on the very first mount before any data exists
+    if (!silent && !overviewStats) setLoading(true);
     try {
       const ts = Date.now();
       const [overviewRes, annotatorsRes, assignmentsRes, reviewsRes, eligibleRes] = await Promise.all([
@@ -171,14 +172,15 @@ export default function Dashboard() {
       }
     } catch (err) {
       console.error("Error fetching live database data:", err);
-      toast.error("Could not fetch latest data from database.");
+      if (!silent) {
+        toast.error("Could not fetch latest data from database.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
-
-  // Real-time updates with debounce
-  const debounceTimerRef = useRef(null);
 
   useEffect(() => {
     fetchBackendData();
@@ -186,33 +188,21 @@ export default function Dashboard() {
     const handleAnnotationSaved = (data) => {
       console.log("[Socket.IO] annotation_saved event received:", data);
 
-      // 1. Immediately apply fresh stats from WebSocket payload (0ms lag!)
+      // Immediately apply fresh stats from WebSocket payload (0ms lag!)
+      // No need to query database again over HTTP — the payload already contains latest overview and annotators!
       if (data?.overview) {
         setOverviewStats(data.overview);
       }
       if (Array.isArray(data?.annotators) && data.annotators.length > 0) {
         setAnnotators(data.annotators);
       }
-
-      // 2. Debounced background sync for all other tables/assignments
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-
-      debounceTimerRef.current = setTimeout(() => {
-        fetchBackendData();
-        toast.success("Annotator progress updated in real time", {
-          id: "realtime-progress-toast",
-          duration: 2500,
-        });
-      }, 800);
     };
 
     const handleReviewDecisionSaved = (data) => {
       if (data?.overview) {
         setOverviewStats(data.overview);
       }
-      fetchBackendData();
+      fetchBackendData({ silent: true });
     };
 
     const handleOverviewUpdated = (data) => {
@@ -221,27 +211,28 @@ export default function Dashboard() {
       }
     };
 
+    const handleSilentSync = () => {
+      fetchBackendData({ silent: true });
+    };
+
     socket.on("annotation_saved", handleAnnotationSaved);
-    socket.on("assignment_created", fetchBackendData);
-    socket.on("assignment_deleted", fetchBackendData);
-    socket.on("assignment_updated", fetchBackendData);
-    socket.on("review_assignment_created", fetchBackendData);
-    socket.on("review_assignment_deleted", fetchBackendData);
+    socket.on("assignment_created", handleSilentSync);
+    socket.on("assignment_deleted", handleSilentSync);
+    socket.on("assignment_updated", handleSilentSync);
+    socket.on("review_assignment_created", handleSilentSync);
+    socket.on("review_assignment_deleted", handleSilentSync);
     socket.on("review_decision_saved", handleReviewDecisionSaved);
     socket.on("admin_overview_updated", handleOverviewUpdated);
 
     return () => {
       socket.off("annotation_saved", handleAnnotationSaved);
-      socket.off("assignment_created", fetchBackendData);
-      socket.off("assignment_deleted", fetchBackendData);
-      socket.off("assignment_updated", fetchBackendData);
-      socket.off("review_assignment_created", fetchBackendData);
-      socket.off("review_assignment_deleted", fetchBackendData);
+      socket.off("assignment_created", handleSilentSync);
+      socket.off("assignment_deleted", handleSilentSync);
+      socket.off("assignment_updated", handleSilentSync);
+      socket.off("review_assignment_created", handleSilentSync);
+      socket.off("review_assignment_deleted", handleSilentSync);
       socket.off("review_decision_saved", handleReviewDecisionSaved);
       socket.off("admin_overview_updated", handleOverviewUpdated);
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
     };
   }, []);
 

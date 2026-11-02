@@ -1,7 +1,7 @@
 import express from "express";
 import http from "http";
 import { Server as SocketIOServer } from "socket.io";
-import cors from "cors";    
+import cors from "cors";
 import imageRoutes from "./routes/imageRoutes.js";
 import { authRouter } from "./routes/authRoutes.js";
 import adminRouter from "./routes/adminRoutes.js";
