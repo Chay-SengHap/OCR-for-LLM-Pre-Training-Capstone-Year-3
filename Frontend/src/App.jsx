@@ -1,15 +1,37 @@
-import React from 'react'
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import toast, { Toaster, ToastBar } from 'react-hot-toast'
 import { X } from 'lucide-react'
 import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
-import Login from './pages/login/Login.jsx'
-import Dashboard from './pages/admin/Dashboard.jsx'
-import Annotator from './pages/annotator/Annotator.jsx'
-import Reviewer from './pages/reviewer/Reviewer.jsx'
 import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute.jsx'
-import Landing from './pages/landing/Landing.jsx'
+
+const Login = lazy(() => import('./pages/login/Login.jsx'))
+const Dashboard = lazy(() => import('./pages/admin/Dashboard.jsx'))
+const Annotator = lazy(() => import('./pages/annotator/Annotator.jsx'))
+const Reviewer = lazy(() => import('./pages/reviewer/Reviewer.jsx'))
+const Landing = lazy(() => import('./pages/landing/Landing.jsx'))
+
+const PageLoader = () => (
+  <div style={{
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '100vh',
+    background: 'var(--page, #0b0f19)',
+    color: 'var(--muted, #94a3b8)',
+    fontSize: '14px'
+  }}>
+    <div style={{
+      width: '26px',
+      height: '26px',
+      border: '2.5px solid var(--line, #334155)',
+      borderTopColor: 'var(--brand, #38bdf8)',
+      borderRadius: '50%',
+      animation: 'spin 0.8s linear infinite'
+    }} />
+  </div>
+)
 
 const App = () => {
   return (
@@ -76,49 +98,44 @@ const App = () => {
           )}
         </Toaster>
       <BrowserRouter>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <PublicRoute>
-                <Landing />
-              </PublicRoute>
-            }
-          />
-          <Route
-            path="/login"
-            element={
-              <PublicRoute>
-                <Login />
-              </PublicRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <Dashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/annotator"
-            element={
-              <ProtectedRoute allowedRoles={['ANNOTATOR']}>
-                <Annotator />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/reviewer"
-            element={
-              <ProtectedRoute allowedRoles={['ANNOTATOR', 'ADMIN']}>
-                <Reviewer />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route
+              path="/login"
+              element={
+                <PublicRoute>
+                  <Login />
+                </PublicRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/annotator"
+              element={
+                <ProtectedRoute allowedRoles={['ANNOTATOR']}>
+                  <Annotator />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/reviewer"
+              element={
+                <ProtectedRoute allowedRoles={['ANNOTATOR', 'ADMIN']}>
+                  <Reviewer />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
