@@ -27,7 +27,7 @@
     "build": "prisma generate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "start": "node server.js"
+    "start": "node --dns-result-order=ipv4first server.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

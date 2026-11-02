@@ -1,3 +1,6 @@
+import dns from "node:dns";
+dns.setDefaultResultOrder("ipv4first");
+
 import express from "express";
 import http from "http";
 import { Server as SocketIOServer } from "socket.io";
