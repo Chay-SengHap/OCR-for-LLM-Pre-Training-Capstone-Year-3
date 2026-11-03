@@ -118,6 +118,7 @@ export const Annotator = () => {
         targetFilter = filter,
         search = searchQuery,
         isSilent = false,
+        retryCount = 0,
     } = {}) => {
         if (!isSilent) {
             if (isAppend) {
@@ -176,7 +177,7 @@ export const Annotator = () => {
                     const existingIds = new Set(validPrev.map((it) => it.id));
                     const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
                     const uniqueNew = validFetched.filter((it) => !existingIds.has(it.id));
-                    const updated = [...validPrev, ...uniqueNew];
+                    const updated = [...validPrev, ...uniqueNew].sort((a, b) => Number(a.id) - Number(b.id));
                     // Update in-memory tab cache with appended items
                     if (!search.trim()) {
                         tabsCacheRef.current[targetFilter] = {
@@ -245,6 +246,19 @@ export const Annotator = () => {
             return fetched;
         } catch (err) {
             console.error('Failed to load assigned images:', err);
+            // Auto-retry once after 800ms if initial connection/handshake was still warming up
+            if (retryCount < 2) {
+                await new Promise((res) => setTimeout(res, 800));
+                return loadImagesRef.current?.({
+                    targetPage,
+                    isAppend,
+                    selectFirstNew,
+                    targetFilter,
+                    search,
+                    isSilent,
+                    retryCount: retryCount + 1,
+                });
+            }
             if (!isSilent) {
                 const msg = err.response?.data?.message || 'Could not load assigned images from database.';
                 toast.error(msg);
@@ -280,7 +294,9 @@ export const Annotator = () => {
         // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
         if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
             const cached = tabsCacheRef.current[newFilter];
-            const cleanCachedItems = (cached.items || []).filter((it) => isItemMatchingFilter(it, newFilter));
+            const cleanCachedItems = (cached.items || [])
+                .filter((it) => isItemMatchingFilter(it, newFilter))
+                .sort((a, b) => Number(a.id) - Number(b.id));
             setItems(cleanCachedItems);
             setPage(cached.page || 1);
             setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
@@ -507,9 +523,11 @@ export const Annotator = () => {
         return () => clearTimeout(handler);
     }, [searchQuery, filter, loadImages, items]);
 
-    // Strictly filter items for UI display to guarantee complete tab isolation
+    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
     const displayedItems = useMemo(() => {
-        return items.filter((item) => isItemMatchingFilter(item, filter));
+        return items
+            .filter((item) => isItemMatchingFilter(item, filter))
+            .sort((a, b) => Number(a.id) - Number(b.id));
     }, [items, filter]);
 
     // Active item calculation
@@ -644,7 +662,10 @@ export const Annotator = () => {
                     if (existingIdx >= 0) {
                         tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
                     } else {
-                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                        tabsCacheRef.current.saved.items = [
+                            ...tabsCacheRef.current.saved.items,
+                            updatedActiveItem,
+                        ].sort((a, b) => Number(a.id) - Number(b.id));
                         if (tabsCacheRef.current.saved.pagination) {
                             const updatedSavedTotal = (tabsCacheRef.current.saved.pagination.totalFiltered || 0) + 1;
                             tabsCacheRef.current.saved.pagination.totalFiltered = updatedSavedTotal;
@@ -665,7 +686,10 @@ export const Annotator = () => {
                     if (existingIdx >= 0) {
                         tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
                     } else {
-                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                        tabsCacheRef.current.saved.items = [
+                            ...tabsCacheRef.current.saved.items,
+                            updatedActiveItem,
+                        ].sort((a, b) => Number(a.id) - Number(b.id));
                     }
                 }
 
