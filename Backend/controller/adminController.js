@@ -1,6 +1,8 @@
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import prisma from "../config/prisma.js";
+import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
+import { r2, bucketName } from "../config/r2.js";
 
 const TOTAL_DATASET_IMAGES = 6000;
 
@@ -14,6 +16,7 @@ const TOTAL_DATASET_IMAGES = 6000;
 export async function getOverviewData() {
   const [
     totalImagesInDb,
+    imageBounds,
     completedOnlyCount,
     approvedCount,
     revisionCount,
@@ -22,6 +25,7 @@ export async function getOverviewData() {
     assignments,
   ] = await Promise.all([
     prisma.image.count(),
+    prisma.image.aggregate({ _min: { id: true }, _max: { id: true } }),
     prisma.annotation.count({ where: { status: "COMPLETED" } }),
     prisma.annotation.count({ where: { status: "APPROVED" } }),
     prisma.annotation.count({ where: { status: "NEEDS_REVISION" } }),
@@ -37,6 +41,8 @@ export async function getOverviewData() {
   ]);
 
   const totalImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+  const minImageId = imageBounds._min?.id ?? 1;
+  const maxImageId = imageBounds._max?.id ?? (totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES);
   const completedImages = completedOnlyCount + approvedCount;
   const pendingImages = Math.max(0, totalImages - completedImages);
   const overallProgress = totalImages > 0 ? Number(((completedImages / totalImages) * 100).toFixed(1)) : 0;
@@ -51,6 +57,8 @@ export async function getOverviewData() {
   return {
     totalImages,
     totalImagesInDb,
+    minImageId,
+    maxImageId,
     completedImages,
     pendingImages,
     activeAnnotators: activeAnnotatorsCount,
@@ -280,6 +288,76 @@ export async function updateAnnotator(req, res) {
  * GET /api/admin/assignments
  * List all range assignments
  */
+/**
+ * Helper: Find continuous unassigned image ranges in the database
+ */
+async function computeAvailableImageRanges() {
+  const [allImages, assignments] = await Promise.all([
+    prisma.image.findMany({ select: { id: true }, orderBy: { id: 'asc' } }),
+    prisma.assignment.findMany({ select: { startIndex: true, endIndex: true } }),
+  ]);
+
+  if (allImages.length === 0) {
+    return {
+      minId: null,
+      maxId: null,
+      totalExisting: 0,
+      totalUnassigned: 0,
+      ranges: []
+    };
+  }
+
+  const minId = allImages[0].id;
+  const maxId = allImages[allImages.length - 1].id;
+
+  const unassignedImages = allImages.filter(img => {
+    return !assignments.some(a => img.id >= a.startIndex && img.id <= a.endIndex);
+  });
+
+  const ranges = [];
+  if (unassignedImages.length > 0) {
+    let segStart = unassignedImages[0].id;
+    let prev = unassignedImages[0].id;
+    let count = 1;
+
+    for (let i = 1; i < unassignedImages.length; i++) {
+      const curr = unassignedImages[i].id;
+      if (curr === prev + 1) {
+        prev = curr;
+        count++;
+      } else {
+        ranges.push({ start: segStart, end: prev, count });
+        segStart = curr;
+        prev = curr;
+        count = 1;
+      }
+    }
+    ranges.push({ start: segStart, end: prev, count });
+  }
+
+  return {
+    minId,
+    maxId,
+    totalExisting: allImages.length,
+    totalUnassigned: unassignedImages.length,
+    ranges
+  };
+}
+
+/**
+ * GET /api/admin/assignments/available-ranges
+ * Returns available existing image ranges that are not yet assigned to any annotator
+ */
+export async function getAvailableRanges(req, res) {
+  try {
+    const data = await computeAvailableImageRanges();
+    return res.status(200).json(data);
+  } catch (error) {
+    console.error('Get available ranges error:', error);
+    return res.status(500).json({ message: 'Failed to compute available image ranges.' });
+  }
+}
+
 export async function getAssignments(req, res) {
   try {
     const assignments = await prisma.assignment.findMany({
@@ -338,18 +416,19 @@ export async function createAssignment(req, res) {
     const start = parseInt(startIndex, 10);
     const end = parseInt(endIndex, 10);
 
-    const totalImagesInDb = await prisma.image.count();
-    const maxDatasetImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+    const imageBounds = await prisma.image.aggregate({ _min: { id: true }, _max: { id: true } });
+    const minDatasetImageId = imageBounds._min?.id ?? 1;
+    const maxDatasetImageId = imageBounds._max?.id ?? TOTAL_DATASET_IMAGES;
 
     // Validation
     if (isNaN(start) || isNaN(end)) {
       return res.status(400).json({ message: "Start index and end index must be valid integers." });
     }
-    if (start < 1) {
-      return res.status(400).json({ message: "Start index must be at least 1." });
+    if (start < minDatasetImageId) {
+      return res.status(400).json({ message: `Start index must be at least ${minDatasetImageId}.` });
     }
-    if (end > maxDatasetImages) {
-      return res.status(400).json({ message: `End index cannot exceed ${maxDatasetImages}.` });
+    if (end > maxDatasetImageId) {
+      return res.status(400).json({ message: `End index cannot exceed maximum image ID (${maxDatasetImageId}).` });
     }
     if (start > end) {
       return res.status(400).json({ message: "Start index must be less than or equal to end index." });
@@ -361,6 +440,35 @@ export async function createAssignment(req, res) {
     });
     if (!assignee) {
       return res.status(404).json({ message: "Annotator user not found." });
+    }
+
+    // Verify that requested images actually exist in the database (prevent assigning deleted or empty ranges)
+    const existingImagesCount = await prisma.image.count({
+      where: { id: { gte: start, lte: end } }
+    });
+    const expectedCount = end - start + 1;
+
+    if (existingImagesCount === 0) {
+      const avail = await computeAvailableImageRanges();
+      const topSuggestions = avail.ranges.slice(0, 3).map(r => '#' + r.start + '–#' + r.end + ' (' + r.count + ' images)').join(', ');
+      return res.status(400).json({
+        message: 'No images exist in range ' + start + '–' + end + ' (they may have been deleted). Available ranges: ' + (topSuggestions || 'None') + '.',
+        code: "RANGE_DOES_NOT_EXIST",
+        availableRanges: avail.ranges
+      });
+    }
+
+    if (existingImagesCount < expectedCount) {
+      const missingCount = expectedCount - existingImagesCount;
+      const avail = await computeAvailableImageRanges();
+      const topSuggestions = avail.ranges.slice(0, 3).map(r => '#' + r.start + '–#' + r.end + ' (' + r.count + ' images)').join(', ');
+      return res.status(400).json({
+        message: 'Range ' + start + '–' + end + ' only contains ' + existingImagesCount + ' valid images (' + missingCount + ' missing/deleted). Available continuous ranges: ' + (topSuggestions || 'None') + '.',
+        code: "RANGE_INCOMPLETE",
+        existingCount: existingImagesCount,
+        missingCount,
+        availableRanges: avail.ranges
+      });
     }
 
     // Check for overlaps with other existing assignments (strict disallow: cannot assign indices already assigned to others)
@@ -446,20 +554,50 @@ export async function updateAssignment(req, res) {
     const start = parseInt(startIndex, 10);
     const end = parseInt(endIndex, 10);
 
-    const totalImagesInDb = await prisma.image.count();
-    const maxDatasetImages = totalImagesInDb > 0 ? totalImagesInDb : TOTAL_DATASET_IMAGES;
+    const imageBounds = await prisma.image.aggregate({ _min: { id: true }, _max: { id: true } });
+    const minDatasetImageId = imageBounds._min?.id ?? 1;
+    const maxDatasetImageId = imageBounds._max?.id ?? TOTAL_DATASET_IMAGES;
 
     if (isNaN(start) || isNaN(end)) {
       return res.status(400).json({ message: "Start index and end index must be valid integers." });
     }
-    if (start < 1) {
-      return res.status(400).json({ message: "Start index must be at least 1." });
+    if (start < minDatasetImageId) {
+      return res.status(400).json({ message: `Start index must be at least ${minDatasetImageId}.` });
     }
-    if (end > maxDatasetImages) {
-      return res.status(400).json({ message: `End index cannot exceed ${maxDatasetImages}.` });
+    if (end > maxDatasetImageId) {
+      return res.status(400).json({ message: `End index cannot exceed maximum image ID (${maxDatasetImageId}).` });
     }
     if (start > end) {
       return res.status(400).json({ message: "Start index must be less than or equal to end index." });
+    }
+
+    // Verify that requested images actually exist in the database (prevent editing into deleted or empty ranges)
+    const existingImagesCount = await prisma.image.count({
+      where: { id: { gte: start, lte: end } }
+    });
+    const expectedCount = end - start + 1;
+
+    if (existingImagesCount === 0) {
+      const avail = await computeAvailableImageRanges();
+      const topSuggestions = avail.ranges.slice(0, 3).map(r => `#${r.start}–#${r.end} (${r.count} images)`).join(", ");
+      return res.status(400).json({
+        message: `No images exist in range ${start}–${end} (they may have been deleted). Available ranges: ${topSuggestions || "None"}.`,
+        code: "RANGE_DOES_NOT_EXIST",
+        availableRanges: avail.ranges
+      });
+    }
+
+    if (existingImagesCount < expectedCount) {
+      const missingCount = expectedCount - existingImagesCount;
+      const avail = await computeAvailableImageRanges();
+      const topSuggestions = avail.ranges.slice(0, 3).map(r => `#${r.start}–#${r.end} (${r.count} images)`).join(", ");
+      return res.status(400).json({
+        message: `Range ${start}–${end} only contains ${existingImagesCount} valid images (${missingCount} missing/deleted). Available continuous ranges: ${topSuggestions || "None"}.`,
+        code: "RANGE_INCOMPLETE",
+        existingCount: existingImagesCount,
+        missingCount,
+        availableRanges: avail.ranges
+      });
     }
 
     const currentAssignment = await prisma.assignment.findUnique({
@@ -959,5 +1097,137 @@ export async function deleteReviewAssignment(req, res) {
   } catch (error) {
     console.error("Delete review assignment error:", error);
     return res.status(500).json({ message: "Failed to delete review assignment." });
+  }
+}
+
+/**
+ * DELETE /api/admin/images/delete-range
+ * Permanently delete images in range [start, end] with full cascade to:
+ * 1. Cloudflare R2 bucket files
+ * 2. Database annotations and history (via cascade)
+ * 3. Empty orphan assignments
+ * 4. Auto sequence restart if database is completely empty
+ */
+export async function deleteImageRange(req, res) {
+  try {
+    const startIndex = req.body?.startIndex ?? req.query?.startIndex;
+    const endIndex = req.body?.endIndex ?? req.query?.endIndex;
+    const start = parseInt(startIndex, 10);
+    const end = parseInt(endIndex, 10);
+
+    if (isNaN(start) || isNaN(end)) {
+      return res.status(400).json({ message: "Start index and end index must be valid integers." });
+    }
+    if (start < 1) {
+      return res.status(400).json({ message: "Start index must be at least 1." });
+    }
+    if (start > end) {
+      return res.status(400).json({ message: "Start index must be less than or equal to end index." });
+    }
+
+    // 1. Fetch target images to find their R2 paths
+    const targetImages = await prisma.image.findMany({
+      where: { id: { gte: start, lte: end } },
+      select: { id: true, path: true }
+    });
+
+    // 2. Cascade delete from Cloudflare R2 in chunks of up to 1000 keys
+    if (targetImages.length > 0) {
+      const r2Keys = targetImages.map((img) => ({ Key: img.path })).filter((k) => !!k.Key);
+      const CHUNK_SIZE = 1000;
+      for (let i = 0; i < r2Keys.length; i += CHUNK_SIZE) {
+        const chunk = r2Keys.slice(i, i + CHUNK_SIZE);
+        try {
+          await r2.send(
+            new DeleteObjectsCommand({
+              Bucket: bucketName,
+              Delete: { Objects: chunk, Quiet: true },
+            })
+          );
+        } catch (r2Err) {
+          console.warn(`[R2 Cascade Delete] Warning deleting chunk ${i}: `, r2Err.message);
+        }
+      }
+    }
+
+    // 3. Cascade delete database images (Postgres foreign keys cascade-delete annotations and history)
+    const deleteResult = await prisma.image.deleteMany({
+      where: { id: { gte: start, lte: end } }
+    });
+
+    // 4. Cascade cleanup assignments that now have zero images remaining
+    const allAssignments = await prisma.assignment.findMany();
+    const deletedAssignmentIds = [];
+    for (const asg of allAssignments) {
+      const remainingInAsg = await prisma.image.count({
+        where: { id: { gte: asg.startIndex, lte: asg.endIndex } }
+      });
+      if (remainingInAsg === 0) {
+        await prisma.assignment.delete({ where: { id: asg.id } });
+        deletedAssignmentIds.push(asg.id);
+      }
+    }
+
+    // 5. Cascade cleanup review assignments that now have zero images remaining
+    const allReviewAssignments = await prisma.reviewAssignment.findMany();
+    for (const rAsg of allReviewAssignments) {
+      const remainingInReview = await prisma.image.count({
+        where: { id: { gte: rAsg.startIndex, lte: rAsg.endIndex } }
+      });
+      if (remainingInReview === 0) {
+        await prisma.reviewAssignment.delete({ where: { id: rAsg.id } });
+      }
+    }
+
+    // 6. Reset autoincrement sequence if all images were wiped out
+    const remainingTotal = await prisma.image.count();
+    let sequenceReset = false;
+    if (remainingTotal === 0) {
+      try {
+        await prisma.$executeRawUnsafe("ALTER SEQUENCE images_id_seq RESTART WITH 1;");
+        sequenceReset = true;
+      } catch (seqErr) {
+        console.warn("Could not restart sequence:", seqErr.message);
+      }
+    }
+
+    // 7. Socket.io broadcast for instant UI update
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("images_deleted", {
+          startIndex: start,
+          endIndex: end,
+          deletedCount: deleteResult.count,
+          deletedAssignmentIds,
+          sequenceReset
+        });
+        const overview = await getOverviewData();
+        io.emit("admin_overview_updated", overview);
+      }
+    } catch (sockErr) {
+      console.warn("Socket emit error on image deletion:", sockErr.message);
+    }
+
+    if (deleteResult.count === 0 && deletedAssignmentIds.length === 0) {
+      return res.status(200).json({
+        message: `No images found in range #${start}–#${end} (already deleted or does not exist).`,
+        deletedImages: 0,
+        deletedAssignments: 0,
+        remainingImages: remainingTotal,
+        sequenceReset
+      });
+    }
+
+    return res.status(200).json({
+      message: `Successfully deleted ${deleteResult.count} images from range #${start}–#${end} with full cascade.`,
+      deletedImages: deleteResult.count,
+      deletedAssignments: deletedAssignmentIds.length,
+      remainingImages: remainingTotal,
+      sequenceReset
+    });
+  } catch (error) {
+    console.error("Delete image range error:", error);
+    return res.status(500).json({ message: "Failed to delete image range." });
   }
 }
