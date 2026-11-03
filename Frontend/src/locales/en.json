@@ -108,7 +108,20 @@
     "r2StoredDesc": "Images are now stored in Cloudflare R2 and registered in the database. You can now assign image ranges to annotators.",
     "uploadedLabel": "Uploaded",
     "skippedLabel": "Already existed (skipped)",
-    "failedLabel": "Failed"
+    "failedLabel": "Failed",
+    "maintenanceTitle": "Dataset Maintenance (Delete Images)",
+    "maintenanceDesc": "Permanently remove images by index range from Cloudflare R2 and PostgreSQL database, including all associated annotations and history.",
+    "startImageIndex": "Start Image Index *",
+    "endImageIndex": "End Image Index *",
+    "inspectDeleteBtn": "Delete Image Range",
+    "deleteConfirmTitle": "Confirm Cascade Deletion",
+    "deleteConfirmDesc": "Are you sure you want to permanently delete images from range #{{start}} to #{{end}}? This action cannot be undone and will delete:",
+    "deleteBulletImages": "Images from Cloudflare R2 and Database",
+    "deleteBulletAnnotations": "Associated ground-truth annotations and history",
+    "deleteBulletAssignments": "Empty assignment ranges",
+    "cancel": "Cancel",
+    "confirmDeleteAction": "Yes, Delete Range",
+    "deleteSuccess": "Successfully deleted {{count}} images with full cascade."
   },
   "annotator": {
     "workspaceTitle": "Khmer OCR – Annotation Workspace",

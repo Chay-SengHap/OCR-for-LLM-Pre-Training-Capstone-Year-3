@@ -112,6 +112,9 @@ export default function Dashboard() {
     isActive: true,
   });
 
+  const [availableRangeData, setAvailableRangeData] = useState(null);
+  const [isLoadingAvailableRanges, setIsLoadingAvailableRanges] = useState(false);
+  const [assignFormError, setAssignFormError] = useState(null);
   const [assignForm, setAssignForm] = useState({
     assignmentId: null,
     assigneeId: "",
@@ -127,6 +130,20 @@ export default function Dashboard() {
   });
 
   // Fetch real data from backend API (with cache-busting to prevent stale 304 responses)
+  const fetchAvailableRanges = async () => {
+    try {
+      setIsLoadingAvailableRanges(true);
+      const res = await api.get("/admin/assignments/available-ranges", { params: { _t: Date.now() } });
+      if (res?.data) {
+        setAvailableRangeData(res.data);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch available ranges:", err);
+    } finally {
+      setIsLoadingAvailableRanges(false);
+    }
+  };
+
   const fetchBackendData = async ({ silent = false } = {}) => {
     // Only show loading skeletons on the very first mount before any data exists
     if (!silent && !overviewStats) setLoading(true);
@@ -238,6 +255,8 @@ export default function Dashboard() {
 
   // Dynamic calculations derived from database records
   const totalDatasetImages = overviewStats?.totalImages || DEFAULT_TOTAL_IMAGES;
+  const minDatasetImageId = overviewStats?.minImageId ?? availableRangeData?.minId ?? 1;
+  const maxDatasetImageId = overviewStats?.maxImageId ?? availableRangeData?.maxId ?? (overviewStats?.totalImages || DEFAULT_TOTAL_IMAGES);
 
   const totalCompletedImages = useMemo(() => {
     return overviewStats?.completedImages ?? annotators.reduce((sum, a) => sum + (a.completedCount || 0), 0);
@@ -287,17 +306,83 @@ export default function Dashboard() {
   const assignRangeCount = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
     const e = parseInt(assignForm.endIndex, 10);
-    if (!isNaN(s) && !isNaN(e) && e >= s && s >= 1 && e <= totalDatasetImages) {
+    if (!isNaN(s) && !isNaN(e) && e >= s && s >= minDatasetImageId && e <= maxDatasetImageId) {
       return e - s + 1;
     }
     return 0;
-  }, [assignForm.startIndex, assignForm.endIndex, totalDatasetImages]);
+  }, [assignForm.startIndex, assignForm.endIndex, minDatasetImageId, maxDatasetImageId]);
+
+  // Check if requested range falls in a deleted gap, partial gap, or outside dataset bounds
+  const nonExistentRangeInfo = useMemo(() => {
+    // If backend returned an explicit validation error, show it directly in the modal box
+    if (assignFormError) {
+      return {
+        isInvalid: true,
+        message: assignFormError.message,
+        suggestions: assignFormError.suggestions || []
+      };
+    }
+
+    const s = parseInt(assignForm.startIndex, 10);
+    const e = parseInt(assignForm.endIndex, 10);
+    if (isNaN(s) || isNaN(e) || s < 1 || s > e) return null;
+    if (!availableRangeData) return null;
+
+    const { minId, maxId, ranges } = availableRangeData;
+    if (minId === null || maxId === null) {
+      return { isInvalid: true, message: "No images exist in dataset.", suggestions: [] };
+    }
+
+    // Completely before earliest existing image (e.g. 1-100 deleted, min is 101)
+    if (e < minId) {
+      return {
+        isInvalid: true,
+        message: `Images #${s}–#${e} do not exist (earliest available image starts at #${minId}).`,
+        suggestions: ranges.slice(0, 3)
+      };
+    }
+
+    // Completely after latest existing image
+    if (s > maxId) {
+      return {
+        isInvalid: true,
+        message: `Images #${s}–#${e} do not exist (latest dataset image ends at #${maxId}).`,
+        suggestions: ranges.slice(0, 3)
+      };
+    }
+
+    // Check if range [s, e] matches or extends beyond any continuous unassigned segment
+    // E.g. 5999-6030: segment only goes up to 6000, 6001-6030 do not exist!
+    const containingRange = ranges.find(r => s >= r.start && s <= r.end);
+    if (containingRange && e > containingRange.end) {
+      return {
+        isInvalid: true,
+        message: `Range extends into missing/deleted image IDs. Continuous available range ends at #${containingRange.end}.`,
+        suggestions: [
+          { start: s, end: containingRange.end, count: containingRange.end - s + 1 },
+          ...ranges.filter(r => r !== containingRange).slice(0, 2)
+        ]
+      };
+    }
+
+    const hasOverlapWithAnyAvailable = ranges.some(r => s <= r.end && e >= r.start);
+    const hasOverlapWithAnyAssigned = assignments.some(a => s <= a.endIndex && e >= a.startIndex);
+    if (!hasOverlapWithAnyAvailable && !hasOverlapWithAnyAssigned) {
+      return {
+        isInvalid: true,
+        message: `No images exist in range #${s}–#${e} (they may have been deleted).`,
+        suggestions: ranges.slice(0, 3)
+      };
+    }
+
+    return null;
+  }, [assignForm.startIndex, assignForm.endIndex, availableRangeData, assignments, assignFormError]);
 
   // Overlap detection (excluding current assignment if editing)
   const detectedOverlaps = useMemo(() => {
     const s = parseInt(assignForm.startIndex, 10);
     const e = parseInt(assignForm.endIndex, 10);
-    if (isNaN(s) || isNaN(e) || s < 1 || e > totalDatasetImages || s > e) {
+    if (isNaN(s) || isNaN(e) || s < minDatasetImageId || e > maxDatasetImageId || s > e) {
       return [];
     }
 
@@ -307,7 +392,7 @@ export default function Dashboard() {
       }
       return s <= asg.endIndex && e >= asg.startIndex;
     });
-  }, [assignForm.startIndex, assignForm.endIndex, assignForm.assignmentId, assignments, totalDatasetImages]);
+  }, [assignForm.startIndex, assignForm.endIndex, assignForm.assignmentId, assignments, minDatasetImageId, maxDatasetImageId]);
 
   // Review Range Batch count and Duplicate Review Index overlap detection
   const reviewRangeCount = useMemo(() => {
@@ -462,23 +547,23 @@ export default function Dashboard() {
     const eIdx = parseInt(assignForm.endIndex, 10);
 
     if (isNaN(s) || isNaN(eIdx)) {
-      toast.error("Please enter valid numeric image indices.");
+      setAssignFormError({ message: "Please enter valid numeric image indices.", suggestions: [] });
       return;
     }
-    if (s < 1) {
-      toast.error("Starting index must be at least 1.");
+    if (s < minDatasetImageId) {
+      setAssignFormError({ message: `Starting index must be at least ${minDatasetImageId}.`, suggestions: [] });
       return;
     }
-    if (eIdx > totalDatasetImages) {
-      toast.error(`Ending index cannot exceed dataset maximum (${totalDatasetImages}).`);
+    if (eIdx > maxDatasetImageId) {
+      setAssignFormError({ message: `Ending index cannot exceed dataset maximum image ID (${maxDatasetImageId}).`, suggestions: [] });
       return;
     }
     if (s > eIdx) {
-      toast.error("Starting index must be less than or equal to ending index.");
+      setAssignFormError({ message: "Starting index must be less than or equal to ending index.", suggestions: [] });
       return;
     }
     if (!assignForm.assigneeId) {
-      toast.error("Please select an annotator.");
+      setAssignFormError({ message: "Please select an annotator.", suggestions: [] });
       return;
     }
 
@@ -486,7 +571,7 @@ export default function Dashboard() {
       const conflictMsg = detectedOverlaps
         .map((ov) => `Images ${ov.startIndex}–${ov.endIndex} (${ov.assigneeName})`)
         .join(", ");
-      toast.error(`Indices already assigned to another annotator: ${conflictMsg}. Cannot overlap.`);
+      setAssignFormError({ message: `Indices already assigned to another annotator: ${conflictMsg}. Cannot overlap.`, suggestions: [] });
       return;
     }
 
@@ -518,9 +603,21 @@ export default function Dashboard() {
 
       setIsAssignRangeOpen(false);
       setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+      setAssignFormError(null);
       await fetchBackendData();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to save assignment.");
+      const respData = err.response?.data;
+      if (respData?.message) {
+        setAssignFormError({
+          message: respData.message,
+          suggestions: respData.suggestions || []
+        });
+      } else {
+        setAssignFormError({
+          message: "Failed to save assignment.",
+          suggestions: []
+        });
+      }
     }
   };
 
@@ -800,7 +897,7 @@ export default function Dashboard() {
               <LanguageToggle />
               <button
                 className="nd-btn-primary"
-                onClick={() => setIsAssignRangeOpen(true)}
+                onClick={() => { fetchAvailableRanges(); setIsAssignRangeOpen(true); }}
               >
                 <Layers size={15} />
                 <span>{t('dashboard.assignRange')}</span>
@@ -1011,7 +1108,7 @@ export default function Dashboard() {
                   <div className="flex items-center gap-2.5">
                     <button
                       className="nd-pill-btn"
-                      onClick={() => setIsAssignRangeOpen(true)}
+                      onClick={() => { fetchAvailableRanges(); setIsAssignRangeOpen(true); }}
                     >
                       <Plus size={12} strokeWidth={2.5} />
                       <span>New Range</span>
@@ -1264,7 +1361,7 @@ export default function Dashboard() {
                                         confirmOverlap: false,
                                       });
                                     }
-                                    setIsAssignRangeOpen(true);
+                                    fetchAvailableRanges(); setIsAssignRangeOpen(true);
                                   }}
                                 >
                                   <Layers size={14} />
@@ -1307,7 +1404,7 @@ export default function Dashboard() {
                   <div className="nd-range-overview-item">
                     <span className="nd-range-overview-label">Index boundaries</span>
                     <span className="nd-range-overview-value">
-                      #1 — #{totalDatasetImages.toLocaleString()}
+                      #{minDatasetImageId} — #{maxDatasetImageId.toLocaleString()}
                     </span>
                   </div>
 
@@ -1347,7 +1444,7 @@ export default function Dashboard() {
                   className="nd-btn-primary nd-range-assign-btn"
                   onClick={() => {
                     setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
-                    setIsAssignRangeOpen(true);
+                    fetchAvailableRanges(); setIsAssignRangeOpen(true);
                   }}
                 >
                   <Plus size={14} strokeWidth={2.4} />
@@ -1454,7 +1551,7 @@ export default function Dashboard() {
                                         endIndex: String(asg.endIndex),
                                         confirmOverlap: false,
                                       });
-                                      setIsAssignRangeOpen(true);
+                                      fetchAvailableRanges(); setIsAssignRangeOpen(true);
                                     }}
                                   >
                                     <Edit3 size={14} />
@@ -1956,7 +2053,7 @@ export default function Dashboard() {
                 <p>
                   {assignForm.assignmentId
                     ? "Update the assigned image index boundaries for this annotator"
-                    : `Partition images from the ${totalDatasetImages.toLocaleString()} Khmer OCR dataset (Indices 1 to ${totalDatasetImages.toLocaleString()})`}
+                    : `Partition images from the Khmer OCR dataset (IDs #${minDatasetImageId} to #${maxDatasetImageId.toLocaleString()} — ${totalDatasetImages.toLocaleString()} total images)`}
                 </p>
               </div>
               <button
@@ -1964,6 +2061,7 @@ export default function Dashboard() {
                 onClick={() => {
                   setIsAssignRangeOpen(false);
                   setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+                  setAssignFormError(null);
                 }}
               >
                 <X size={18} />
@@ -1991,29 +2089,29 @@ export default function Dashboard() {
 
               <div className="nd-form-row">
                 <div className="nd-form-group">
-                  <label>Start Image Index * (min: 1)</label>
+                  <label>Start Image Index * (min: {minDatasetImageId})</label>
                   <input
                     type="number"
-                    min={1}
-                    max={totalDatasetImages}
+                    min={minDatasetImageId}
+                    max={maxDatasetImageId}
                     required
-                    className={detectedOverlaps.length > 0 ? "has-conflict" : ""}
-                    placeholder="e.g. 1"
+                    className={(detectedOverlaps.length > 0 || !!nonExistentRangeInfo) ? "has-conflict" : ""}
+                    placeholder={`e.g. ${minDatasetImageId}`}
                     value={assignForm.startIndex}
-                    onChange={(e) => setAssignForm({ ...assignForm, startIndex: e.target.value })}
+                    onChange={(e) => { setAssignForm({ ...assignForm, startIndex: e.target.value }); setAssignFormError(null); }}
                   />
                 </div>
                 <div className="nd-form-group">
-                  <label>End Image Index * (max: {totalDatasetImages})</label>
+                  <label>End Image Index * (max: {maxDatasetImageId})</label>
                   <input
                     type="number"
-                    min={1}
-                    max={totalDatasetImages}
+                    min={minDatasetImageId}
+                    max={maxDatasetImageId}
                     required
-                    className={detectedOverlaps.length > 0 ? "has-conflict" : ""}
-                    placeholder={`e.g. ${Math.min(1000, totalDatasetImages)}`}
+                    className={(detectedOverlaps.length > 0 || !!nonExistentRangeInfo) ? "has-conflict" : ""}
+                    placeholder={`e.g. ${maxDatasetImageId}`}
                     value={assignForm.endIndex}
-                    onChange={(e) => setAssignForm({ ...assignForm, endIndex: e.target.value })}
+                    onChange={(e) => { setAssignForm({ ...assignForm, endIndex: e.target.value }); setAssignFormError(null); }}
                   />
                 </div>
               </div>
@@ -2024,9 +2122,35 @@ export default function Dashboard() {
                 <strong>
                   {assignRangeCount > 0
                     ? `${assignRangeCount.toLocaleString()} Images`
-                    : `Enter valid range (1–${totalDatasetImages.toLocaleString()})`}
+                    : `Enter valid range (#${minDatasetImageId}–#${maxDatasetImageId.toLocaleString()})`}
                 </strong>
               </div>
+
+              {/* Non-existent or deleted range warning */}
+              {nonExistentRangeInfo && (
+                <div className="nd-conflict-notice">
+                  <AlertTriangle size={15} />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>{nonExistentRangeInfo.message}</span>
+                    {nonExistentRangeInfo.suggestions && nonExistentRangeInfo.suggestions.length > 0 && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                        <span>Valid ranges available:</span>
+                        {nonExistentRangeInfo.suggestions.map((sug, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            className="nd-badge-count"
+                            style={{ border: "1px solid var(--border-color)", background: "var(--bg-card)", cursor: "pointer", padding: "2px 6px" }}
+                            onClick={() => { setAssignForm({ ...assignForm, startIndex: String(sug.start), endIndex: String(sug.end) }); setAssignFormError(null); }}
+                          >
+                            Apply #{sug.start}–#{sug.end}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Minimal Clean Conflict Notice */}
               {detectedOverlaps.length > 0 && (
@@ -2051,13 +2175,14 @@ export default function Dashboard() {
                   onClick={() => {
                     setIsAssignRangeOpen(false);
                     setAssignForm({ assignmentId: null, assigneeId: "", startIndex: "", endIndex: "", confirmOverlap: false });
+                    setAssignFormError(null);
                   }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={assignRangeCount === 0 || detectedOverlaps.length > 0}
+                  disabled={assignRangeCount === 0 || detectedOverlaps.length > 0 || !!nonExistentRangeInfo}
                   className="nd-btn-primary"
                 >
                   {assignForm.assignmentId ? "Save Range Changes" : "Confirm & Assign Range"}
@@ -2146,27 +2271,27 @@ export default function Dashboard() {
               {/* Step 3: Range */}
               <div className="nd-form-row">
                 <div className="nd-form-group">
-                  <label>Start Image Index *</label>
+                  <label>Start Image Index * (min: {minDatasetImageId})</label>
                   <input
                     type="number"
-                    min={1}
-                    max={totalDatasetImages}
+                    min={minDatasetImageId}
+                    max={maxDatasetImageId}
                     required
                     className={detectedReviewOverlaps.length > 0 ? "has-conflict" : ""}
-                    placeholder="e.g. 1"
+                    placeholder={`e.g. ${minDatasetImageId}`}
                     value={reviewForm.startIndex}
                     onChange={(e) => setReviewForm({ ...reviewForm, startIndex: e.target.value })}
                   />
                 </div>
                 <div className="nd-form-group">
-                  <label>End Image Index *</label>
+                  <label>End Image Index * (max: {maxDatasetImageId})</label>
                   <input
                     type="number"
-                    min={1}
-                    max={totalDatasetImages}
+                    min={minDatasetImageId}
+                    max={maxDatasetImageId}
                     required
                     className={detectedReviewOverlaps.length > 0 ? "has-conflict" : ""}
-                    placeholder="e.g. 500"
+                    placeholder={`e.g. ${maxDatasetImageId}`}
                     value={reviewForm.endIndex}
                     onChange={(e) => setReviewForm({ ...reviewForm, endIndex: e.target.value })}
                   />

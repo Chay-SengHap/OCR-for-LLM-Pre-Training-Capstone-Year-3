@@ -6,6 +6,7 @@ import {
   createAnnotator,
   updateAnnotator,
   getAssignments,
+  getAvailableRanges,
   createAssignment,
   updateAssignment,
   deleteAssignment,
@@ -14,6 +15,7 @@ import {
   getReviewAssignments,
   createReviewAssignment,
   deleteReviewAssignment,
+  deleteImageRange,
 } from "../controller/adminController.js";
 import {
   uploadDataset,
@@ -31,6 +33,7 @@ adminRouter.get("/annotators", getAnnotators);
 adminRouter.post("/annotators", createAnnotator);
 adminRouter.patch("/annotators/:id", updateAnnotator);
 
+adminRouter.get("/assignments/available-ranges", getAvailableRanges);
 adminRouter.get("/assignments", getAssignments);
 adminRouter.post("/assignments", createAssignment);
 adminRouter.patch("/assignments/:id", updateAssignment);
@@ -42,6 +45,7 @@ adminRouter.get("/reviews", getReviewAssignments);
 adminRouter.post("/reviews", createReviewAssignment);
 adminRouter.delete("/reviews/:id", deleteReviewAssignment);
 
+adminRouter.delete("/images/delete-range", deleteImageRange);
 adminRouter.get("/export-jsonl", exportJsonl);
 
 // Dataset upload routes
