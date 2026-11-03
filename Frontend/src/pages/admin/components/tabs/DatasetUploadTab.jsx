@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback } from "react";
 import {
   Upload, FileArchive, CheckCircle2, AlertTriangle, X,
   Loader2, CloudUpload, Database, ArrowRight,
-  RotateCcw, ChevronLeft, ChevronRight, FileImage
+  RotateCcw, ChevronLeft, ChevronRight, FileImage, Trash2
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import JSZip from "jszip";
@@ -160,7 +160,7 @@ function DropZone({ label, icon: Icon, accept, onFile, hint, selectedFile, isRea
 }
 
 // ── main component ────────────────────────────────────────────────────────────
-export default function DatasetUploadTab({ onDone }) {
+export default function DatasetUploadTab({ onDone, onRefresh }) {
   const { t } = useTranslation();
   const [step, setStep] = useState(1);
 
@@ -168,6 +168,14 @@ export default function DatasetUploadTab({ onDone }) {
   const [zipFile, setZipFile] = useState(null);
   const [zipInstance, setZipInstance] = useState(null);
   const [isReadingZip, setIsReadingZip] = useState(false);
+
+  // Dataset Maintenance (Delete Range)
+  const [deleteStart, setDeleteStart] = useState("");
+  const [deleteEnd, setDeleteEnd] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteSuccessMsg, setDeleteSuccessMsg] = useState("");
   const [zipError, setZipError] = useState("");
   const [foundLabelFile, setFoundLabelFile] = useState("");
   const [imageEntryNames, setImageEntryNames] = useState([]);
@@ -403,6 +411,43 @@ export default function DatasetUploadTab({ onDone }) {
     previewPage * PREVIEW_PAGE_SIZE
   );
 
+  const dStart = parseInt(deleteStart, 10);
+  const dEnd = parseInt(deleteEnd, 10);
+  const deleteRangeCount = (!isNaN(dStart) && !isNaN(dEnd) && dStart > 0 && dEnd >= dStart)
+    ? (dEnd - dStart + 1)
+    : 0;
+
+  const handleConfirmDeleteRange = async () => {
+    if (deleteRangeCount <= 0 || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError("");
+    setDeleteSuccessMsg("");
+
+    try {
+      const res = await api.delete("/admin/images/delete-range", {
+        data: { startIndex: dStart, endIndex: dEnd },
+        params: { startIndex: dStart, endIndex: dEnd }
+      });
+      const count = res.data.deletedImages ?? 0;
+      if (count > 0) {
+        setDeleteSuccessMsg(t("datasetUpload.deleteSuccess", { count: count.toLocaleString() }));
+      } else {
+        setDeleteSuccessMsg(res.data.message || `Range #${dStart}–#${dEnd} had no images (0 deleted).`);
+      }
+      setIsDeleteModalOpen(false);
+      setDeleteStart("");
+      setDeleteEnd("");
+      if (onRefresh) {
+        await onRefresh();
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || "Failed to delete image range.";
+      setDeleteError(msg);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const pct = progressTotal > 0 ? Math.round((progressDone / progressTotal) * 100) : 0;
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -412,6 +457,7 @@ export default function DatasetUploadTab({ onDone }) {
 
       {/* ─ STEP 1: SELECT ZIP FILE ──────────────────────────────────────── */}
       {step === 1 && (
+        <>
         <div className="nd-card" style={{ padding: "32px 36px" }}>
           <div style={{ marginBottom: 24 }}>
             <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{t("datasetUpload.zipTitle")}</h2>
@@ -459,6 +505,125 @@ export default function DatasetUploadTab({ onDone }) {
             </button>
           </div>
         </div>
+
+        {/* Dataset Maintenance (Delete Range) Card */}
+        <div className="nd-card" style={{ padding: "28px 36px", marginTop: 24 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            <Trash2 size={20} style={{ color: "var(--accent-rose, #EF4444)" }} />
+            <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>
+              {t("datasetUpload.maintenanceTitle")}
+            </h2>
+          </div>
+          <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 20 }}>
+            {t("datasetUpload.maintenanceDesc")}
+          </p>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <div className="nd-form-group">
+              <label style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6 }}>
+                {t("datasetUpload.startImageIndex")}
+              </label>
+              <input
+                type="number"
+                min={1}
+                placeholder="e.g. 1"
+                value={deleteStart}
+                onChange={(e) => {
+                  setDeleteStart(e.target.value);
+                  setDeleteError("");
+                  setDeleteSuccessMsg("");
+                }}
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border-color)",
+                  background: "var(--bg-card)",
+                  color: "var(--text-main)",
+                  fontSize: 14,
+                }}
+              />
+            </div>
+            <div className="nd-form-group">
+              <label style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6 }}>
+                {t("datasetUpload.endImageIndex")}
+              </label>
+              <input
+                type="number"
+                min={1}
+                placeholder="e.g. 100"
+                value={deleteEnd}
+                onChange={(e) => {
+                  setDeleteEnd(e.target.value);
+                  setDeleteError("");
+                  setDeleteSuccessMsg("");
+                }}
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border-color)",
+                  background: "var(--bg-card)",
+                  color: "var(--text-main)",
+                  fontSize: 14,
+                }}
+              />
+            </div>
+          </div>
+
+          {deleteRangeCount > 0 && (
+            <div className="nd-preview-box" style={{ marginTop: 14 }}>
+              <span className="nd-text-muted">Targeted Range Count:</span>
+              <strong>{deleteRangeCount.toLocaleString()} Images</strong>
+            </div>
+          )}
+
+          {deleteError && (
+            <div className="nd-conflict-notice" style={{ marginTop: 14 }}>
+              <AlertTriangle size={15} />
+              <span>{deleteError}</span>
+            </div>
+          )}
+
+          {deleteSuccessMsg && (
+            <div style={{ marginTop: 14, padding: "10px 14px", borderRadius: 8, background: "rgba(132,204,22,0.08)", color: "var(--accent-lime, #84CC16)", fontSize: 13, display: "flex", gap: 8, alignItems: "center" }}>
+              <CheckCircle2 size={16} />
+              <span>{deleteSuccessMsg}</span>
+            </div>
+          )}
+
+          <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn btn--delete"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "10px 18px",
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: deleteRangeCount > 0 ? "pointer" : "not-allowed",
+                opacity: deleteRangeCount > 0 ? 1 : 0.5
+              }}
+              disabled={deleteRangeCount <= 0 || isDeleting}
+              onClick={() => {
+                const s = parseInt(deleteStart, 10);
+                const e = parseInt(deleteEnd, 10);
+                if (isNaN(s) || isNaN(e) || s < 1 || s > e) {
+                  setDeleteError("Please enter a valid starting and ending index.");
+                  return;
+                }
+                setIsDeleteModalOpen(true);
+              }}
+            >
+              <Trash2 size={15} />
+              {t("datasetUpload.inspectDeleteBtn")}
+            </button>
+          </div>
+        </div>
+        </>
       )}
 
       {/* ─ STEP 2: PREVIEW & VALIDATE ───────────────────────────────────── */}
@@ -626,6 +791,76 @@ export default function DatasetUploadTab({ onDone }) {
                 <Database size={15} /> {t("datasetUpload.goToAssignments")}
               </button>
             )}
+          </div>
+        </div>
+      )}
+      {/* Delete Range Confirmation Modal */}
+      {isDeleteModalOpen && (
+        <div
+          className="nd-modal-overlay"
+          onClick={() => {
+            if (!isDeleting) setIsDeleteModalOpen(false);
+          }}
+        >
+          <div
+            className="dialog"
+            role="alertdialog"
+            aria-labelledby="dialog-title-del-range"
+            aria-describedby="dialog-text-del-range"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="dialog__icon-wrapper" aria-hidden="true">
+              <Trash2 size={26} strokeWidth={2} />
+            </div>
+
+            <h2 className="dialog__title" id="dialog-title-del-range">
+              {t("datasetUpload.deleteConfirmTitle")}
+            </h2>
+
+            <p className="dialog__text" id="dialog-text-del-range">
+              {t("datasetUpload.deleteConfirmDesc", { start: dStart, end: dEnd })}
+            </p>
+
+            <ul style={{ textAlign: "left", fontSize: 13, color: "var(--text-muted)", margin: "0 0 16px 20px", padding: 0, lineHeight: 1.6 }}>
+              <li>{t("datasetUpload.deleteBulletImages")}</li>
+              <li>{t("datasetUpload.deleteBulletAnnotations")}</li>
+              <li>{t("datasetUpload.deleteBulletAssignments")}</li>
+            </ul>
+
+            {deleteError && (
+              <div className="nd-conflict-notice" style={{ marginBottom: 16 }}>
+                <AlertTriangle size={15} />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="dialog__actions">
+              <button
+                className="btn btn--cancel"
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  if (!isDeleting) setIsDeleteModalOpen(false);
+                }}
+              >
+                {t("datasetUpload.cancel")}
+              </button>
+              <button
+                className="btn btn--delete"
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDeleteRange}
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 size={18} className="nd-spinner" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  t("datasetUpload.confirmDeleteAction")
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

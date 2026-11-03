@@ -4,12 +4,11 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './sections/HeroSection';
 import { Stats } from './sections/Stats';
 import { TeamMarquee } from './sections/TeamMarquee';
-// import { WhyChooseUs } from './sections/WhyChooseUs';
 import { Footer } from './components/Footer';
 
 export default function Landing() {
     return (
-        <div className="min-h-screen bg-zinc-950 text-zinc-900 selection:bg-lime-400 selection:text-zinc-950 font-sans antialiased">
+        <div className="min-h-screen bg-[var(--page)] text-[var(--ink)] transition-colors duration-250 font-sans antialiased">
             {/* Smooth Inertia Scrolling */}
             <LenisScroll />
 
@@ -24,11 +23,8 @@ export default function Landing() {
                 {/* 2. Why We Do It & Benchmark Metrics */}
                 <Stats />
 
-                {/* 3. Infinite Marquee Team Section */}
+                {/* 3. Capstone Research Team */}
                 <TeamMarquee />
-
-                {/* 4. Why Khmer Ground-Truth Matters (Interactive Synced Accordion) */}
-                {/* <WhyChooseUs /> */}
             </main>
 
             {/* Platform Footer */}

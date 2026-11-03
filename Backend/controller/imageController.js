@@ -250,39 +250,35 @@ export async function saveAnnotation(req, res) {
       return res.status(400).json({ message: "Valid numeric imageId is required." });
     }
 
-    // If an Admin saves an image that is assigned to an annotator, credit the assigned annotator
-    if (req.user.role === "ADMIN") {
-      const assignment = await prisma.assignment.findFirst({
-        where: {
-          startIndex: { lte: imgId },
-          endIndex: { gte: imgId },
-        },
-      });
-      if (assignment?.assigneeId) {
-        userId = assignment.assigneeId;
-      }
-    } else {
-      // Security Enforcement: Non-admins can strictly only save images within their assigned ranges
-      const isAssigned = await prisma.assignment.findFirst({
-        where: {
-          assigneeId: userId,
-          startIndex: { lte: imgId },
-          endIndex: { gte: imgId },
-        },
-      });
-
-      if (!isAssigned) {
-        return res.status(403).json({
-          message: "Forbidden: You are not assigned to annotate this image.",
+    // Run assignment verification and image existence check in parallel (1 roundtrip instead of 2)
+    const assignmentPromise = req.user.role === "ADMIN"
+      ? prisma.assignment.findFirst({
+          where: { startIndex: { lte: imgId }, endIndex: { gte: imgId } },
+        })
+      : prisma.assignment.findFirst({
+          where: {
+            assigneeId: userId,
+            startIndex: { lte: imgId },
+            endIndex: { gte: imgId },
+          },
         });
-      }
-    }
 
-    // Verify image exists
-    const image = await prisma.image.findUnique({
+    const imagePromise = prisma.image.findUnique({
       where: { id: imgId },
       include: { annotation: true },
     });
+
+    const [assignment, image] = await Promise.all([assignmentPromise, imagePromise]);
+
+    if (req.user.role === "ADMIN") {
+      if (assignment?.assigneeId) {
+        userId = assignment.assigneeId;
+      }
+    } else if (!assignment) {
+      return res.status(403).json({
+        message: "Forbidden: You are not assigned to annotate this image.",
+      });
+    }
 
     if (!image) {
       return res.status(404).json({ message: "Image record not found." });
@@ -308,44 +304,45 @@ export async function saveAnnotation(req, res) {
       },
     });
 
-    // Record history
-    try {
-      await prisma.annotationHistory.create({
-        data: {
-          annotationId: annotation.id,
-          oldText: previousText,
-          newText: correctedContent ?? "",
-        },
-      });
-    } catch (historyErr) {
+    // Record history in background (non-blocking)
+    prisma.annotationHistory.create({
+      data: {
+        annotationId: annotation.id,
+        oldText: previousText,
+        newText: correctedContent ?? "",
+      },
+    }).catch((historyErr) => {
       console.warn("Could not write annotation history:", historyErr.message);
-    }
+    });
 
-    // Notify connected clients (e.g. Admin Dashboard) in real-time with updated stats
-    try {
-      const io = req.app.get("io");
-      if (io) {
-        const [freshOverview, freshAnnotators] = await Promise.all([
-          getOverviewData().catch(() => null),
-          getAnnotatorsData().catch(() => null),
-        ]);
-
-        io.emit("annotation_saved", {
-          userId,
-          imageId: imgId,
-          status: status || "COMPLETED",
-          overview: freshOverview,
-          annotators: freshAnnotators,
-          timestamp: new Date(),
-        });
-      }
-    } catch (socketErr) {
-      console.warn("Could not emit Socket.IO event:", socketErr.message);
-    }
-
-    return res.status(200).json({
+    // Send immediate response to the annotator (instant UI feedback, avoids HTTP timeout)
+    res.status(200).json({
       message: "Annotation saved successfully.",
       annotation,
+    });
+
+    // Notify connected clients (e.g. Admin Dashboard) in real-time in background without blocking annotator
+    setImmediate(async () => {
+      try {
+        const io = req.app.get("io");
+        if (io) {
+          const [freshOverview, freshAnnotators] = await Promise.all([
+            getOverviewData().catch(() => null),
+            getAnnotatorsData().catch(() => null),
+          ]);
+
+          io.emit("annotation_saved", {
+            userId,
+            imageId: imgId,
+            status: status || "COMPLETED",
+            overview: freshOverview,
+            annotators: freshAnnotators,
+            timestamp: new Date(),
+          });
+        }
+      } catch (socketErr) {
+        console.warn("Could not emit Socket.IO event in background:", socketErr.message);
+      }
     });
   } catch (error) {
     console.error("Save annotation error:", error);

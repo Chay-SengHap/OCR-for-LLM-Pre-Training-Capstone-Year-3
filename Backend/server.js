@@ -1,7 +1,13 @@
+import dns from "node:dns";
+try {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+} catch {}
+dns.setDefaultResultOrder("ipv4first");
+
 import express from "express";
 import http from "http";
 import { Server as SocketIOServer } from "socket.io";
-import cors from "cors";    
+import cors from "cors";
 import imageRoutes from "./routes/imageRoutes.js";
 import { authRouter } from "./routes/authRoutes.js";
 import adminRouter from "./routes/adminRoutes.js";
@@ -9,11 +15,49 @@ import cookieParser from "cookie-parser";
 
 const app = express();
 const server = http.createServer(app);
+const PORT = process.env.PORT || 3000;
+
+// Support multiple origins: configured FRONTEND_URL (stripped of trailing slashes), localhost, and any *.vercel.app domain
+const configuredFrontend = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.replace(/\/+$/, "")
+  : null;
+
+const allowedOrigins = [
+  configuredFrontend,
+  "http://localhost:5173",
+  "http://localhost:3000",
+].filter(Boolean);
+
+const isOriginAllowed = (origin) => {
+  if (!origin) return true; // Allow requests with no origin (curl, server-to-server, etc.)
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  return (
+    allowedOrigins.includes(cleanOrigin) ||
+    cleanOrigin.endsWith(".vercel.app")
+  );
+};
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      callback(null, true);
+    } else {
+      callback(null, false);
+    }
+  },
+  credentials: true,
+};
 
 // Initialize Socket.IO with CORS configured for Vite frontend
 const io = new SocketIOServer(server, {
   cors: {
-    origin: "http://localhost:5173",
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
     credentials: true,
   },
 });
@@ -29,14 +73,8 @@ io.on("connection", (socket) => {
   });
 });
 
-
 app.use(express.json());
-app.use(
-  cors({
-    origin: "http://localhost:5173", // your Vite frontend address
-    credentials: true,               // allows cookies to be sent and received
-  })
-);
+app.use(cors(corsOptions));
 app.use(cookieParser());
 
 // POST /api/auth/login
@@ -48,7 +86,8 @@ app.use("/api/admin", adminRouter);
 // Images
 app.use("/api/images", imageRoutes);
 
-server.listen(3000, () => {
-  console.log("Server running on port 3000 (with Socket.IO enabled)");
+server.listen(PORT, () => {
+  console.log(`Server running on port ${PORT} (with Socket.IO enabled)`);
 });
-// Nodemon reload trigger
+
+export default app;

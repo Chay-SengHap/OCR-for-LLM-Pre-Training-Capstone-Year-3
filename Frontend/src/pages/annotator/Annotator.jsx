@@ -27,6 +27,19 @@ const getItemStatus = (item) => {
     return { label: 'PENDING', className: 'pending' };
 };
 
+const isItemMatchingFilter = (item, targetFilter) => {
+    if (!item) return false;
+    const rawStatus = item.status || (item.corrected ? 'COMPLETED' : 'PENDING');
+    const isCompleted = rawStatus === 'COMPLETED' || rawStatus === 'APPROVED' || !!item.corrected;
+    if (targetFilter === 'unsaved') {
+        return !isCompleted;
+    }
+    if (targetFilter === 'saved') {
+        return isCompleted;
+    }
+    return true; // 'all'
+};
+
 export const Annotator = () => {
     const navigate = useNavigate();
     const { t } = useTranslation();
@@ -105,6 +118,7 @@ export const Annotator = () => {
         targetFilter = filter,
         search = searchQuery,
         isSilent = false,
+        retryCount = 0,
     } = {}) => {
         if (!isSilent) {
             if (isAppend) {
@@ -130,12 +144,14 @@ export const Annotator = () => {
             if (isSilent) {
                 // Silent merge: update list and stats without interrupting active annotation canvas or typing
                 setItems((prevItems) => {
-                    const existingMap = new Map(prevItems.map((it) => [it.id, it]));
-                    const uniqueNew = fetched.filter((it) => !existingMap.has(it.id));
+                    const validPrev = prevItems.filter((it) => isItemMatchingFilter(it, targetFilter));
+                    const existingMap = new Map(validPrev.map((it) => [it.id, it]));
+                    const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
+                    const uniqueNew = validFetched.filter((it) => !existingMap.has(it.id));
                     const updated = [
                         ...uniqueNew,
-                        ...prevItems.map((it) => {
-                            const fresh = fetched.find((f) => f.id === it.id);
+                        ...validPrev.map((it) => {
+                            const fresh = validFetched.find((f) => f.id === it.id);
                             return fresh ? { ...it, ...fresh } : it;
                         }),
                     ];
@@ -151,44 +167,49 @@ export const Annotator = () => {
                 });
 
                 if (!activeKeyRef.current && fetched.length > 0) {
-                    setActiveKey(fetched[0].id);
+                    const validFirst = fetched.find((it) => isItemMatchingFilter(it, targetFilter));
+                    if (validFirst) setActiveKey(validFirst.id);
                 }
             } else if (isAppend) {
                 // Append without duplicates - previous images remain in memory and do not disappear
                 setItems((prevItems) => {
-                    const existingIds = new Set(prevItems.map((it) => it.id));
-                    const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
-                    const updated = [...prevItems, ...uniqueNew];
+                    const validPrev = prevItems.filter((it) => isItemMatchingFilter(it, targetFilter));
+                    const existingIds = new Set(validPrev.map((it) => it.id));
+                    const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
+                    const uniqueNew = validFetched.filter((it) => !existingIds.has(it.id));
+                    const updated = [...validPrev, ...uniqueNew].sort((a, b) => Number(a.id) - Number(b.id));
                     // Update in-memory tab cache with appended items
                     if (!search.trim()) {
                         tabsCacheRef.current[targetFilter] = {
                             items: updated,
                             page: targetPage,
                             pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
-                            activeKey: selectFirstNew && fetched.length > 0 ? fetched[0].id : activeKeyRef.current,
+                            activeKey: selectFirstNew && validFetched.length > 0 ? validFetched[0].id : activeKeyRef.current,
                         };
                     }
                     return updated;
                 });
 
                 if (selectFirstNew && fetched.length > 0) {
-                    setActiveKey(fetched[0].id);
+                    const validFirst = fetched.find((it) => isItemMatchingFilter(it, targetFilter));
+                    if (validFirst) setActiveKey(validFirst.id);
                 }
             } else {
-                setItems(fetched);
+                const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
+                setItems(validFetched);
                 let nextActiveKey = null;
-                if (fetched.length > 0) {
+                if (validFetched.length > 0) {
                     const indexMatch = search.trim().match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
                     const searchedId = indexMatch ? parseInt(indexMatch[1], 10) : null;
-                    const matchedItem = searchedId ? fetched.find((it) => it.id === searchedId) : null;
+                    const matchedItem = searchedId ? validFetched.find((it) => it.id === searchedId) : null;
 
                     if (matchedItem) {
                         nextActiveKey = matchedItem.id;
                         setActiveKey(matchedItem.id);
                     } else {
                         setActiveKey((prevKey) => {
-                            const stillExists = fetched.some((it) => it.id === prevKey);
-                            nextActiveKey = stillExists ? prevKey : fetched[0].id;
+                            const stillExists = validFetched.some((it) => it.id === prevKey);
+                            nextActiveKey = stillExists ? prevKey : validFetched[0].id;
                             return nextActiveKey;
                         });
                     }
@@ -199,10 +220,10 @@ export const Annotator = () => {
                 // Cache page 1 in memory for this filter
                 if (!search.trim()) {
                     tabsCacheRef.current[targetFilter] = {
-                        items: fetched,
+                        items: validFetched,
                         page: targetPage,
                         pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
-                        activeKey: nextActiveKey || (fetched[0]?.id ?? null),
+                        activeKey: nextActiveKey || (validFetched[0]?.id ?? null),
                     };
                 }
             }
@@ -225,6 +246,19 @@ export const Annotator = () => {
             return fetched;
         } catch (err) {
             console.error('Failed to load assigned images:', err);
+            // Auto-retry once after 800ms if initial connection/handshake was still warming up
+            if (retryCount < 2) {
+                await new Promise((res) => setTimeout(res, 800));
+                return loadImagesRef.current?.({
+                    targetPage,
+                    isAppend,
+                    selectFirstNew,
+                    targetFilter,
+                    search,
+                    isSilent,
+                    retryCount: retryCount + 1,
+                });
+            }
             if (!isSilent) {
                 const msg = err.response?.data?.message || 'Could not load assigned images from database.';
                 toast.error(msg);
@@ -260,10 +294,13 @@ export const Annotator = () => {
         // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
         if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
             const cached = tabsCacheRef.current[newFilter];
-            setItems(cached.items || []);
+            const cleanCachedItems = (cached.items || [])
+                .filter((it) => isItemMatchingFilter(it, newFilter))
+                .sort((a, b) => Number(a.id) - Number(b.id));
+            setItems(cleanCachedItems);
             setPage(cached.page || 1);
             setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-            setActiveKey(cached.activeKey);
+            setActiveKey(cleanCachedItems.some((it) => it.id === cached.activeKey) ? cached.activeKey : cleanCachedItems[0]?.id || null);
             return;
         }
 
@@ -344,8 +381,6 @@ export const Annotator = () => {
 
             const imgId = payload?.imageId;
             const decision = payload?.decision;
-            const notes = payload?.notes;
-            const reviewerName = payload?.reviewerName;
             const currentTab = filterRef.current;
 
             if (decision === 'NEEDS_REVISION') {
@@ -488,8 +523,15 @@ export const Annotator = () => {
         return () => clearTimeout(handler);
     }, [searchQuery, filter, loadImages, items]);
 
+    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
+    const displayedItems = useMemo(() => {
+        return items
+            .filter((item) => isItemMatchingFilter(item, filter))
+            .sort((a, b) => Number(a.id) - Number(b.id));
+    }, [items, filter]);
+
     // Active item calculation
-    const activeItem = items.find((it) => it.id === activeKey) || items[0] || null;
+    const activeItem = displayedItems.find((it) => it.id === activeKey) || displayedItems[0] || null;
 
     // Smooth-scroll active item in sidebar into view
     useEffect(() => {
@@ -528,17 +570,32 @@ export const Annotator = () => {
 
     // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
-        if (!activeItem) return;
+        if (!activeItem || isSaving) return;
         setIsSaving(true);
         setSaveMessage(t('annotator.savingToDb', 'Saving to database…'));
 
+        let saveResponse = null;
         try {
-            await api.post('/images/save-annotation', {
+            saveResponse = await api.post('/images/save-annotation', {
                 imageId: activeItem.id,
                 correctedContent: transcription,
                 status: 'COMPLETED',
             });
+        } catch (err) {
+            console.error('Error saving annotation to backend:', err);
+            setSaveMessage(t('annotator.errorSaving', 'Error saving'));
+            toast.error(err.response?.data?.message || t('annotator.toastSaveError', { error: err.message, defaultValue: 'Failed to save annotation to database.' }));
+            setIsSaving(false);
+            return;
+        }
 
+        // Save succeeded on backend: confirm immediately to the user
+        setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
+        toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
+        setIsSaving(false);
+
+        // Update local React UI and tab caches safely
+        try {
             // Newly saved item representation
             const updatedActiveItem = {
                 ...activeItem,
@@ -600,12 +657,15 @@ export const Annotator = () => {
                 }
 
                 // 6. Pre-populate in-memory tab cache for 'saved' so switching tabs is instant and has this item
-                if (tabsCacheRef.current.saved) {
-                    const existingIdx = (tabsCacheRef.current.saved.items || []).findIndex((it) => it.id === activeItem.id);
+                if (tabsCacheRef.current.saved && Array.isArray(tabsCacheRef.current.saved.items)) {
+                    const existingIdx = tabsCacheRef.current.saved.items.findIndex((it) => it.id === activeItem.id);
                     if (existingIdx >= 0) {
                         tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
                     } else {
-                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...(tabsCacheRef.current.saved.items || [])];
+                        tabsCacheRef.current.saved.items = [
+                            ...tabsCacheRef.current.saved.items,
+                            updatedActiveItem,
+                        ].sort((a, b) => Number(a.id) - Number(b.id));
                         if (tabsCacheRef.current.saved.pagination) {
                             const updatedSavedTotal = (tabsCacheRef.current.saved.pagination.totalFiltered || 0) + 1;
                             tabsCacheRef.current.saved.pagination.totalFiltered = updatedSavedTotal;
@@ -626,7 +686,10 @@ export const Annotator = () => {
                     if (existingIdx >= 0) {
                         tabsCacheRef.current.saved.items[existingIdx] = updatedActiveItem;
                     } else {
-                        tabsCacheRef.current.saved.items = [updatedActiveItem, ...tabsCacheRef.current.saved.items];
+                        tabsCacheRef.current.saved.items = [
+                            ...tabsCacheRef.current.saved.items,
+                            updatedActiveItem,
+                        ].sort((a, b) => Number(a.id) - Number(b.id));
                     }
                 }
 
@@ -649,16 +712,11 @@ export const Annotator = () => {
             }
 
             // Clear from revisionMessages if this image was undergoing revision
-            setRevisionMessages((prev) => prev.filter((m) => m.imageId !== activeItem.id));
-
-            setSaveMessage(t('annotator.savedToDb', '✓ Saved to Database'));
-            toast.success(t('annotator.toastSaveSuccess', { id: activeItem.id, defaultValue: `Image #${activeItem.id} saved to database!` }));
-        } catch (err) {
-            console.error('Error saving annotation:', err);
-            setSaveMessage(t('annotator.errorSaving', 'Error saving'));
-            toast.error(err.response?.data?.message || t('annotator.toastSaveError', { error: err.message, defaultValue: 'Failed to save annotation to database.' }));
-        } finally {
-            setIsSaving(false);
+            setRevisionMessages((prev) => (Array.isArray(prev) ? prev.filter((m) => m?.imageId !== activeItem.id) : []));
+        } catch (stateErr) {
+            console.warn('Annotation saved to database, but local tab state encountered an issue:', stateErr);
+            // Non-destructive fallback: refresh current view silently
+            loadImages({ isSilent: true, targetFilter: filter });
         }
     }, [
         activeItem,
@@ -671,6 +729,7 @@ export const Annotator = () => {
         loadImages,
         searchQuery,
         t,
+        isSaving,
     ]);
 
     // Keyboard shortcut: Ctrl + S to save
@@ -873,23 +932,23 @@ export const Annotator = () => {
     }, [handleZoomIn, handleZoomOut, handleResetZoom]);
 
     // Navigation buttons: zero network requests when switching previously loaded images
-    const activeIndex = items.findIndex((it) => it.id === activeKey);
+    const activeIndex = displayedItems.findIndex((it) => it.id === activeKey);
     const hasPrevItem = activeIndex > 0;
-    const canLoadMore = items.length < (pagination.totalFiltered || 0);
-    const hasNextItem = (activeIndex >= 0 && activeIndex < items.length - 1) || canLoadMore;
+    const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
+    const hasNextItem = (activeIndex >= 0 && activeIndex < displayedItems.length - 1) || canLoadMore;
 
     // Background speculative preloading of Image N + 1 into browser cache
     useEffect(() => {
-        if (!activeItem || items.length === 0) return;
-        const currentIndex = items.findIndex((it) => it.id === activeItem.id);
-        if (currentIndex >= 0 && currentIndex < items.length - 1) {
-            const nextItem = items[currentIndex + 1];
+        if (!activeItem || displayedItems.length === 0) return;
+        const currentIndex = displayedItems.findIndex((it) => it.id === activeItem.id);
+        if (currentIndex >= 0 && currentIndex < displayedItems.length - 1) {
+            const nextItem = displayedItems[currentIndex + 1];
             if (nextItem?.imageUrl) {
                 const prefetchImg = new Image();
                 prefetchImg.src = nextItem.imageUrl;
             }
         }
-    }, [activeItem?.id, items]);
+    }, [activeItem?.id, displayedItems]);
 
     // Stale URL resilience: silently re-fetch a fresh presigned URL if an image fails to load (e.g. after 4h expiry)
     const handleImageError = useCallback(async (failedItem) => {
@@ -949,16 +1008,16 @@ export const Annotator = () => {
             autoFetchCountRef.current = 0;
             setAutoFetchCount(0);
             // Instant navigation to previous image from memory cache (no refetch)
-            setActiveKey(items[activeIndex - 1].id);
+            setActiveKey(displayedItems[activeIndex - 1].id);
         }
     };
 
     const goToNextItem = async () => {
         autoFetchCountRef.current = 0;
         setAutoFetchCount(0);
-        if (activeIndex >= 0 && activeIndex < items.length - 1) {
+        if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
             // Instant navigation to next already-loaded image (no refetch)
-            setActiveKey(items[activeIndex + 1].id);
+            setActiveKey(displayedItems[activeIndex + 1].id);
         } else if (canLoadMore) {
             // At the end of currently loaded batch: fetch next batch and activate the next image
             await handleLoadNext(true);
@@ -1153,7 +1212,7 @@ export const Annotator = () => {
                     <div className="sidebar-list">
                         {loading ? (
                             <div className="sidebar-empty">{t('annotator.loadingInitial')}</div>
-                        ) : items.length === 0 ? (
+                        ) : displayedItems.length === 0 ? (
                             <div className="sidebar-empty">
                                 {assignedRanges.length === 0
                                     ? t('annotator.emptyNoAssignments')
@@ -1162,7 +1221,7 @@ export const Annotator = () => {
                                     : t('annotator.emptyFilterList', { filter: filter === 'unsaved' ? t('annotator.statusPending') : t('annotator.statusCorrected') })}
                             </div>
                         ) : (
-                            items.map((item) => {
+                            displayedItems.map((item) => {
                                 const isActive = item.id === activeKey;
                                 return (
                                     <div
@@ -1224,7 +1283,7 @@ export const Annotator = () => {
 
                     {/* Cumulative pagination: load next 10 without disappearing earlier images */}
                     <SidebarPagination
-                        loadedCount={items.length}
+                        loadedCount={displayedItems.length}
                         totalCount={pagination.totalFiltered || 0}
                         batchSize={10}
                         loadingMore={loadingMore || loading}

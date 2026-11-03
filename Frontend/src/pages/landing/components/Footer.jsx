@@ -1,150 +1,135 @@
 import React from "react";
-import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ExternalLink } from "lucide-react";
 
 export function Footer() {
     const { t } = useTranslation();
-    const springTransition = { delay: 0.1, type: "spring", stiffness: 320, damping: 70, mass: 1 };
 
     return (
-        <footer className="bg-black text-white pt-16 pb-12 mt-24 px-4 sm:px-8 md:px-16 lg:px-24 xl:px-32 w-full overflow-hidden relative border-t border-zinc-900">
+        <footer
+            id="footer"
+            className="bg-[var(--card-subtle)] text-[var(--ink)] pt-20 pb-12 px-4 sm:px-8 md:px-12 lg:px-16 w-full border-t border-[var(--line)] relative overflow-hidden transition-colors duration-200"
+        >
             <div className="max-w-7xl mx-auto relative z-10">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 pb-16">
-
-                    {/* Left Brand Details */}
-                    <div className="lg:col-span-6 flex flex-col items-start gap-5">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 pb-16">
+                    {/* Left Column: Brand & Mission */}
+                    <div className="lg:col-span-5 flex flex-col items-start gap-5">
                         <div className="flex items-center gap-3">
-                            {/* <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-500 font-bold text-zinc-950 text-xl shadow-md shadow-lime-500/20">
-                                K
-                            </div> */}
+                            <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" aria-hidden="true" />
                             <div>
-                                <span className="text-lg font-bold tracking-tight text-white block">
+                                <span className="text-base sm:text-lg font-medium tracking-tight text-[var(--ink)] block">
                                     {t("landing.footer.brandTitle", "Khmer OCR Platform")}
                                 </span>
-                                <span className="text-xs text-zinc-400">
+                                <span className="text-xs text-[var(--muted)] font-mono">
                                     {t("landing.footer.brandSub", "OCR for LLM Pre-Training · Capstone Year 3")}
                                 </span>
                             </div>
                         </div>
 
-                        <p className="text-zinc-400 text-sm/relaxed max-w-md">
+                        <p className="text-[var(--muted)] text-sm leading-relaxed max-w-md font-normal">
                             {t(
                                 "landing.footer.brandDesc",
                                 "A dedicated annotation platform empowering researchers and students to transcribe, verify, and preserve printed Khmer archives for LLM and Vision-Language Model pre-training."
                             )}
                         </p>
 
-                        <div className="inline-flex items-center gap-2 rounded-full border border-lime-500/30 bg-lime-500/10 px-3 py-1 text-xs font-medium text-lime-400">
-                            <span className="h-1.5 w-1.5 rounded-full bg-lime-400 animate-pulse" />
-                            {t("landing.footer.cadtInstitute", "Institute of Digital Technology · CADT")}
+                        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3.5 py-1 text-xs text-[var(--chip-text)] font-mono">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" />
+                            <span>{t("landing.footer.cadtInstitute", "Institute of Digital Technology · CADT")}</span>
                         </div>
                     </div>
 
-                    {/* Right Link Columns */}
-                    <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-8">
-                        {/* Platform */}
+                    {/* Right Columns: Nav Links */}
+                    <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
+                        {/* Platform Links */}
                         <div className="flex flex-col gap-4">
-                            <span className="text-xs font-semibold tracking-wider text-zinc-200 uppercase">
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--ink)] font-semibold">
                                 {t("landing.footer.colPlatform", "Platform")}
                             </span>
-                            <div className="flex flex-col gap-2.5 text-xs text-zinc-400">
-                                {[
-                                    { label: t("landing.nav.overview", "Overview"), href: "#overview" },
-                                    { label: t("landing.nav.whyWeDoIt", "Why We Do It"), href: "#why-we-do-it" },
-                                    { label: t("landing.footer.capstoneTeam", "Capstone Team"), href: "#team" },
-                                    // { label: t("landing.footer.whyGroundTruth", "Why Ground-Truth"), href: "#features" },
-                                    { label: t("landing.footer.workspaceLogin", "Workspace Login"), href: "/login" },
-                                ].map((item, idx) => (
-                                    <motion.a 
-                                        key={idx}
-                                        href={item.href} 
-                                        className="hover:text-lime-400 transition-colors duration-200" 
-                                        initial={{ y: 20, opacity: 0 }}
-                                        whileInView={{ y: 0, opacity: 1 }}
-                                        viewport={{ once: true }}
-                                        transition={springTransition}
-                                    >
-                                        {item.label}
-                                    </motion.a>
-                                ))}
+                            <div className="flex flex-col gap-2.5 text-xs text-[var(--muted)] font-normal">
+                                <a href="#overview" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.nav.overview", "Overview")}
+                                </a>
+                                <a href="#why-we-do-it" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.nav.whyWeDoIt", "Why we do it")}
+                                </a>
+                                <a href="#team" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.nav.team", "Team")}
+                                </a>
+                                <Link to="/login" className="hover:text-[var(--green)] transition-colors font-medium">
+                                    {t("landing.hero.launchWorkspace", "Launch workspace")}
+                                </Link>
                             </div>
                         </div>
 
-                        {/* Research & Data */}
+                        {/* Research Links */}
                         <div className="flex flex-col gap-4">
-                            <span className="text-xs font-semibold tracking-wider text-zinc-200 uppercase">
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--ink)] font-semibold">
                                 {t("landing.footer.colResearch", "Research")}
                             </span>
-                            <div className="flex flex-col gap-2.5 text-xs text-zinc-400">
-                                {[
-                                    { label: t("landing.footer.dataset", "Khmer OCR Dataset"), href: "#why-we-do-it" },
-                                    { label: "CADT Group 12", href: "#team" },
-                                    { label: t("landing.footer.qualityBenchmarks", "Quality Benchmarks"), href: "#why-we-do-it" },
-                                    { label: t("landing.footer.multiReview", "Multi-Review Pipeline"), href: "#features" },
-                                ].map((item, idx) => (
-                                    <motion.a 
-                                        key={idx}
-                                        href={item.href} 
-                                        className="hover:text-lime-400 transition-colors duration-200" 
-                                        initial={{ y: 20, opacity: 0 }}
-                                        whileInView={{ y: 0, opacity: 1 }}
-                                        viewport={{ once: true }}
-                                        transition={springTransition}
-                                    >
-                                        {item.label}
-                                    </motion.a>
-                                ))}
+                            <div className="flex flex-col gap-2.5 text-xs text-[var(--muted)] font-normal">
+                                <a href="#why-we-do-it" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.footer.dataset", "Khmer OCR dataset")}
+                                </a>
+                                <a href="#why-we-do-it" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.footer.qualityBenchmarks", "Quality benchmarks")}
+                                </a>
+                                <a href="#why-we-do-it" className="hover:text-[var(--ink)] transition-colors">
+                                    Standardized UTF-8 JSONL
+                                </a>
                             </div>
                         </div>
 
-                        {/* Community */}
+                        {/* Institute Links */}
                         <div className="flex flex-col gap-4">
-                            <span className="text-xs font-semibold tracking-wider text-zinc-200 uppercase">
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--ink)] font-semibold">
                                 {t("landing.footer.colInstitute", "Institute")}
                             </span>
-                            <div className="flex flex-col gap-2.5 text-xs text-zinc-400">
-                                {[
-                                    { label: t("landing.footer.cadtEdu", "CADT Institute"), href: "https://www.cadt.edu.kh", external: true },
-                                    { label: t("landing.footer.studentTeam", "Student Team"), href: "#team" },
-                                    { label: t("landing.footer.annotationWorkspace", "Annotation Workspace"), href: "/login" },
-                                ].map((item, idx) => (
-                                    <motion.a 
-                                        key={idx}
-                                        href={item.href} 
-                                        target={item.external ? "_blank" : undefined}
-                                        rel={item.external ? "noreferrer" : undefined}
-                                        className="hover:text-lime-400 transition-colors duration-200" 
-                                        initial={{ y: 20, opacity: 0 }}
-                                        whileInView={{ y: 0, opacity: 1 }}
-                                        viewport={{ once: true }}
-                                        transition={springTransition}
-                                    >
-                                        {item.label}
-                                    </motion.a>
-                                ))}
+                            <div className="flex flex-col gap-2.5 text-xs text-[var(--muted)] font-normal">
+                                <a
+                                    href="https://www.cadt.edu.kh"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="hover:text-[var(--ink)] transition-colors inline-flex items-center gap-1"
+                                >
+                                    <span>CADT Institute</span>
+                                    <ExternalLink className="w-3 h-3 text-[var(--muted)]" />
+                                </a>
+                                <a href="#team" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.footer.studentTeam", "Student team")}
+                                </a>
+                                <Link to="/login" className="hover:text-[var(--ink)] transition-colors">
+                                    {t("landing.footer.annotationWorkspace", "Annotation workspace")}
+                                </Link>
                             </div>
                         </div>
                     </div>
-
                 </div>
 
-                <div className="w-full h-px bg-zinc-800"></div>
-                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-6 text-xs text-zinc-400">
+                {/* Bottom Divider & Copyright */}
+                <div className="w-full h-px bg-[var(--line)]" />
+                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-8 text-xs text-[var(--muted)] font-mono">
                     <p>
-                        {t("landing.footer.copyright", "© {{year}} Khmer OCR Platform · Capstone I, Group 12 · CADT. All Rights Reserved.", {
-                            year: new Date().getFullYear()
-                        })}
+                        {t(
+                            "landing.footer.copyright",
+                            "© {{year}} Khmer OCR Platform · Capstone I, Group 12 · CADT. All Rights Reserved.",
+                            { year: new Date().getFullYear() }
+                        )}
                     </p>
                     <div className="flex items-center gap-6">
-                        <a href="#overview" className="hover:text-lime-400 transition-colors duration-200">
-                            {t("landing.footer.aboutUs", "Overview")}
+                        <a href="#overview" className="hover:text-[var(--ink)] transition-colors">
+                            Overview
                         </a>
-                        <a href="#why-we-do-it" className="hover:text-lime-400 transition-colors duration-200">
-                            {t("landing.nav.whyWeDoIt", "Why We Do It")}
+                        <a href="#why-we-do-it" className="hover:text-[var(--ink)] transition-colors">
+                            Why we do it
                         </a>
-                        <a href="#team" className="hover:text-lime-400 transition-colors duration-200">
-                            {t("landing.footer.ourTeam", "Our Team")}
+                        <a href="#team" className="hover:text-[var(--ink)] transition-colors">
+                            Team
                         </a>
+                        <Link to="/login" className="hover:text-[var(--green)] transition-colors">
+                            Workspace
+                        </Link>
                     </div>
                 </div>
             </div>

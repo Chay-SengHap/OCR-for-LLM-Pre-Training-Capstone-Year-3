@@ -31,15 +31,18 @@ export async function login(req, res) {
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
     );
 
+    const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.FRONTEND_URL);
+
     res.cookie("token", token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production", // false in localhost HTTP
-      sameSite: "lax",                               // allows cross-port local navigation
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,              // 7 days
     });
 
     // 5. Return token + user info
     return res.status(200).json({
+      token,
       user: {
         id: user.id,
         email: user.email,
@@ -55,10 +58,11 @@ export async function login(req, res) {
 }
 
 export function logout(req, res) {
+  const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.FRONTEND_URL);
   res.clearCookie("token", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
   });
   return res.status(200).json({ message: "Logged out successfully." });
 }
