@@ -188,6 +188,105 @@ export async function getAnnotators(req, res) {
 }
 
 /**
+ * GET /api/admin/annotators/for-review
+ * Returns annotator accounts with review metrics for admin review selection
+ */
+export async function getAnnotatorsForReview(req, res) {
+  try {
+    const annotators = await prisma.user.findMany({
+      where: { role: "ANNOTATOR" },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        isActive: true,
+        receivedAssignments: {
+          select: {
+            id: true,
+            startIndex: true,
+            endIndex: true,
+          },
+          orderBy: { startIndex: "asc" },
+        },
+      },
+      orderBy: { firstName: "asc" },
+    });
+
+    const enriched = await Promise.all(
+      annotators.map(async (ann) => {
+        let totalAssigned = 0;
+        const rangeConditions = [];
+        const ranges = ann.receivedAssignments.map((a) => {
+          totalAssigned += (a.endIndex - a.startIndex + 1);
+          rangeConditions.push({ imageId: { gte: a.startIndex, lte: a.endIndex } });
+          return `${a.startIndex}–${a.endIndex}`;
+        });
+
+        const annotatorFilter = {
+          OR: [
+            { userId: ann.id },
+            ...(rangeConditions.length > 0 ? rangeConditions : []),
+          ],
+        };
+
+        const [toReviewCount, approvedCount, needsRevisionCount] = await Promise.all([
+          prisma.annotation.count({
+            where: {
+              ...annotatorFilter,
+              status: "COMPLETED",
+            },
+          }),
+          prisma.annotation.count({
+            where: {
+              ...annotatorFilter,
+              status: "APPROVED",
+            },
+          }),
+          prisma.annotation.count({
+            where: {
+              ...annotatorFilter,
+              status: "NEEDS_REVISION",
+            },
+          }),
+        ]);
+
+        const totalCompleted = toReviewCount + approvedCount;
+        const remaining = Math.max(0, totalAssigned - totalCompleted);
+        const progress = totalAssigned > 0 
+          ? Number(((totalCompleted / totalAssigned) * 100).toFixed(1)) 
+          : 0;
+
+        return {
+          id: ann.id,
+          name: `${ann.firstName} ${ann.lastName}`.trim() || ann.username,
+          username: ann.username,
+          email: ann.email,
+          isActive: ann.isActive,
+          assignedRange: ranges.length > 0 ? ranges.join(", ") : "None",
+          assignedCount: totalAssigned,
+          toReviewCount,
+          approvedCount,
+          needsRevisionCount,
+          totalCompleted,
+          remainingCount: remaining,
+          progress,
+        };
+      })
+    );
+
+    // Sort by toReviewCount descending so annotators with pending reviews appear first
+    enriched.sort((a, b) => b.toReviewCount - a.toReviewCount || b.totalCompleted - a.totalCompleted);
+
+    return res.status(200).json({ annotators: enriched });
+  } catch (error) {
+    console.error("Get annotators for review error:", error);
+    return res.status(500).json({ message: "Failed to fetch annotators for review." });
+  }
+}
+
+/**
  * POST /api/admin/annotators
  * Create a new annotator account
  */

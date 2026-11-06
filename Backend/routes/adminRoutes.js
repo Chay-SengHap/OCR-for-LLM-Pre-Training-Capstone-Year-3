@@ -3,6 +3,7 @@ import { authenticate, authorize } from "../middleware/auth.js";
 import {
   getOverview,
   getAnnotators,
+  getAnnotatorsForReview,
   createAnnotator,
   updateAnnotator,
   getAssignments,
@@ -29,6 +30,7 @@ const adminRouter = express.Router();
 adminRouter.use(authenticate, authorize("ADMIN"));
 
 adminRouter.get("/overview", getOverview);
+adminRouter.get("/annotators/for-review", getAnnotatorsForReview);
 adminRouter.get("/annotators", getAnnotators);
 adminRouter.post("/annotators", createAnnotator);
 adminRouter.patch("/annotators/:id", updateAnnotator);
