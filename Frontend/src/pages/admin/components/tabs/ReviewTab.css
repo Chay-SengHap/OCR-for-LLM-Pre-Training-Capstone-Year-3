@@ -287,12 +287,8 @@
 
 .rev-tab-card:hover {
   transform: translateY(-2px);
-  border-color: var(--accent-lime, #18181b);
+  border-color: var(--accent-lime, #84CC16);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-}
-
-.rev-tab-card.has-pending {
-  border-left: 3px solid #f59e0b;
 }
 
 .rev-tab-card-top {
@@ -425,9 +421,10 @@
 }
 
 .rev-tab-card-btn.primary {
-  background: var(--text-main, #18181b);
-  color: var(--bg-card, #ffffff);
+  background: var(--accent-lime, #84CC16);
+  color: var(--accent-lime-active, #1F2937);
   border-color: transparent;
+  font-weight: 700;
 }
 
 .rev-tab-card-btn.primary:hover {
@@ -440,7 +437,7 @@
 }
 
 .rev-tab-card-btn.secondary:hover {
-  border-color: var(--accent-lime, #18181b);
+  border-color: var(--accent-lime, #84CC16);
 }
 
 .rev-tab-loading,

@@ -1417,10 +1417,7 @@ export default function Reviewer() {
                           }}
                         >
                           {toReview > 0 ? (
-                            <>
-                              <FileCheck size={14} />
-                              <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')} ({toReview})</span>
-                            </>
+                            <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')} ({toReview})</span>
                           ) : (
                             <>
                               <Search size={14} />

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Search,
   Users,
-  FileCheck,
   X,
 } from 'lucide-react';
 import api from '../../../../api.js';
@@ -222,10 +221,7 @@ export default function ReviewTab() {
                     }}
                   >
                     {toReview > 0 ? (
-                      <>
-                        <FileCheck size={14} />
-                        <span>Review Submissions ({toReview})</span>
-                      </>
+                      <span>Review Submissions ({toReview})</span>
                     ) : (
                       <>
                         <Search size={14} />
