@@ -114,13 +114,13 @@ body {
     transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* English Typography (Inter) */
+/* English Typography (Inter with Khmer font fallback) */
 :root[data-lang="en"],
 html[lang="en"],
 html[data-lang="en"],
 [data-lang="en"],
 [lang="en"] {
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Inter', 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
 html[lang="en"] body,
@@ -131,16 +131,16 @@ html[lang="en"] button,
 html[lang="en"] input,
 html[lang="en"] textarea,
 html[lang="en"] select {
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Inter', 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
-/* Khmer Typography (Battambang) */
+/* Khmer Typography (Koh Santepheap / Battambang / Kantumruy Pro) */
 :root[data-lang="km"],
 html[lang="km"],
 html[data-lang="km"],
 [data-lang="km"],
 [lang="km"] {
-    font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, -apple-system, sans-serif !important;
+    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Inter', system-ui, -apple-system, sans-serif !important;
 }
 
 html[lang="km"] body,
@@ -151,7 +151,26 @@ html[lang="km"] button,
 html[lang="km"] input,
 html[lang="km"] textarea,
 html[lang="km"] select {
-    font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, -apple-system, sans-serif !important;
+    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+
+/* Dedicated OCR Transcription Editors (Annotator, Reviewer, StructuredEditor) */
+/* Always force Koh Santepheap / Khmer font with highest priority regardless of UI language */
+.text-editor,
+.structured-view,
+.structured-plain-textarea,
+.structured-text-segment-input,
+.structured-table-cell,
+.reviewer-editor-textarea,
+.reviewer-text-display,
+.annotator-transcription,
+.reviewer-transcription,
+.annotator-current-text,
+.reviewer-current-text,
+.annotator-revision-strip-content,
+.annotator-rev-note,
+.reviewer-rev-note {
+    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif !important;
 }
 
 /* Landing Page Marquee Animations */
