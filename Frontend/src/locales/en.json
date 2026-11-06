@@ -89,6 +89,7 @@
     "readingZip": "Reading ZIP archive index...",
     "readingZipHint": "Scanning central directory (low memory)",
     "zipDetected": "{{images}} images and {{labels}} label records detected in {{file}}.",
+    "fileLockedError": "The ZIP file cannot be read because it is currently open in Windows Explorer or locked by another app. Please close any folder or application viewing inside this ZIP (and ensure it is fully downloaded if in OneDrive), then try again.",
     "matchedImages": "Matched images (will upload)",
     "unmatchedImages": "No label match (will skip)",
     "unmatchedWarning": "These {{count}} images have no matching label entry and will be skipped:",

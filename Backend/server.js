@@ -86,6 +86,15 @@ app.use("/api/admin", adminRouter);
 // Images
 app.use("/api/images", imageRoutes);
 
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error("[Express Error Handler]:", err);
+  const status = err.status || err.statusCode || 500;
+  res.status(status).json({
+    message: err.message || "Internal Server Error",
+  });
+});
+
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT} (with Socket.IO enabled)`);
 });

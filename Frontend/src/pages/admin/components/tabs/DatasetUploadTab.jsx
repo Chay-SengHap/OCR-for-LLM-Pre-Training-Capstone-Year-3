@@ -5,8 +5,29 @@ import {
   RotateCcw, ChevronLeft, ChevronRight, FileImage, Trash2
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import JSZip from "jszip";
+import { configure, BlobReader, ZipReader } from "@zip.js/zip.js";
 import api from "../../../../api.js";
+
+// Native decompressor for individual ZIP entries using browser-native DecompressionStream ('deflate-raw')
+// Bypasses web workers, wasm loaders, and Chromium stream closure issues on large files (>2GB)
+async function decompressZipEntry(file, entry, asText = false, mimeType = "application/octet-stream") {
+  const headerBuf = await file.slice(entry.offset, entry.offset + 30).arrayBuffer();
+  const view = new DataView(headerBuf);
+  const fnLen = view.getUint16(26, true);
+  const efLen = view.getUint16(28, true);
+  const dataOffset = entry.offset + 30 + fnLen + efLen;
+  const compSlice = file.slice(dataOffset, dataOffset + entry.compressedSize);
+  let stream = compSlice.stream();
+  if (entry.compressionMethod === 8) {
+    stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
+  }
+  const res = new Response(stream);
+  if (asText) {
+    return await res.text();
+  }
+  const blob = await res.blob();
+  return mimeType ? new Blob([blob], { type: mimeType }) : blob;
+}
 
 const BATCH_SIZE = 100;
 const VITE_BASE_URL = import.meta.env.VITE_BASE_URL || "http://localhost:3000";
@@ -166,7 +187,8 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
 
   // Step 1: ZIP Archive & Parsing
   const [zipFile, setZipFile] = useState(null);
-  const [zipInstance, setZipInstance] = useState(null);
+  const [zipReader, setZipReader] = useState(null);
+  const [zipEntriesMap, setZipEntriesMap] = useState(null);
   const [isReadingZip, setIsReadingZip] = useState(false);
 
   // Dataset Maintenance (Delete Range)
@@ -200,7 +222,7 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
   // Step 4: summary
   const [summary, setSummary] = useState(null);
 
-  // ── Step 1: Parse ZIP central directory lazily ──────────────────────────────
+  // ── Step 1: Parse ZIP central directory lazily with streaming BlobReader ────
   const handleZipFile = useCallback(async (file) => {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".zip")) {
@@ -212,52 +234,74 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
     setIsReadingZip(true);
     setZipFile(file);
 
+    console.log("[DatasetUpload] Reading ZIP file:", file.name, (file.size / (1024 * 1024)).toFixed(1), "MB");
     try {
-      const zip = new JSZip();
-      const loadedZip = await zip.loadAsync(file);
-      setZipInstance(loadedZip);
+      // Scan central directory (instant metadata extraction)
+      const reader = new ZipReader(new BlobReader(file));
+      const entries = await reader.getEntries();
+      console.log("[DatasetUpload] ZIP central directory entries found:", entries.length);
 
-      const allPaths = Object.keys(loadedZip.files);
-
-      const labelPath = allPaths.find((p) => {
-        const lower = p.toLowerCase();
-        return !p.startsWith("__MACOSX") && (lower.endsWith(".jsonl") || lower.endsWith(".json"));
+      // Find label file (.json or .jsonl)
+      const labelEntry = entries.find((e) => {
+        const lower = e.filename.toLowerCase();
+        return !e.directory && !e.filename.startsWith("__MACOSX") && (lower.endsWith(".jsonl") || lower.endsWith(".json"));
       });
 
-      if (!labelPath) {
+      if (!labelEntry) {
         throw new Error("No .json or .jsonl label file was found inside this ZIP archive.");
       }
-      setFoundLabelFile(basename(labelPath));
+      setFoundLabelFile(basename(labelEntry.filename));
 
-      const labelText = await loadedZip.files[labelPath].async("text");
-      const entries = parseJsonlOrJson(labelText);
-      if (!entries.length) {
-        throw new Error(`Found ${basename(labelPath)}, but it contained no valid label records.`);
+      // Decompress label file directly with browser native DecompressionStream
+      const labelText = await decompressZipEntry(file, labelEntry, true);
+      const parsedEntries = parseJsonlOrJson(labelText);
+      if (!parsedEntries.length) {
+        throw new Error(`Found ${basename(labelEntry.filename)}, but it contained no valid label records.`);
       }
-      setJsonEntries(entries);
+      setJsonEntries(parsedEntries);
+      console.log("[DatasetUpload] Parsed label records:", parsedEntries.length);
 
-      const imgPaths = allPaths.filter((p) => {
-        if (p.startsWith("__MACOSX") || loadedZip.files[p].dir) return false;
-        return /\.(png|jpg|jpeg|webp)$/i.test(p);
+      // Filter image entries
+      const imgEntries = entries.filter((e) => {
+        if (e.directory || e.filename.startsWith("__MACOSX")) return false;
+        return /\.(png|jpg|jpeg|webp)$/i.test(e.filename);
       });
 
-      if (!imgPaths.length) {
+      if (!imgEntries.length) {
         throw new Error("No images (.png, .jpg, .jpeg, .webp) were found inside this ZIP archive.");
       }
+
+      // Map path -> entry for instant chunk extraction in Step 3
+      const entryMap = new Map();
+      const imgPaths = [];
+      for (const e of imgEntries) {
+        entryMap.set(e.filename, e);
+        imgPaths.push(e.filename);
+      }
+
+      setZipReader(reader);
+      setZipEntriesMap(entryMap);
       setImageEntryNames(imgPaths);
+      console.log("[DatasetUpload] Image entries found:", imgPaths.length);
     } catch (err) {
       console.error("ZIP reading error:", err);
-      setZipError(err.message || "Failed to read ZIP file.");
-      setZipInstance(null);
+      const errMsg = err?.message || (typeof err === "string" ? err : "Failed to read ZIP file.");
+      if (err?.name === "NotReadableError" || errMsg.includes("could not be read")) {
+        setZipError(t("datasetUpload.fileLockedError"));
+      } else {
+        setZipError(errMsg);
+      }
+      setZipReader(null);
+      setZipEntriesMap(null);
       setZipFile(null);
     } finally {
       setIsReadingZip(false);
     }
-  }, []);
+  }, [t]);
 
   // ── Step 2: Match entries ──────────────────────────────────────────────────
   const handlePreview = () => {
-    if (!zipInstance || !imageEntryNames.length || !jsonEntries.length) return;
+    if (!zipEntriesMap || !imageEntryNames.length || !jsonEntries.length) return;
 
     const labelMap = new Map();
     for (const entry of jsonEntries) {
@@ -289,7 +333,7 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
 
   // ── Step 3: Lazy Batch Upload (Decompress on-the-fly) ───────────────────────
   const handleUpload = async () => {
-    if (!zipInstance || !matched.length) return;
+    if (!zipEntriesMap || !matched.length) return;
 
     const sid = crypto.randomUUID();
     setSessionId(sid);
@@ -324,6 +368,7 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
             total: data.total,
           });
           evtSource.close();
+          if (zipReader) { zipReader.close().catch(() => {}); }
           setStep(4);
         }
       } catch (_) {}
@@ -334,14 +379,6 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
       setUploadError("Connection to progress stream lost. The upload may still be running in the background.");
     };
 
-    const labelsJson = JSON.stringify(
-      jsonEntries.map((e) => ({
-        path: e.path || "",
-        book_id: e.book_id || "unknown",
-        content: e.content || "",
-      }))
-    );
-
     const totalBatches = Math.ceil(matched.length / BATCH_SIZE);
 
     for (let i = 0; i < totalBatches; i++) {
@@ -351,13 +388,21 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
       form.append("batchIndex", String(i));
       form.append("totalBatches", String(totalBatches));
       form.append("totalFiles", String(matched.length));
-      form.append("labels", labelsJson);
+
+      // Only send labels for items in this specific batch (drastically reduces payload size from 19MB to ~150KB per batch)
+      const batchLabels = batchItems.map((item) => ({
+        path: item.label?.path || item.fileName,
+        filename: item.fileName,
+        book_id: item.label?.book_id || "unknown",
+        content: item.label?.content || "",
+      }));
+      form.append("labels", JSON.stringify(batchLabels));
 
       for (const item of batchItems) {
-        const zipEntry = zipInstance.files[item.zipPath];
+        const zipEntry = zipEntriesMap.get(item.zipPath);
         if (zipEntry) {
-          const blob = await zipEntry.async("blob");
           const mime = getMimeType(item.fileName);
+          const blob = await decompressZipEntry(zipFile, zipEntry, false, mime);
           const file = new File([blob], item.fileName, { type: mime });
           form.append("images", file, item.fileName);
         }
@@ -388,9 +433,11 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
 
   // ── Reset ───────────────────────────────────────────────────────────────────
   const handleReset = () => {
+    if (zipReader) { try { zipReader.close(); } catch (_) {} }
     setStep(1);
     setZipFile(null);
-    setZipInstance(null);
+    setZipReader(null);
+    setZipEntriesMap(null);
     setIsReadingZip(false);
     setZipError("");
     setFoundLabelFile("");
@@ -489,7 +536,11 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
             <div style={{ marginTop: 14, padding: "12px 16px", borderRadius: 8, background: "rgba(132,204,22,0.08)", fontSize: 13, color: "var(--text-main)", display: "flex", gap: 10, alignItems: "center" }}>
               <CheckCircle2 size={16} style={{ color: "var(--accent-lime, #84CC16)", flexShrink: 0 }} />
               <div>
-                <strong>{imageEntryNames.length.toLocaleString()} images</strong> and <strong>{jsonEntries.length.toLocaleString()} label records</strong> detected in <code>{foundLabelFile}</code>.
+                {t("datasetUpload.zipDetected", {
+                  images: imageEntryNames.length.toLocaleString(),
+                  labels: jsonEntries.length.toLocaleString(),
+                  file: foundLabelFile,
+                })}
               </div>
             </div>
           )}

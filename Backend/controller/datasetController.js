@@ -8,14 +8,27 @@ import { optimizeImage } from "../utils/imageOptimizer.js";
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 50 * 1024 * 1024,  // 50 MB per file max
+    fileSize: 50 * 1024 * 1024,   // 50 MB per file max
+    fieldSize: 50 * 1024 * 1024,  // 50 MB per text field (prevents LIMIT_FIELD_VALUE)
+    fieldNameSize: 1000,
     files: 600,                   // up to 600 files per request
   },
 });
 
-export const multerMiddleware = upload.fields([
-  { name: "images", maxCount: 600 },
-]);
+export const multerMiddleware = (req, res, next) => {
+  upload.fields([{ name: "images", maxCount: 600 }])(req, res, (err) => {
+    if (err) {
+      console.error("[DatasetUpload] Multer error:", err);
+      if (err instanceof multer.MulterError) {
+        return res.status(400).json({
+          message: `Upload error (${err.code}): ${err.message}${err.field ? ` in field '${err.field}'` : ""}`,
+        });
+      }
+      return res.status(400).json({ message: err.message || "File upload processing failed" });
+    }
+    next();
+  });
+};
 
 // ─── In-memory SSE progress store ─────────────────────────────────────────────
 // Map<sessionId, { total, done, skipped, failed, clients: Set<res> }>
@@ -75,9 +88,9 @@ async function processFile(file, labelMap, sessionId, counters) {
     if (!existing) {
       await prisma.image.create({
         data: {
-          bookId: label.book_id,
+          bookId: String(label.book_id || "unknown").slice(0, 100),
           path: r2Key,
-          content: label.content,
+          content: label.content || "",
           annotation: { create: { status: "PENDING" } },
         },
       });
@@ -125,85 +138,90 @@ async function runConcurrent(tasks, concurrency) {
  *   - multipart field "totalFiles" — total image count across all batches
  */
 export async function uploadDataset(req, res) {
-  const sessionId = req.body.sessionId;
-  const batchIndex = parseInt(req.body.batchIndex || "0", 10);
-  const totalBatches = parseInt(req.body.totalBatches || "1", 10);
-  const totalFiles = parseInt(req.body.totalFiles || "0", 10);
-
-  if (!sessionId) {
-    return res.status(400).json({ message: "sessionId is required." });
-  }
-
-  // Parse label map from JSON string
-  let labelMap = new Map();
   try {
-    const labels = JSON.parse(req.body.labels || "[]");
-    for (const l of labels) {
-      const fn = l.path ? l.path.split("/").pop() : l.filename;
-      if (fn) labelMap.set(fn, { book_id: l.book_id || "unknown", content: l.content || "" });
+    const sessionId = req.body.sessionId;
+    const batchIndex = parseInt(req.body.batchIndex || "0", 10);
+    const totalBatches = parseInt(req.body.totalBatches || "1", 10);
+    const totalFiles = parseInt(req.body.totalFiles || "0", 10);
+
+    if (!sessionId) {
+      return res.status(400).json({ message: "sessionId is required." });
     }
-  } catch (e) {
-    console.warn("[DatasetUpload] Failed to parse labels:", e.message);
-  }
 
-  const files = req.files?.images || [];
+    // Parse label map from JSON string
+    let labelMap = new Map();
+    try {
+      const labels = JSON.parse(req.body.labels || "[]");
+      for (const l of labels) {
+        const fn = l.path ? l.path.split("/").pop() : l.filename;
+        if (fn) labelMap.set(fn, { book_id: l.book_id || "unknown", content: l.content || "" });
+      }
+    } catch (e) {
+      console.warn("[DatasetUpload] Failed to parse labels:", e.message);
+    }
 
-  // Initialize or update progress store on first batch (PRESERVE existing clients Set!)
-  if (!progressStore.has(sessionId)) {
-    progressStore.set(sessionId, {
-      total: totalFiles,
-      done: 0,
-      uploaded: 0,
-      skipped: 0,
-      failed: 0,
-      clients: new Set(),
-    });
-    scheduleCleanup(sessionId);
-  } else if (batchIndex === 0) {
-    const existing = progressStore.get(sessionId);
-    existing.total = totalFiles;
-    existing.done = 0;
-    existing.uploaded = 0;
-    existing.skipped = 0;
-    existing.failed = 0;
-  }
+    const files = req.files?.images || [];
 
-  const entry = progressStore.get(sessionId);
-  if (!entry) {
-    return res.status(400).json({ message: "Session not found." });
-  }
+    // Initialize or update progress store on first batch (PRESERVE existing clients Set!)
+    if (!progressStore.has(sessionId)) {
+      progressStore.set(sessionId, {
+        total: totalFiles,
+        done: 0,
+        uploaded: 0,
+        skipped: 0,
+        failed: 0,
+        clients: new Set(),
+      });
+      scheduleCleanup(sessionId);
+    } else if (batchIndex === 0) {
+      const existing = progressStore.get(sessionId);
+      existing.total = totalFiles;
+      existing.done = 0;
+      existing.uploaded = 0;
+      existing.skipped = 0;
+      existing.failed = 0;
+    }
 
-  // Process batch with concurrent workers
-  const counters = entry;
-  const tasks = files.map((file) => () => processFile(file, labelMap, sessionId, counters));
-  await runConcurrent(tasks, 5);
+    const entry = progressStore.get(sessionId);
+    if (!entry) {
+      return res.status(400).json({ message: "Session not found." });
+    }
 
-  const isLastBatch = batchIndex === totalBatches - 1;
+    // Process batch with concurrent workers
+    const counters = entry;
+    const tasks = files.map((file) => () => processFile(file, labelMap, sessionId, counters));
+    await runConcurrent(tasks, 5);
 
-  // If this is the last batch, send "done" event
-  if (isLastBatch) {
-    emitProgress(sessionId, {
-      type: "done",
+    const isLastBatch = batchIndex === totalBatches - 1;
+
+    // If this is the last batch, send "done" event
+    if (isLastBatch) {
+      emitProgress(sessionId, {
+        type: "done",
+        uploaded: counters.uploaded,
+        skipped: counters.skipped,
+        failed: counters.failed,
+        total: counters.total,
+      });
+    }
+
+    // Return full batch completion status in HTTP response
+    return res.status(200).json({
+      message: `Batch ${batchIndex + 1}/${totalBatches} completed.`,
+      sessionId,
+      batchIndex,
+      totalBatches,
+      isDone: isLastBatch,
+      done: counters.done,
+      total: counters.total,
       uploaded: counters.uploaded,
       skipped: counters.skipped,
       failed: counters.failed,
-      total: counters.total,
     });
+  } catch (err) {
+    console.error("[DatasetUpload] Unhandled upload error:", err);
+    return res.status(500).json({ message: err.message || "Failed to process dataset batch" });
   }
-
-  // Return full batch completion status in HTTP response
-  return res.status(200).json({
-    message: `Batch ${batchIndex + 1}/${totalBatches} completed.`,
-    sessionId,
-    batchIndex,
-    totalBatches,
-    isDone: isLastBatch,
-    done: counters.done,
-    total: counters.total,
-    uploaded: counters.uploaded,
-    skipped: counters.skipped,
-    failed: counters.failed,
-  });
 }
 
 // ─── GET /api/admin/upload-dataset/progress/:sessionId ────────────────────────
