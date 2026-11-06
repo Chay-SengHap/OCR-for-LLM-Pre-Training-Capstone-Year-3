@@ -70,9 +70,6 @@ export function TeamSection() {
                                         e.currentTarget.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?fit=crop&w=400&h=500&q=80";
                                     }}
                                 />
-                                <div className="absolute top-2 right-2 bg-zinc-950/80 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-bold text-lime-400">
-                                    IDTB{member.id}
-                                </div>
                             </div>
                             <h3 className="font-bold text-sm text-zinc-900 group-hover:text-lime-600 transition-colors">
                                 {member.name}

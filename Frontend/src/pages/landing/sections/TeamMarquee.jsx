@@ -166,11 +166,6 @@ export function TeamMarquee() {
                                         }}
                                     />
 
-                                    {/* Student ID Badge */}
-                                    <div className="absolute top-3 left-3 bg-[var(--card)]/90 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono font-medium text-[var(--ink)] border border-[var(--line)] shadow-sm">
-                                        IDTB{member.id}
-                                    </div>
-
                                     {/* Hover-revealed Social Links Overlay (team-02 pattern) */}
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-end p-4">
                                         <div className="flex gap-2">
