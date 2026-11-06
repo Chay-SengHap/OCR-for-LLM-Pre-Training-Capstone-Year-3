@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
@@ -7,8 +7,12 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Sparkles,
+  Shield,
+  Users,
+  X,
+  CheckCircle2,
+  FileCheck,
+  ArrowLeft,
 } from 'lucide-react';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
@@ -33,10 +37,49 @@ const getStatusBadge = (status, t) => {
   }
 };
 
+// User avatar with initials
+function Avatar({ name = '', size = 36, className = '' }) {
+  const initials = useMemo(() => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }, [name]);
+
+  return (
+    <div
+      className={`rev-avatar ${className}`}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        fontSize: `${Math.round(size * 0.38)}px`,
+      }}
+      aria-hidden="true"
+    >
+      {initials}
+    </div>
+  );
+}
+
 export default function Reviewer() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useTranslation();
   const { user: currentUser, logoutUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
+
+  // Admin-specific review states derived from URL search params
+  const selectedAnnotatorId = searchParams.get('annotatorId') || '';
+  const selectedAnnotatorIdRef = useRef(selectedAnnotatorId);
+  useEffect(() => {
+    selectedAnnotatorIdRef.current = selectedAnnotatorId;
+  }, [selectedAnnotatorId]);
+  const [activeAnnotatorInfo, setActiveAnnotatorInfo] = useState(null);
+  const [availableAnnotators, setAvailableAnnotators] = useState([]);
+  const [isLoadingAnnotators, setIsLoadingAnnotators] = useState(isAdmin);
+  const [isAnnotatorPickerOpen, setIsAnnotatorPickerOpen] = useState(false);
+  const [annotatorSearch, setAnnotatorSearch] = useState('');
+  const [hubFilter, setHubFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'APPROVED' | 'REVISION'
 
   const handleLogout = async () => {
     try {
@@ -53,10 +96,16 @@ export default function Reviewer() {
   const [items, setItems] = useState([]);
   const [activeItem, setActiveItem] = useState(null);
   const activeItemRef = useRef(activeItem);
-  activeItemRef.current = activeItem;
+  useEffect(() => {
+    activeItemRef.current = activeItem;
+  }, [activeItem]);
+
   const [filter, setFilter] = useState('to_review'); // 'to_review' | 'reviewed'
   const filterRef = useRef(filter);
-  filterRef.current = filter;
+  useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -65,7 +114,9 @@ export default function Reviewer() {
   const [stats, setStats] = useState({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
   const [assignments, setAssignments] = useState([]);
   const assignmentsRef = useRef(assignments);
-  assignmentsRef.current = assignments;
+  useEffect(() => {
+    assignmentsRef.current = assignments;
+  }, [assignments]);
 
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
@@ -97,6 +148,22 @@ export default function Reviewer() {
   const [isResizing, setIsResizing] = useState(false);
   const splitContainerRef = useRef(null);
 
+  // Load available annotators for Admin review selector
+  const fetchAnnotatorsForReview = useCallback(async () => {
+    if (!isAdmin) return [];
+    try {
+      const res = await api.get('/admin/annotators/for-review');
+      const list = res.data.annotators || [];
+      setAvailableAnnotators(list);
+      return list;
+    } catch (err) {
+      console.error('Failed to load annotators for review:', err);
+      return [];
+    } finally {
+      setIsLoadingAnnotators(false);
+    }
+  }, [isAdmin]);
+
   // Fetch images assigned for review with cumulative pagination support
   const loadReviewImages = useCallback(async ({
     targetPage = 1,
@@ -104,7 +171,15 @@ export default function Reviewer() {
     selectId = null,
     targetFilter = filter,
     isSilent = false,
+    targetAnnotatorId = selectedAnnotatorIdRef.current,
   } = {}) => {
+    await Promise.resolve();
+    if (isAdmin && !targetAnnotatorId) {
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
+
     if (!isSilent) {
       if (isAppend) {
         setLoadingMore(true);
@@ -119,8 +194,21 @@ export default function Reviewer() {
           limit: 10,
           filter: targetFilter,
           search: searchQuery.trim(),
+          ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
         },
       });
+
+      if (res.data.requiresSelection) {
+        setItems([]);
+        setActiveItem(null);
+        setLoading(false);
+        setLoadingMore(false);
+        return;
+      }
+
+      if (res.data.annotator) {
+        setActiveAnnotatorInfo(res.data.annotator);
+      }
 
       const fetched = res.data.items || [];
       const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
@@ -176,8 +264,8 @@ export default function Reviewer() {
         if (fetched.length > 0) {
           if (selectId) {
             nextActive = fetched.find((it) => it.id === selectId) || fetched[0];
-          } else if (activeItem && fetched.some((it) => it.id === activeItem.id)) {
-            nextActive = activeItem;
+          } else if (activeItemRef.current && fetched.some((it) => it.id === activeItemRef.current.id)) {
+            nextActive = activeItemRef.current;
           } else {
             nextActive = fetched[0];
           }
@@ -214,7 +302,7 @@ export default function Reviewer() {
         setLoadingMore(false);
       }
     }
-  }, [filter, searchQuery, activeItem]);
+  }, [filter, searchQuery, isAdmin]);
 
   // Load next batch of review images without replacing existing ones
   const handleLoadNext = async () => {
@@ -224,6 +312,7 @@ export default function Reviewer() {
       targetPage: nextPage,
       isAppend: true,
       targetFilter: filter,
+      targetAnnotatorId: selectedAnnotatorId,
     });
   };
 
@@ -256,26 +345,91 @@ export default function Reviewer() {
 
     // 3. Otherwise fetch page 1 from backend
     setPage(1);
-    loadReviewImages({ targetPage: 1, isAppend: false, targetFilter: newFilter });
+    loadReviewImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, targetAnnotatorId: selectedAnnotatorId });
   };
 
+  // Main loader when annotator selection or role changes
   useEffect(() => {
-    setPage(1);
-    loadReviewImages({ targetPage: 1, isAppend: false });
-  }, [searchQuery]);
+    let cancelled = false;
+    if (isAdmin) {
+      api.get('/admin/annotators/for-review')
+        .then((res) => {
+          if (!cancelled) setAvailableAnnotators(res.data.annotators || []);
+        })
+        .catch((err) => {
+          console.error('Failed to load annotators for review:', err);
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingAnnotators(false);
+        });
 
-  // Sync edited text when active item changes
+      if (!selectedAnnotatorId) {
+        navigate('/admin', { replace: true });
+        return;
+      }
+    }
+    tabsCacheRef.current = { to_review: null, reviewed: null };
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAnnotatorId, isAdmin, loadReviewImages]);
+
+  // Search input filter
+  useEffect(() => {
+    if (isAdmin && !selectedAnnotatorId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
+  }, [searchQuery, isAdmin, selectedAnnotatorId, loadReviewImages]);
+
+  const handleSelectAnnotator = (annId) => {
+    setSearchParams({ annotatorId: String(annId) });
+    setIsAnnotatorPickerOpen(false);
+  };
+
+  const handleBackToHub = () => {
+    navigate('/admin');
+  };
+
+  // Filtered annotators for Hub search and status filter chips
+  const filteredAnnotators = useMemo(() => {
+    let list = availableAnnotators;
+    if (hubFilter === 'PENDING') {
+      list = list.filter((a) => (Number(a.toReviewCount) || 0) > 0);
+    } else if (hubFilter === 'APPROVED') {
+      list = list.filter((a) => (Number(a.approvedCount) || 0) > 0);
+    } else if (hubFilter === 'REVISION') {
+      list = list.filter((a) => (Number(a.needsRevisionCount) || 0) > 0);
+    }
+
+    if (!annotatorSearch.trim()) return list;
+    const q = annotatorSearch.toLowerCase();
+    return list.filter(
+      (a) =>
+        (a.name && a.name.toLowerCase().includes(q)) ||
+        (a.username && a.username.toLowerCase().includes(q)) ||
+        (a.assignedRange && a.assignedRange.toLowerCase().includes(q))
+    );
+  }, [availableAnnotators, annotatorSearch, hubFilter]);
+
+  // Sync edited text and zoom when active item changes
   useEffect(() => {
     if (activeItem) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditedText(activeItem.correctedContent || activeItem.originalContent || '');
       setZoom(100);
       setPan({ x: 0, y: 0 });
-      zoomRef.current = 100;
-      panRef.current = { x: 0, y: 0 };
     } else {
       setEditedText('');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeItem?.id]);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+    panRef.current = pan;
+  }, [zoom, pan]);
 
   // Real-time socket listeners for review updates
   useEffect(() => {
@@ -663,35 +817,48 @@ export default function Reviewer() {
       {/* Topbar */}
       <header className="reviewer-topbar">
         <div className="reviewer-brand">
-          <h1 className="reviewer-title">{t('reviewer.workspaceTitle', 'Peer Review Workspace')}</h1>
-        </div>
+          <h1 className="reviewer-title">
+            {isAdmin ? t('reviewer.adminWorkspaceTitle', 'Admin Review Workspace') : t('reviewer.workspaceTitle', 'Peer Review Workspace')}
+          </h1>
 
-        {/* Global Review Stats */}
-        <div className="reviewer-topbar-center">
-          <div className="reviewer-stats">
-            <div className="stat-item" title={t('reviewer.totalTooltip', 'Total assigned image range')}>
-              <span>{t('reviewer.total', 'Total:')}</span>
-              <span className="stat-value">{stats.total.toLocaleString()}</span>
-            </div>
-            <span className="stat-divider">|</span>
-            <div className="stat-item" title={t('reviewer.toReviewTooltip', 'Images awaiting your review')}>
-              <span>{t('reviewer.toReview', 'To Review:')}</span>
-              <span className="stat-value pending">{(stats.toReview ?? stats.pending ?? 0).toLocaleString()}</span>
-            </div>
-            <span className="stat-divider">|</span>
-            <div className="stat-item" title={t('reviewer.reviewedTooltip', 'Images approved by you')}>
-              <span>{t('reviewer.reviewed', 'Reviewed:')}</span>
-              <span className="stat-value highlight">{(stats.reviewed ?? stats.approved ?? 0).toLocaleString()}</span>
-            </div>
-            <span className="stat-divider">|</span>
-            <div className="stat-item" title={t('reviewer.awaitingTooltip', 'Images awaiting annotator completion')}>
-              <span>{t('reviewer.awaitingAnnotator', 'Awaiting Annotator:')}</span>
-              <span className="stat-value awaiting">
-                {(stats.awaitingAnnotator ?? Math.max(0, stats.total - ((stats.toReview ?? stats.pending ?? 0) + (stats.reviewed ?? stats.approved ?? 0)))).toLocaleString()}
+          {isAdmin && selectedAnnotatorId && (
+            <div className="reviewer-topbar-breadcrumb-wrap">
+              <span className="reviewer-breadcrumb-sep">/</span>
+              <span className="reviewer-breadcrumb-name">
+                {activeAnnotatorInfo?.name || availableAnnotators.find((a) => String(a.id) === String(selectedAnnotatorId))?.name || 'Annotator'}
               </span>
             </div>
-          </div>
+          )}
         </div>
+
+        {/* Global Review Stats in Workspace (only when an annotator is selected or peer reviewer) */}
+        {(!isAdmin || selectedAnnotatorId) && (
+          <div className="reviewer-topbar-center">
+            <div className="reviewer-stats">
+              <div className="stat-item" title={t('reviewer.totalTooltip', 'Total assigned image range')}>
+                <span>{t('reviewer.total', 'Total:')}</span>
+                <span className="stat-value">{stats.total.toLocaleString()}</span>
+              </div>
+              <span className="stat-divider">|</span>
+              <div className="stat-item" title={t('reviewer.toReviewTooltip', 'Images awaiting your review')}>
+                <span>{t('reviewer.toReview', 'To Review:')}</span>
+                <span className="stat-value pending">{(stats.toReview ?? stats.pending ?? 0).toLocaleString()}</span>
+              </div>
+              <span className="stat-divider">|</span>
+              <div className="stat-item" title={t('reviewer.reviewedTooltip', 'Images approved by you')}>
+                <span>{t('reviewer.reviewed', 'Reviewed:')}</span>
+                <span className="stat-value highlight">{(stats.reviewed ?? stats.approved ?? 0).toLocaleString()}</span>
+              </div>
+              <span className="stat-divider">|</span>
+              <div className="stat-item" title={t('reviewer.awaitingTooltip', 'Images awaiting annotator completion')}>
+                <span>{t('reviewer.awaitingAnnotator', 'Awaiting Annotator:')}</span>
+                <span className="stat-value awaiting">
+                  {(stats.awaitingAnnotator ?? Math.max(0, stats.total - ((stats.toReview ?? stats.pending ?? 0) + (stats.reviewed ?? stats.approved ?? 0)))).toLocaleString()}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="reviewer-topbar-right">
           <div className="reviewer-topbar-actions">
@@ -699,25 +866,26 @@ export default function Reviewer() {
             <LanguageToggle />
           </div>
 
-          {currentUser?.role === 'ADMIN' && (
+          {isAdmin ? (
             <button
               type="button"
               className="reviewer-nav-link"
               onClick={() => navigate('/admin')}
               title={t('reviewer.adminDashboard', 'Admin Dashboard')}
             >
-              {t('reviewer.adminDashboard', 'Admin Dashboard')}
+              <ArrowLeft size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
+              <span>{t('reviewer.adminDashboard', 'Admin Dashboard')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="reviewer-nav-link"
+              onClick={() => navigate('/annotator')}
+              title={t('reviewer.returnToAnnotator', 'Return to primary annotation workspace')}
+            >
+              <span>{t('reviewer.annotatorWorkspace', 'Annotator Workspace')}</span>
             </button>
           )}
-
-          <button
-            type="button"
-            className="reviewer-nav-link"
-            onClick={() => navigate('/annotator')}
-            title={t('reviewer.returnToAnnotator', 'Return to primary annotation workspace')}
-          >
-            <span>{t('reviewer.annotatorWorkspace', 'Annotator Workspace')}</span>
-          </button>
 
           <button
             type="button"
@@ -730,11 +898,31 @@ export default function Reviewer() {
         </div>
       </header>
 
-      {/* Main Workspace Layout */}
+      {/* Main Workspace Layout (Sidebar ALWAYS Visible) */}
       <div className="reviewer-layout">
-        {/* Sidebar: Assigned Images List */}
+        {/* Sidebar: Assigned Images List or Annotators Picker */}
         <aside className="reviewer-sidebar">
           <div className="reviewer-sidebar-header">
+            {isAdmin && (
+              <div className="reviewer-sidebar-ann-selector">
+                <label className="reviewer-sidebar-ann-label">
+                  <span>{t('reviewer.annotator', 'Annotator')}</span>
+                </label>
+                <select
+                  className="reviewer-sidebar-select"
+                  value={selectedAnnotatorId}
+                  onChange={(e) => handleSelectAnnotator(e.target.value)}
+                >
+                  <option value="">{t('reviewer.chooseAnnotatorOption', '-- Select Annotator --')}</option>
+                  {availableAnnotators.map((ann) => (
+                    <option key={ann.id} value={ann.id}>
+                      {ann.name} (@{ann.username}) {Number(ann.toReviewCount) > 0 ? `• ${ann.toReviewCount} to review` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="reviewer-search-wrap">
               <Search className="reviewer-search-icon" size={14} />
               <input
@@ -765,13 +953,52 @@ export default function Reviewer() {
           </div>
 
           <div className="reviewer-list">
-            {loading ? (
+            {isAdmin && !selectedAnnotatorId ? (
+              availableAnnotators.length === 0 ? (
+                <div className="p-4 text-center text-xs text-muted">
+                  {t('reviewer.loadingAnnotators', 'Loading annotators roster...')}
+                </div>
+              ) : (
+                availableAnnotators.map((ann) => {
+                  const toReview = Number(ann.toReviewCount) || 0;
+                  return (
+                    <div
+                      key={ann.id}
+                      className="reviewer-item-card"
+                      onClick={() => handleSelectAnnotator(ann.id)}
+                    >
+                      <div className="rev-item-top">
+                        <span className="rev-item-id">{ann.name}</span>
+                        {toReview > 0 ? (
+                          <span className="rev-status-pill needs_revision">{toReview} to review</span>
+                        ) : (
+                          <span className="rev-status-pill approved">{ann.approvedCount || 0} approved</span>
+                        )}
+                      </div>
+                      <div className="rev-item-meta">
+                        <span>@{ann.username}</span>
+                        {ann.assignedRange && (
+                          <>
+                            <span>•</span>
+                            <span>{ann.assignedRange}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            ) : loading ? (
               <div className="p-4 text-center text-xs text-muted">
                 {t('reviewer.loadingAssigned', 'Loading assigned images...')}
               </div>
             ) : items.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">
-                {t('reviewer.emptyFilter', 'No images matching this filter.')}
+              <div className="reviewer-list-empty">
+                <span>
+                  {filter === 'to_review'
+                    ? t('reviewer.noPendingReviews', 'No images waiting for review for this annotator.')
+                    : t('reviewer.noApprovedReviews', 'No approved images for this annotator yet.')}
+                </span>
               </div>
             ) : (
               items.map((it) => {
@@ -812,7 +1039,7 @@ export default function Reviewer() {
           />
         </aside>
 
-        {/* Central Workspace: Viewer & Side-by-Side Review */}
+        {/* Central Workspace */}
         <main className="reviewer-main">
           {activeItem ? (
             <>
@@ -927,6 +1154,18 @@ export default function Reviewer() {
                       >
                         {getStatusBadge(activeItem.status, t).label}
                       </span>
+                      {activeItem.peerReviewerName && (
+                        <span className="rev-peer-badge" title="Assigned Peer Reviewer">
+                          <Users size={11} />
+                          <span>Peer: {activeItem.peerReviewerName}</span>
+                        </span>
+                      )}
+                      {activeItem.reviewerName && (
+                        <span className="rev-reviewer-badge" title="Reviewed By">
+                          <CheckCircle2 size={11} />
+                          <span>By: {activeItem.reviewerName}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -1049,13 +1288,262 @@ export default function Reviewer() {
                 </section>
               </div>
             </>
+          ) : isAdmin && !selectedAnnotatorId ? (
+            /* Admin Annotators Directory View when no annotator is chosen */
+            <div className="reviewer-main-annotators-view">
+              <div className="reviewer-annotators-header">
+                <h2>{t('reviewer.selectAnnotatorHeader', 'Select Annotator to Review')}</h2>
+                <p>{t('reviewer.selectAnnotatorPrompt', 'Choose an annotator account to review their ground-truth transcriptions and verify dataset accuracy.')}</p>
+              </div>
+
+              {/* Filter and Search Bar */}
+              <div className="reviewer-hub-filter-bar">
+                <div className="reviewer-hub-search-box">
+                  <Search size={15} className="reviewer-hub-search-icon" />
+                  <input
+                    type="text"
+                    className="reviewer-hub-search-input"
+                    placeholder={t('reviewer.searchAnnotatorsPlaceholder', 'Search annotators by name, username, or range...')}
+                    value={annotatorSearch}
+                    onChange={(e) => setAnnotatorSearch(e.target.value)}
+                  />
+                  {annotatorSearch && (
+                    <button
+                      type="button"
+                      className="reviewer-hub-clear-search"
+                      onClick={() => setAnnotatorSearch('')}
+                      title="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="reviewer-hub-filter-chips">
+                  <button
+                    type="button"
+                    className={`reviewer-hub-chip ${hubFilter === 'ALL' ? 'active' : ''}`}
+                    onClick={() => setHubFilter('ALL')}
+                  >
+                    {t('reviewer.hubFilterAll', 'All Annotators')} ({availableAnnotators.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`reviewer-hub-chip ${hubFilter === 'PENDING' ? 'active' : ''}`}
+                    onClick={() => setHubFilter('PENDING')}
+                  >
+                    {t('reviewer.hubFilterPending', 'Ready for Review')} ({availableAnnotators.filter((a) => (Number(a.toReviewCount) || 0) > 0).length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`reviewer-hub-chip ${hubFilter === 'APPROVED' ? 'active' : ''}`}
+                    onClick={() => setHubFilter('APPROVED')}
+                  >
+                    {t('reviewer.hubFilterApproved', 'Reviewed')} ({availableAnnotators.filter((a) => (Number(a.approvedCount) || 0) > 0).length})
+                  </button>
+                </div>
+              </div>
+
+              {/* Grid of Annotator Cards */}
+              {isLoadingAnnotators ? (
+                <div className="reviewer-hub-loading">
+                  <div className="reviewer-hub-spinner" />
+                  <span>{t('reviewer.loadingAnnotators', 'Loading annotators roster...')}</span>
+                </div>
+              ) : filteredAnnotators.length === 0 ? (
+                <div className="reviewer-hub-empty">
+                  <Users size={44} className="reviewer-hub-empty-icon" />
+                  <h3>{t('reviewer.noAnnotatorsFound', 'No annotators match your search.')}</h3>
+                  <p>Try clearing filters or search criteria.</p>
+                </div>
+              ) : (
+                <div className="reviewer-hub-grid">
+                  {filteredAnnotators.map((ann) => {
+                    const toReview = Number(ann.toReviewCount) || 0;
+                    const approved = Number(ann.approvedCount) || 0;
+                    const assigned = Number(ann.assignedCount) || 0;
+                    const progressPct = assigned > 0 ? Math.min(100, Math.round((approved / assigned) * 100)) : 0;
+
+                    return (
+                      <div
+                        key={ann.id}
+                        className={`reviewer-hub-card ${toReview > 0 ? 'has-pending' : ''}`}
+                        onClick={() => handleSelectAnnotator(ann.id)}
+                      >
+                        <div className="reviewer-hub-card-header">
+                          <Avatar name={ann.name || ann.username} size={42} />
+                          <div className="reviewer-hub-card-user">
+                            <div className="reviewer-hub-card-name-row">
+                              <span className="reviewer-hub-card-name" title={ann.name}>{ann.name}</span>
+                              <span className="reviewer-hub-card-handle">@{ann.username}</span>
+                            </div>
+                            <span className="reviewer-hub-card-range">
+                              {ann.assignedRange ? `Range: ${ann.assignedRange}` : 'No Range Assigned'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="reviewer-hub-card-stats">
+                          <span className={`reviewer-hub-pill to-review ${toReview > 0 ? 'is-active' : ''}`}>
+                            <span className="reviewer-hub-pill-dot" />
+                            <span className="reviewer-hub-pill-count">{toReview}</span>
+                            <span>to review</span>
+                          </span>
+                          <span className="reviewer-hub-pill approved">
+                            <span className="reviewer-hub-pill-count">{approved}</span>
+                            <span>approved</span>
+                          </span>
+                        </div>
+
+                        <div className="reviewer-hub-progress-wrap">
+                          <div className="reviewer-hub-progress-track">
+                            <div
+                              className="reviewer-hub-progress-fill"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                          <div className="reviewer-hub-progress-labels">
+                            <span>{t('reviewer.hubProgressVerified', { percent: progressPct, defaultValue: `${progressPct}% verified` })}</span>
+                            <span>{approved} / {assigned} pages</span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`reviewer-hub-card-btn ${toReview > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectAnnotator(ann.id);
+                          }}
+                        >
+                          {toReview > 0 ? (
+                            <>
+                              <FileCheck size={14} />
+                              <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')} ({toReview})</span>
+                            </>
+                          ) : (
+                            <>
+                              <Search size={14} />
+                              <span>{t('reviewer.btnInspectGroundTruth', 'Inspect Annotations')}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-sm text-muted">
-              {t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}
+            <div className="reviewer-empty-workspace">
+              <FileCheck size={44} style={{ opacity: 0.3 }} />
+              <h3>{t('reviewer.noActiveImage', 'No image selected for review')}</h3>
+              <p>{t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}</p>
             </div>
           )}
         </main>
       </div>
+
+      {/* Admin Annotator Picker Modal (used inside workspace for quick switching) */}
+      {isAdmin && isAnnotatorPickerOpen && (
+        <div
+          className="rev-modal-backdrop"
+          onClick={() => {
+            if (selectedAnnotatorId) setIsAnnotatorPickerOpen(false);
+          }}
+        >
+          <div className="rev-modal-content rev-annotator-picker-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="rev-modal-header-row">
+              <div>
+                <h3 className="rev-modal-title flex items-center gap-2">
+                  <Shield size={16} className="text-amber-400" />
+                  <span>{t('reviewer.selectAnnotatorModalTitle', 'Select Annotator to Review')}</span>
+                </h3>
+                <p className="rev-modal-subtitle">
+                  {t('reviewer.selectAnnotatorModalDesc', 'Choose an annotator account to inspect and review their submitted ground truth.')}
+                </p>
+              </div>
+              {selectedAnnotatorId && (
+                <button
+                  type="button"
+                  className="rev-btn-icon-close"
+                  onClick={() => setIsAnnotatorPickerOpen(false)}
+                  title={t('reviewer.close', 'Close')}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            {/* Search filter input */}
+            <div className="rev-search-annotator-wrap">
+              <Search size={14} className="rev-search-annotator-icon" />
+              <input
+                type="text"
+                className="rev-search-annotator-input"
+                placeholder={t('reviewer.searchAnnotatorsPlaceholder', 'Search annotators by name or username...')}
+                value={annotatorSearch}
+                onChange={(e) => setAnnotatorSearch(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            {/* Annotator List */}
+            <div className="rev-annotator-list">
+              {isLoadingAnnotators ? (
+                <div className="p-8 text-center text-xs text-muted">
+                  {t('reviewer.loadingAnnotators', 'Loading annotators roster...')}
+                </div>
+              ) : filteredAnnotators.length === 0 ? (
+                <div className="p-8 text-center text-xs text-muted">
+                  {t('reviewer.noAnnotatorsFound', 'No annotators match your search.')}
+                </div>
+              ) : (
+                filteredAnnotators.map((ann) => {
+                  const isCurrent = ann.id === selectedAnnotatorId;
+                  return (
+                    <div
+                      key={ann.id}
+                      className={`rev-annotator-card ${isCurrent ? 'is-selected' : ''}`}
+                      onClick={() => handleSelectAnnotator(ann.id)}
+                    >
+                      <div className="rev-ann-card-main">
+                        <div className="rev-ann-name-row">
+                          <strong>{ann.name}</strong>
+                          <span className="rev-ann-username">@{ann.username}</span>
+                          <span className="rev-range-badge">{ann.assignedRange}</span>
+                        </div>
+                        <div className="rev-ann-badges-row">
+                          <span className="rev-badge-stat to-review">
+                            {ann.toReviewCount || 0} to review
+                          </span>
+                          <span className="rev-badge-stat approved">
+                            {ann.approvedCount || 0} approved
+                          </span>
+                          {ann.needsRevisionCount > 0 && (
+                            <span className="rev-badge-stat needs-revision">
+                              {ann.needsRevisionCount} needs revision
+                            </span>
+                          )}
+                          <span className="rev-ann-total-count">
+                            Total: {ann.assignedCount || 0}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`rev-btn-select-ann ${isCurrent ? 'current' : ''}`}
+                      >
+                        {isCurrent ? t('reviewer.currentlyReviewing', 'Reviewing') : t('reviewer.btnSelect', 'Review')}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal for Request Revision */}
       {isRevisionModalOpen && (

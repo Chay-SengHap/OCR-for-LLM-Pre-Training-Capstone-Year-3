@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Users, Layers, BarChart3, Download, LogOut, Bell,
   Plus, Search, Filter, AlertTriangle, CheckCircle2, X, Edit3, Trash2,
   Shield, ExternalLink, ArrowRight, UserCheck, UserX,
-  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2, Upload
+  FileText, Database, Check, Clock, Sun, Moon, Sparkles, Loader2, Upload, FileCheck, SearchCheck
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -17,6 +17,7 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { useTranslation } from "react-i18next";
 import LanguageToggle from "../../components/LanguageToggle.jsx";
 import DatasetUploadTab from "./components/tabs/DatasetUploadTab.jsx";
+import ReviewTab from "./components/tabs/ReviewTab.jsx";
 
 const DEFAULT_TOTAL_IMAGES = 6000;
 
@@ -64,7 +65,8 @@ export default function Dashboard() {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
 
-  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "annotators" | "assignments" | "statistics"
+  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "annotators" | "assignments" | "statistics" | "dataset" | "review"
+  const [selectedReviewAnnotatorId, setSelectedReviewAnnotatorId] = useState("");
 
   // Data State - Connected to Database
   const [annotators, setAnnotators] = useState([]);
@@ -807,6 +809,17 @@ export default function Dashboard() {
               <Upload size={18} strokeWidth={2.2} />
               <span>{t('dashboard.uploadDataset')}</span>
             </button>
+            <button
+              className={`nd-nav-btn ${activeTab === "review" ? "is-active" : ""}`}
+              onClick={() => {
+                setSelectedReviewAnnotatorId("");
+                setActiveTab("review");
+              }}
+              title={t('dashboard.reviewWork', 'Review Work')}
+            >
+              <SearchCheck size={18} strokeWidth={2.2} />
+              <span>{t('dashboard.reviewWork', 'Review Work')}</span>
+            </button>
           </nav>
           <div className="nd-sidebar-quick">
             <div className="nd-quick-card">
@@ -882,6 +895,7 @@ export default function Dashboard() {
                   {activeTab === "assignments" && t('dashboard.imageRanges')}
                   {activeTab === "statistics" && t('dashboard.statistics')}
                   {activeTab === "dataset" && t('dashboard.uploadDataset')}
+                  {activeTab === "review" && t('dashboard.reviewWork', 'Review Work')}
                 </span>
               </div>
               <h1 className="nd-page-title">
@@ -890,11 +904,13 @@ export default function Dashboard() {
                 {activeTab === "assignments" && t('dashboard.assignmentsTitle')}
                 {activeTab === "statistics" && t('dashboard.statisticsTitle')}
                 {activeTab === "dataset" && t('dashboard.uploadDatasetTitle')}
+                {activeTab === "review" && t('dashboard.reviewWorkTitle', 'Review Annotator Submissions')}
               </h1>
             </div>
 
             <div className="nd-topbar-actions">
               <LanguageToggle />
+
               <button
                 className="nd-btn-primary"
                 onClick={() => { fetchAvailableRanges(); setIsAssignRangeOpen(true); }}
@@ -1339,6 +1355,13 @@ export default function Dashboard() {
                             </td>
                             <td className="text-right">
                               <div className="nd-action-buttons">
+                                <button
+                                  className="nd-btn-icon"
+                                  title={`Review ${ann.name}'s annotations (${ann.completedCount || 0} completed)`}
+                                  onClick={() => navigate(`/reviewer?annotatorId=${ann.id}`)}
+                                >
+                                  <SearchCheck size={14} />
+                                </button>
                                 <button
                                   className="nd-btn-icon"
                                   title={ann.assignedRange && ann.assignedRange !== "None" ? "Edit assigned index range" : "Assign image index range"}
@@ -1860,6 +1883,13 @@ export default function Dashboard() {
                   fetchBackendData();
                 }}
               />
+            </div>
+          )}
+
+          {/* TAB 6: REVIEW WORK */}
+          {activeTab === "review" && (
+            <div className="nd-tab-pane rev-tab-pane">
+              <ReviewTab />
             </div>
           )}
         </main>
