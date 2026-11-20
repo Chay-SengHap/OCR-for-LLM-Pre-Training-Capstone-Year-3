@@ -59,6 +59,33 @@
   flex: 1;
 }
 
+.reviewer-sidebar-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.reviewer-sidebar-toggle-btn:hover {
+  background: var(--chip);
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+.reviewer-sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .reviewer-title {
   font-size: 15px;
   font-weight: 600;
@@ -186,6 +213,10 @@
   overflow: hidden;
   z-index: 10;
   transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.reviewer-sidebar.collapsed {
+  display: none;
 }
 
 .reviewer-sidebar-header {
@@ -358,6 +389,7 @@
 /* Workspace Main Area */
 .reviewer-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -608,6 +640,7 @@
   flex-direction: column;
   overflow-y: auto;
   min-width: 280px;
+  max-width: calc(100% - 260px);
 }
 
 .reviewer-verify-header {

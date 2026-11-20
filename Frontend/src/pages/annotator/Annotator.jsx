@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
 import './Annotator.css';
-import { ChevronLeft, ChevronRight, MessageSquare, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import SidebarPagination from '../../components/SidebarPagination';
@@ -74,6 +74,25 @@ export const Annotator = () => {
     const [saveMessage, setSaveMessage] = useState('');
     const [textPanelWidth, setTextPanelWidth] = useState(500);
     const [isResizing, setIsResizing] = useState(false);
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('annotator_sidebar_collapsed') === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleSidebar = useCallback(() => {
+        setIsSidebarCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem('annotator_sidebar_collapsed', String(next));
+            } catch {
+                // Ignore storage access errors
+            }
+            return next;
+        });
+    }, []);
 
     const viewerBodyRef = useRef(null);
     const viewerImgPanelRef = useRef(null);
@@ -535,13 +554,13 @@ export const Annotator = () => {
 
     // Smooth-scroll active item in sidebar into view
     useEffect(() => {
-        if (activeKey) {
+        if (activeKey && !isSidebarCollapsed) {
             const el = document.getElementById(`item-${activeKey}`);
             if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         }
-    }, [activeKey]);
+    }, [activeKey, isSidebarCollapsed]);
 
     // Check if searched index is outside the annotator's assigned partition
     const indexSearchMatch = searchQuery.trim().match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
@@ -743,6 +762,20 @@ export const Annotator = () => {
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [handleSave]);
+
+    // Keyboard shortcut: Ctrl + B (or Cmd + B) to immediately toggle sidebar
+    useEffect(() => {
+        const handleToggleSidebarKeyDown = (e) => {
+            if (isMessageModalOpen || e.repeat) return;
+            const isBKey = e.key.toLowerCase() === 'b' || (e.code === 'KeyB' && !/^[a-z]$/i.test(e.key));
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && isBKey) {
+                e.preventDefault();
+                toggleSidebar();
+            }
+        };
+        window.addEventListener('keydown', handleToggleSidebarKeyDown);
+        return () => window.removeEventListener('keydown', handleToggleSidebarKeyDown);
+    }, [isMessageModalOpen, toggleSidebar]);
 
     // Split panel resizing
     const handleMouseDownResize = (e) => {
@@ -971,7 +1004,7 @@ export const Annotator = () => {
     // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
     useEffect(() => {
         const sentinel = sentinelRef.current;
-        if (!sentinel || !canLoadMore || loadingMore || loading) return;
+        if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -1001,7 +1034,7 @@ export const Annotator = () => {
             observer.unobserve(sentinel);
             observer.disconnect();
         };
-    }, [canLoadMore, loadingMore, loading, handleLoadNext]);
+    }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
 
     const goToPrevItem = () => {
         if (hasPrevItem) {
@@ -1043,6 +1076,24 @@ export const Annotator = () => {
             {/* Topbar */}
             <header className="annotator-topbar">
                 <div className="annotator-brand">
+                    <button
+                        type="button"
+                        className="sidebar-toggle-btn"
+                        onClick={toggleSidebar}
+                        title={
+                            isSidebarCollapsed
+                                ? t('annotator.showSidebar', 'Show sidebar (Ctrl+B)')
+                                : t('annotator.hideSidebar', 'Hide sidebar (Ctrl+B)')
+                        }
+                        aria-label={
+                            isSidebarCollapsed
+                                ? t('annotator.showSidebar', 'Show sidebar (Ctrl+B)')
+                                : t('annotator.hideSidebar', 'Hide sidebar (Ctrl+B)')
+                        }
+                        aria-expanded={!isSidebarCollapsed}
+                    >
+                        {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                    </button>
                     <h1 className="annotator-title">{t('annotator.workspaceTitle')}</h1>
                 </div>
 
@@ -1134,7 +1185,10 @@ export const Annotator = () => {
             {/* Layout */}
             <div className="annotator-layout">
                 {/* Sidebar */}
-                <aside className="annotator-sidebar">
+                <aside
+                    className={`annotator-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}
+                    aria-hidden={isSidebarCollapsed}
+                >
                     <div className="sidebar-controls">
                         <div className="sidebar-search-box">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

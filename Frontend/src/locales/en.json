@@ -196,7 +196,9 @@
     "revisionsCount": "{{count}} revision requests",
     "fixImage": "Open image",
     "revisionFrom": "Reviewed by {{name}}",
-    "revisionNotice": "Needs revision"
+    "revisionNotice": "Needs revision",
+    "hideSidebar": "Hide sidebar (Ctrl+B)",
+    "showSidebar": "Show sidebar (Ctrl+B)"
   },
   "reviewer": {
     "hubTitle": "Annotation Review Hub",
@@ -296,7 +298,9 @@
     "toastSignOut": "Signed out successfully.",
     "toastNewTasks": "New review tasks assigned to you!",
     "toastFailedApprove": "Failed to approve image: {{error}}",
-    "toastFailedRevision": "Failed to submit revision request: {{error}}"
+    "toastFailedRevision": "Failed to submit revision request: {{error}}",
+    "hideSidebar": "Hide sidebar (Ctrl+B)",
+    "showSidebar": "Show sidebar (Ctrl+B)"
   },
   "landing": {
     "nav": {

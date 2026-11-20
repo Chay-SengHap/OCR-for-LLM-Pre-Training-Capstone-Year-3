@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   FileCheck,
   ArrowLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
@@ -147,6 +149,27 @@ export default function Reviewer() {
   const [textPanelWidth, setTextPanelWidth] = useState(480);
   const [isResizing, setIsResizing] = useState(false);
   const splitContainerRef = useRef(null);
+
+  // Sidebar collapse state
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('reviewer_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('reviewer_sidebar_collapsed', String(next));
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  }, []);
 
   // Load available annotators for Admin review selector
   const fetchAnnotatorsForReview = useCallback(async () => {
@@ -682,6 +705,31 @@ export default function Reviewer() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText]);
 
+  // Keyboard shortcut: Ctrl + B (or Cmd + B) to immediately toggle sidebar
+  useEffect(() => {
+    const handleToggleSidebarKeyDown = (e) => {
+      if (isRevisionModalOpen || isAnnotatorPickerOpen || e.repeat) return;
+      const isBKey = e.key.toLowerCase() === 'b' || (e.code === 'KeyB' && !/^[a-z]$/i.test(e.key));
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && isBKey) {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+
+    window.addEventListener('keydown', handleToggleSidebarKeyDown);
+    return () => window.removeEventListener('keydown', handleToggleSidebarKeyDown);
+  }, [isRevisionModalOpen, isAnnotatorPickerOpen, toggleSidebar]);
+
+  // Smooth-scroll active item back into view when sidebar opens or selection changes
+  useEffect(() => {
+    if (activeItem?.id && !isSidebarCollapsed) {
+      const el = document.getElementById(`rev-item-${activeItem.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+  }, [activeItem?.id, isSidebarCollapsed]);
+
   // Zoom & Pan Actions
   const handleZoomIn = useCallback(() => {
     setZoom((prevZoom) => {
@@ -817,6 +865,24 @@ export default function Reviewer() {
       {/* Topbar */}
       <header className="reviewer-topbar">
         <div className="reviewer-brand">
+          <button
+            type="button"
+            className="reviewer-sidebar-toggle-btn"
+            onClick={toggleSidebar}
+            title={
+              isSidebarCollapsed
+                ? t('reviewer.showSidebar', 'Show sidebar (Ctrl+B)')
+                : t('reviewer.hideSidebar', 'Hide sidebar (Ctrl+B)')
+            }
+            aria-label={
+              isSidebarCollapsed
+                ? t('reviewer.showSidebar', 'Show sidebar (Ctrl+B)')
+                : t('reviewer.hideSidebar', 'Hide sidebar (Ctrl+B)')
+            }
+            aria-expanded={!isSidebarCollapsed}
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <h1 className="reviewer-title">
             {isAdmin ? t('reviewer.adminWorkspaceTitle', 'Admin Review Workspace') : t('reviewer.workspaceTitle', 'Peer Review Workspace')}
           </h1>
@@ -901,7 +967,10 @@ export default function Reviewer() {
       {/* Main Workspace Layout (Sidebar ALWAYS Visible) */}
       <div className="reviewer-layout">
         {/* Sidebar: Assigned Images List or Annotators Picker */}
-        <aside className="reviewer-sidebar">
+        <aside
+          className={`reviewer-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}
+          aria-hidden={isSidebarCollapsed}
+        >
           <div className="reviewer-sidebar-header">
             {isAdmin && (
               <div className="reviewer-sidebar-ann-selector">
@@ -1007,6 +1076,7 @@ export default function Reviewer() {
 
                 return (
                   <div
+                    id={`rev-item-${it.id}`}
                     key={it.id}
                     className={`reviewer-item-card ${isSelected ? 'selected' : ''}`}
                     onClick={() => setActiveItem(it)}
