@@ -27,3 +27,4 @@ dist-ssr
 labels.jsonl
 *.jsonl
 **/Test 100 dataset/
+docs/

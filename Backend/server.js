@@ -77,6 +77,11 @@ app.use(express.json());
 app.use(cors(corsOptions));
 app.use(cookieParser());
 
+// Simple health‑check endpoint for cron-job.org keep-alive
+app.get("/api/ping", (req, res) => {
+  res.json({ pong: true });
+});
+
 // POST /api/auth/login
 app.use("/api/auth", authRouter);
 
