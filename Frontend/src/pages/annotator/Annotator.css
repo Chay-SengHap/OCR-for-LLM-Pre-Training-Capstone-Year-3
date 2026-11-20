@@ -815,7 +815,6 @@
     border-left: 1px solid var(--line);
     flex-shrink: 0;
     min-width: 280px;
-    max-width: calc(100% - 260px);
 }
 
 .text-panel-header {
