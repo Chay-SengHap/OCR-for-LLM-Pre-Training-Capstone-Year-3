@@ -386,6 +386,39 @@
   font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
 }
 
+.sidebar-scroll-sentinel {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0;
+}
+
+.sentinel-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sentinel-loading .load-more-spinner {
+  border-color: rgba(140, 140, 140, 0.25);
+  border-top-color: var(--brand);
+}
+
+.sidebar-auto-paused-notice {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--chip) 70%, transparent);
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  margin-bottom: 4px;
+  animation: fadeIn 0.2s ease-in;
+}
+
 /* Workspace Main Area */
 .reviewer-main {
   flex: 1;
@@ -637,7 +670,8 @@
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
+  min-height: 0;
   min-width: 280px;
 }
 
@@ -648,6 +682,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .rev-annotator-info {
@@ -669,6 +704,7 @@
   font-size: 12px;
   line-height: 1.45;
   border: 1px solid;
+  flex-shrink: 0;
 }
 
 .rev-notice-banner.needs_revision {
@@ -683,6 +719,8 @@
   flex-direction: column;
   gap: 12px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .rev-editor-header-bar {
@@ -690,6 +728,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .rev-card-title {
@@ -754,6 +793,7 @@
   overflow-y: auto;
   font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
   animation: fadeIn 0.18s ease-in-out;
+  flex-shrink: 0;
 }
 
 .rev-ocr-box-header {

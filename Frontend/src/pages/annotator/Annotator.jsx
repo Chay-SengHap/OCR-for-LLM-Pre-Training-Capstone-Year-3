@@ -151,6 +151,8 @@ export const Annotator = () => {
             if (isAppend) {
                 setLoadingMore(true);
             } else {
+                autoFetchCountRef.current = 0;
+                setAutoFetchCount(0);
                 setLoading(true);
             }
         }
@@ -199,27 +201,28 @@ export const Annotator = () => {
                 }
             } else if (isAppend) {
                 // Append without duplicates - previous images remain in memory and do not disappear
+                const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
+                const nextToSelect = validFetched.length > 0 ? validFetched[0] : null;
+
                 setItems((prevItems) => {
                     const validPrev = prevItems.filter((it) => isItemMatchingFilter(it, targetFilter));
-                    const existingIds = new Set(validPrev.map((it) => it.id));
-                    const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
-                    const uniqueNew = validFetched.filter((it) => !existingIds.has(it.id));
-                    const updated = [...validPrev, ...uniqueNew].sort((a, b) => Number(a.id) - Number(b.id));
+                    const currentExistingIds = new Set(validPrev.map((it) => it.id));
+                    const newItems = validFetched.filter((it) => !currentExistingIds.has(it.id));
+                    const updated = [...validPrev, ...newItems].sort((a, b) => Number(a.id) - Number(b.id));
                     // Update in-memory tab cache with appended items
                     if (!search.trim()) {
                         tabsCacheRef.current[targetFilter] = {
                             items: updated,
                             page: targetPage,
                             pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
-                            activeKey: selectFirstNew && validFetched.length > 0 ? validFetched[0].id : activeKeyRef.current,
+                            activeKey: selectFirstNew && nextToSelect ? nextToSelect.id : activeKeyRef.current,
                         };
                     }
                     return updated;
                 });
 
-                if (selectFirstNew && fetched.length > 0) {
-                    const validFirst = fetched.find((it) => isItemMatchingFilter(it, targetFilter));
-                    if (validFirst) setActiveKey(validFirst.id);
+                if (selectFirstNew && nextToSelect) {
+                    setActiveKey(nextToSelect.id);
                 }
             } else {
                 const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
@@ -557,8 +560,11 @@ export const Annotator = () => {
             .sort((a, b) => Number(a.id) - Number(b.id));
     }, [items, filter]);
 
-    // Active item calculation
-    const activeItem = displayedItems.find((it) => it.id === activeKey) || displayedItems[0] || null;
+    // Active item calculation (preserve current item during append fetches without falling back to #1)
+    const activeItem = useMemo(() => {
+        if (activeKey == null) return displayedItems[0] || null;
+        return displayedItems.find((it) => it.id === activeKey) || displayedItems[0] || null;
+    }, [displayedItems, activeKey]);
 
     // Smooth-scroll active item in sidebar into view
     useEffect(() => {
@@ -756,23 +762,71 @@ export const Annotator = () => {
         isSaving,
     ]);
 
-    // Keyboard shortcut: Ctrl + S to save
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault();
-                handleSave();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleSave]);
-
     // Navigation buttons: zero network requests when switching previously loaded images
     const activeIndex = displayedItems.findIndex((it) => it.id === activeKey);
     const hasPrevItem = activeIndex > 0;
     const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
     const hasNextItem = (activeIndex >= 0 && activeIndex < displayedItems.length - 1) || canLoadMore;
+
+    const goToPrevItem = useCallback(() => {
+        if (hasPrevItem) {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            // Instant navigation to previous image from memory cache (no refetch)
+            setActiveKey(displayedItems[activeIndex - 1].id);
+        }
+    }, [hasPrevItem, displayedItems, activeIndex]);
+
+    const goToNextItem = useCallback(async () => {
+        if (loadingMore || loading) return;
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
+        if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
+            // Instant navigation to next already-loaded image (no refetch)
+            setActiveKey(displayedItems[activeIndex + 1].id);
+        } else if (canLoadMore) {
+            // At the end of currently loaded batch: fetch next batch and activate the next image
+            await handleLoadNext(true);
+        } else {
+            toast('You have reached the last assigned image.', { icon: 'ℹ️' });
+        }
+    }, [activeIndex, displayedItems, canLoadMore, handleLoadNext, loadingMore, loading]);
+
+    // Keyboard shortcuts: Ctrl + S to save, Alt + Arrow or Arrow for Prev / Next
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                handleSave();
+                return;
+            }
+
+            // Alt + ArrowLeft / Alt + ArrowRight works anywhere (even when focused in textarea)
+            if (e.altKey && e.key === 'ArrowLeft') {
+                e.preventDefault();
+                goToPrevItem();
+                return;
+            }
+            if (e.altKey && e.key === 'ArrowRight') {
+                e.preventDefault();
+                goToNextItem();
+                return;
+            }
+
+            // Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
+            if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    goToPrevItem();
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    goToNextItem();
+                }
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleSave, goToPrevItem, goToNextItem]);
 
     // Background speculative preloading of Image N + 1 into browser cache
     useEffect(() => {
@@ -816,8 +870,8 @@ export const Annotator = () => {
                 // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
                 if (now - lastFetchTimeRef.current < 700) return;
 
-                // 2. Cap: pause after 3 consecutive auto-loads without annotator interaction
-                if (autoFetchCountRef.current >= 3) return;
+                // 2. Cap: pause after 4 consecutive auto-loads without annotator interaction
+                if (autoFetchCountRef.current >= 4) return;
 
                 if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
                     lastFetchTimeRef.current = now;
@@ -840,28 +894,6 @@ export const Annotator = () => {
         };
     }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
 
-    const goToPrevItem = () => {
-        if (hasPrevItem) {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
-            // Instant navigation to previous image from memory cache (no refetch)
-            setActiveKey(displayedItems[activeIndex - 1].id);
-        }
-    };
-
-    const goToNextItem = async () => {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
-        if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
-            // Instant navigation to next already-loaded image (no refetch)
-            setActiveKey(displayedItems[activeIndex + 1].id);
-        } else if (canLoadMore) {
-            // At the end of currently loaded batch: fetch next batch and activate the next image
-            await handleLoadNext(true);
-        } else {
-            toast('You have reached the last assigned image.', { icon: 'ℹ️' });
-        }
-    };
 
     // Logout
     const handleLogout = async () => {

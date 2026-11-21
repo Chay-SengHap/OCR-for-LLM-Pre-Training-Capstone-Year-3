@@ -19,6 +19,7 @@ export const ReviewerVerifyPanel = ({
   onFontSizeChange,
   hasPrev = false,
   hasNext = false,
+  loadingMore = false,
   onPrev,
   onNext,
   isSubmitting = false,
@@ -140,10 +141,10 @@ export const ReviewerVerifyPanel = ({
             type="button"
             className="rev-btn-secondary"
             onClick={onNext}
-            disabled={!hasNext}
+            disabled={!hasNext || loadingMore}
             title={t('reviewer.nextTip', 'Next Image (→)')}
           >
-            <span>{t('reviewer.btnNext', 'Next')}</span>
+            <span>{loadingMore ? t('common.loading', 'Loading...') : t('reviewer.btnNext', 'Next')}</span>
             <ChevronRight size={14} />
           </button>
         </div>
@@ -154,7 +155,7 @@ export const ReviewerVerifyPanel = ({
             className="rev-btn-revision"
             onClick={onOpenRevisionModal}
             disabled={isSubmitting}
-            title={t('reviewer.requestRevisionTip', 'Send back for corrections (Alt+R)')}
+            title={t('reviewer.requestRevisionTip', 'Send back for corrections')}
           >
             <span>{t('reviewer.btnRequestRevision', 'Request Revision')}</span>
           </button>

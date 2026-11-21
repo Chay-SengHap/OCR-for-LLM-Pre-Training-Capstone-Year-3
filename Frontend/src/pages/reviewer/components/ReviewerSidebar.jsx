@@ -24,6 +24,9 @@ export const ReviewerSidebar = ({
   activeItem = null,
   onSelectItem,
   pagination = { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 },
+  canLoadMore = false,
+  sentinelRef = null,
+  autoFetchCount = 0,
   onLoadMore,
   getStatusBadge,
 }) => {
@@ -160,6 +163,18 @@ export const ReviewerSidebar = ({
             );
           })
         )}
+
+        {/* Sentinel element observed by IntersectionObserver for automatic infinite scroll */}
+        {canLoadMore && (
+          <div ref={sentinelRef} className="sidebar-scroll-sentinel">
+            {loadingMore && (
+              <div className="sentinel-loading">
+                <span className="load-more-spinner" />
+                <span className="text-xs opacity-75">{t('annotator.loadingMore', 'Loading more...')}</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <SidebarPagination
@@ -167,7 +182,8 @@ export const ReviewerSidebar = ({
         totalCount={pagination.totalFiltered || 0}
         batchSize={10}
         loadingMore={loadingMore || loading}
-        canLoadMore={items.length < (pagination.totalFiltered || 0)}
+        canLoadMore={canLoadMore}
+        autoPaused={autoFetchCount >= 4}
         onLoadMore={onLoadMore}
       />
     </aside>

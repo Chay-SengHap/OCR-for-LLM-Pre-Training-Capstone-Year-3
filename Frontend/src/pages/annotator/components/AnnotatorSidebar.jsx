@@ -185,7 +185,7 @@ export const AnnotatorSidebar = ({
                 batchSize={10}
                 loadingMore={loadingMore || loading}
                 canLoadMore={canLoadMore}
-                autoPaused={autoFetchCount >= 3}
+                autoPaused={autoFetchCount >= 4}
                 onLoadMore={onLoadMore}
             />
         </aside>

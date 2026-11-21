@@ -282,7 +282,7 @@
     "prevTip": "Previous Image (←)",
     "nextTip": "Next Image (→)",
     "btnRequestRevision": "Request Revision",
-    "requestRevisionTip": "Send back for corrections (Alt+R)",
+    "requestRevisionTip": "Send back for corrections",
     "btnApproveNext": "Approve & Next",
     "approveNextTip": "Approve Ground Truth (Ctrl+Enter)",
     "placeholderSelect": "Select an image from the sidebar to begin peer review.",

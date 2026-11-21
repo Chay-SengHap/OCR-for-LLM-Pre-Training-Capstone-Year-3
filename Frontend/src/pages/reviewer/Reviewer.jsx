@@ -84,6 +84,11 @@ export default function Reviewer() {
   }, [filter]);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const searchQueryRef = useRef(searchQuery);
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
+
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -94,6 +99,12 @@ export default function Reviewer() {
   useEffect(() => {
     assignmentsRef.current = assignments;
   }, [assignments]);
+
+  // Infinite scroll auto-fetch throttling and pause-cap (matching Annotator)
+  const sentinelRef = useRef(null);
+  const lastFetchTimeRef = useRef(0);
+  const autoFetchCountRef = useRef(0);
+  const [autoFetchCount, setAutoFetchCount] = useState(0);
 
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
@@ -145,30 +156,19 @@ export default function Reviewer() {
     minOtherPanelWidth: 250,
   });
 
-  // Load available annotators for Admin review selector
-  const fetchAnnotatorsForReview = useCallback(async () => {
-    if (!isAdmin) return [];
-    try {
-      const res = await api.get('/admin/annotators/for-review');
-      const list = res.data.annotators || [];
-      setAvailableAnnotators(list);
-      return list;
-    } catch (err) {
-      console.error('Failed to load annotators for review:', err);
-      return [];
-    } finally {
-      setIsLoadingAnnotators(false);
-    }
-  }, [isAdmin]);
+  // Stable ref for loadReviewImages to break cyclic dependency loops in effects
+  const loadReviewImagesRef = useRef(null);
 
   // Fetch images assigned for review with cumulative pagination support
   const loadReviewImages = useCallback(async ({
     targetPage = 1,
     isAppend = false,
+    selectFirstNew = false,
     selectId = null,
-    targetFilter = filter,
+    targetFilter = filterRef.current,
     isSilent = false,
     targetAnnotatorId = selectedAnnotatorIdRef.current,
+    search = searchQueryRef.current,
   } = {}) => {
     await Promise.resolve();
     if (isAdmin && !targetAnnotatorId) {
@@ -181,16 +181,19 @@ export default function Reviewer() {
       if (isAppend) {
         setLoadingMore(true);
       } else {
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
         setLoading(true);
       }
     }
+    const trimmedSearch = (search || '').trim();
     try {
       const res = await api.get('/images/reviews/assigned', {
         params: {
           page: targetPage,
           limit: 10,
           filter: targetFilter,
-          search: searchQuery.trim(),
+          search: trimmedSearch,
           ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
         },
       });
@@ -223,7 +226,7 @@ export default function Reviewer() {
               return fresh ? { ...it, ...fresh } : it;
             }),
           ];
-          if (!searchQuery.trim()) {
+          if (!trimmedSearch) {
             tabsCacheRef.current[targetFilter] = {
               items: updated,
               page: targetPage,
@@ -240,21 +243,27 @@ export default function Reviewer() {
           setActiveItem(fetched[0]);
         }
       } else if (isAppend) {
+        const nextToSelect = fetched.length > 0 ? fetched[0] : null;
+
         setItems((prev) => {
-          const existingIds = new Set(prev.map((it) => it.id));
-          const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
-          const updated = [...prev, ...uniqueNew];
-          if (!searchQuery.trim()) {
+          const currentExistingIds = new Set(prev.map((it) => it.id));
+          const newItems = fetched.filter((it) => !currentExistingIds.has(it.id));
+          const updated = [...prev, ...newItems];
+          if (!trimmedSearch) {
             tabsCacheRef.current[targetFilter] = {
               items: updated,
               page: targetPage,
               pagination: newPagination,
-              activeItem,
+              activeItem: selectFirstNew && nextToSelect ? nextToSelect : activeItemRef.current,
               stats: newStats,
             };
           }
           return updated;
         });
+
+        if (selectFirstNew && nextToSelect) {
+          setActiveItem(nextToSelect);
+        }
       } else {
         setItems(fetched);
         let nextActive = null;
@@ -271,7 +280,7 @@ export default function Reviewer() {
         }
         setActiveItem(nextActive);
 
-        if (!searchQuery.trim()) {
+        if (!trimmedSearch) {
           tabsCacheRef.current[targetFilter] = {
             items: fetched,
             page: targetPage,
@@ -299,23 +308,31 @@ export default function Reviewer() {
         setLoadingMore(false);
       }
     }
-  }, [filter, searchQuery, isAdmin]);
+  }, [isAdmin, t]);
+
+  useEffect(() => {
+    loadReviewImagesRef.current = loadReviewImages;
+  }, [loadReviewImages]);
 
   // Load next batch of review images without replacing existing ones
-  const handleLoadNext = async () => {
+  const handleLoadNext = useCallback(async (autoSelectFirst = false) => {
     if (loadingMore || loading) return;
     const nextPage = page + 1;
     await loadReviewImages({
       targetPage: nextPage,
       isAppend: true,
-      targetFilter: filter,
+      selectFirstNew: autoSelectFirst,
+      targetFilter: filterRef.current,
       targetAnnotatorId: selectedAnnotatorId,
     });
-  };
+  }, [loadingMore, loading, page, loadReviewImages, selectedAnnotatorId]);
 
   // Instant in-memory tab switching (0 network calls when cached)
   const handleFilterChange = (newFilter) => {
     if (newFilter === filter) return;
+
+    autoFetchCountRef.current = 0;
+    setAutoFetchCount(0);
 
     // 1. Snapshot current tab into memory
     if (!searchQuery.trim()) {
@@ -345,7 +362,7 @@ export default function Reviewer() {
     loadReviewImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, targetAnnotatorId: selectedAnnotatorId });
   };
 
-  // Main loader when annotator selection or role changes
+  // Main loader when annotator selection or role changes (NOT when tab filter changes)
   useEffect(() => {
     let cancelled = false;
     if (isAdmin) {
@@ -366,27 +383,35 @@ export default function Reviewer() {
       }
     }
     tabsCacheRef.current = { to_review: null, reviewed: null };
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
+    loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current });
     return () => {
       cancelled = true;
     };
-  }, [selectedAnnotatorId, isAdmin, loadReviewImages]);
+  }, [selectedAnnotatorId, isAdmin, navigate]);
 
-  // Search input filter
+  // Search input filter (only triggers when searchQuery actually changes)
+  const prevSearchQueryRef = useRef(searchQuery);
   useEffect(() => {
+    if (prevSearchQueryRef.current === searchQuery) return;
+    prevSearchQueryRef.current = searchQuery;
+
     if (isAdmin && !selectedAnnotatorId) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
-  }, [searchQuery, isAdmin, selectedAnnotatorId, loadReviewImages]);
+    if (!searchQuery.trim() && tabsCacheRef.current[filterRef.current]) {
+      const cached = tabsCacheRef.current[filterRef.current];
+      autoFetchCountRef.current = 0;
+      setAutoFetchCount(0);
+      setItems(cached.items || []);
+      setPage(cached.page || 1);
+      setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+      setActiveItem(cached.activeItem || (cached.items?.[0] ?? null));
+      return;
+    }
+    loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: searchQuery });
+  }, [searchQuery, isAdmin, selectedAnnotatorId]);
 
   const handleSelectAnnotator = (annId) => {
     setSearchParams({ annotatorId: String(annId) });
     setIsAnnotatorPickerOpen(false);
-  };
-
-  const handleBackToHub = () => {
-    navigate('/admin');
   };
 
   // Filtered annotators for Hub search and status filter chips
@@ -439,11 +464,11 @@ export default function Reviewer() {
         return;
       }
       toast(t('reviewer.toastNewTasks', 'New review tasks assigned to you!'));
-      loadReviewImages({ isSilent: true });
+      loadReviewImagesRef.current?.({ isSilent: true });
     };
 
     const handleAssignmentDeleted = () => {
-      loadReviewImages({ isSilent: true });
+      loadReviewImagesRef.current?.({ isSilent: true });
     };
 
     // Silent WebSocket sync when an annotator saves an image:
@@ -453,7 +478,7 @@ export default function Reviewer() {
         (a) => data?.imageId >= a.startIndex && data?.imageId <= a.endIndex
       );
       if (inRange || currentUser?.role === 'ADMIN') {
-        loadReviewImages({ isSilent: true, targetFilter: filterRef.current });
+        loadReviewImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
       }
     };
 
@@ -468,27 +493,71 @@ export default function Reviewer() {
       socket.off('review_assignment_deleted', handleAssignmentDeleted);
       socket.off('annotation_saved', handleAnnotationSaved);
     };
-  }, [currentUser?.id, currentUser?.role, loadReviewImages, t]);
+  }, [currentUser?.id, currentUser?.role, t]);
+
+  // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
+  const canLoadMore = items.length < (pagination.totalFiltered || 0);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const now = Date.now();
+        // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
+        if (now - lastFetchTimeRef.current < 700) return;
+
+        // 2. Cap: pause after 4 consecutive auto-loads without reviewer interaction
+        if (autoFetchCountRef.current >= 4) return;
+
+        if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
+          lastFetchTimeRef.current = now;
+          autoFetchCountRef.current += 1;
+          setAutoFetchCount(autoFetchCountRef.current);
+          handleLoadNext();
+        }
+      },
+      {
+        root: null,
+        rootMargin: '100px',
+        threshold: 0.1,
+      }
+    );
+
+    observer.observe(sentinel);
+    return () => {
+      observer.unobserve(sentinel);
+      observer.disconnect();
+    };
+  }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);
   const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < items.length - 1;
+  const hasNext = (currentIndex >= 0 && currentIndex < items.length - 1) || canLoadMore;
 
-  const goToPrev = () => {
+  const goToPrev = useCallback(() => {
     if (hasPrev) {
+      autoFetchCountRef.current = 0;
+      setAutoFetchCount(0);
       setActiveItem(items[currentIndex - 1]);
     }
-  };
+  }, [hasPrev, items, currentIndex]);
 
-  const goToNext = () => {
-    if (hasNext) {
+  const goToNext = useCallback(async () => {
+    if (loadingMore || loading) return;
+    autoFetchCountRef.current = 0;
+    setAutoFetchCount(0);
+    if (currentIndex >= 0 && currentIndex < items.length - 1) {
       setActiveItem(items[currentIndex + 1]);
+    } else if (canLoadMore) {
+      await handleLoadNext(true);
     }
-  };
+  }, [currentIndex, items, canLoadMore, handleLoadNext, loadingMore, loading]);
 
   // Submit Approval
-  const handleApprove = async () => {
+  const handleApprove = useCallback(async () => {
     if (!activeItem || isSubmitting) return;
     setIsSubmitting(true);
     try {
@@ -547,7 +616,7 @@ export default function Reviewer() {
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }, [activeItem, isSubmitting, editedText, t, filter, items, hasNext, currentIndex]);
 
   // Submit Request Revision
   const handleRequestRevision = async () => {
@@ -622,17 +691,26 @@ export default function Reviewer() {
         handleApprove();
       }
 
-      // Alt + R -> Open Revision modal
-      if (e.altKey && (e.key === 'r' || e.key === 'R')) {
+      // Keyboard shortcuts for Next / Previous:
+      // 1. Alt + ArrowLeft / Alt + ArrowRight works from anywhere (even when focused in textarea)
+      if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
-        setIsRevisionModalOpen(true);
+        goToPrev();
+        return;
+      }
+      if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToNext();
+        return;
       }
 
-      // Navigation when not typing in textarea
+      // 2. Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
       if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
         if (e.key === 'ArrowLeft') {
+          e.preventDefault();
           goToPrev();
         } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
           goToNext();
         }
       }
@@ -640,7 +718,7 @@ export default function Reviewer() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText]);
+  }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText, goToNext, goToPrev, handleApprove]);
 
   // Smooth-scroll active item back into view when sidebar opens or selection changes
   useEffect(() => {
@@ -774,9 +852,20 @@ export default function Reviewer() {
           loadingMore={loadingMore}
           items={items}
           activeItem={activeItem}
-          onSelectItem={setActiveItem}
+          onSelectItem={(it) => {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            setActiveItem(it);
+          }}
           pagination={pagination}
-          onLoadMore={handleLoadNext}
+          canLoadMore={canLoadMore}
+          sentinelRef={sentinelRef}
+          autoFetchCount={autoFetchCount}
+          onLoadMore={() => {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            handleLoadNext();
+          }}
           getStatusBadge={getStatusBadge}
         />
 
@@ -854,6 +943,7 @@ export default function Reviewer() {
                   onFontSizeChange={setFontSize}
                   hasPrev={hasPrev}
                   hasNext={hasNext}
+                  loadingMore={loadingMore}
                   onPrev={goToPrev}
                   onNext={goToNext}
                   isSubmitting={isSubmitting}
