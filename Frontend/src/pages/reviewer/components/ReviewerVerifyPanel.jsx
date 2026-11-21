@@ -132,7 +132,7 @@ export const ReviewerVerifyPanel = ({
             className="rev-btn-secondary"
             onClick={onPrev}
             disabled={!hasPrev}
-            title={t('reviewer.prevTip', 'Previous Image (←)')}
+            title={t('reviewer.prevTip', 'Previous Image (Alt+←)')}
           >
             <ChevronLeft size={14} />
             <span>{t('reviewer.btnPrev', 'Prev')}</span>
@@ -142,7 +142,7 @@ export const ReviewerVerifyPanel = ({
             className="rev-btn-secondary"
             onClick={onNext}
             disabled={!hasNext || loadingMore}
-            title={t('reviewer.nextTip', 'Next Image (→)')}
+            title={t('reviewer.nextTip', 'Next Image (Alt+→)')}
           >
             <span>{loadingMore ? t('common.loading', 'Loading...') : t('reviewer.btnNext', 'Next')}</span>
             <ChevronRight size={14} />

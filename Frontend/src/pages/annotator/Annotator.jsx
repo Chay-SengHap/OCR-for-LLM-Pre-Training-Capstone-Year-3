@@ -792,7 +792,7 @@ export const Annotator = () => {
         }
     }, [activeIndex, displayedItems, canLoadMore, handleLoadNext, loadingMore, loading]);
 
-    // Keyboard shortcuts: Ctrl + S to save, Alt + Arrow or Arrow for Prev / Next
+    // Keyboard shortcuts: Ctrl + S to save, Alt + ArrowLeft / ArrowRight for Prev / Next
     useEffect(() => {
         const handleKeyDown = (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -801,7 +801,7 @@ export const Annotator = () => {
                 return;
             }
 
-            // Alt + ArrowLeft / Alt + ArrowRight works anywhere (even when focused in textarea)
+            // Alt + ArrowLeft / Alt + ArrowRight works anywhere (even when focused in editor)
             if (e.altKey && e.key === 'ArrowLeft') {
                 e.preventDefault();
                 goToPrevItem();
@@ -811,17 +811,6 @@ export const Annotator = () => {
                 e.preventDefault();
                 goToNextItem();
                 return;
-            }
-
-            // Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
-            if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-                if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    goToPrevItem();
-                } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    goToNextItem();
-                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);

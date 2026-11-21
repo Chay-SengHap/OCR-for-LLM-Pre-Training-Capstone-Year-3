@@ -692,7 +692,7 @@ export default function Reviewer() {
       }
 
       // Keyboard shortcuts for Next / Previous:
-      // 1. Alt + ArrowLeft / Alt + ArrowRight works from anywhere (even when focused in textarea)
+      // Alt + ArrowLeft / Alt + ArrowRight works from anywhere (even when focused in editor)
       if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
         goToPrev();
@@ -702,17 +702,6 @@ export default function Reviewer() {
         e.preventDefault();
         goToNext();
         return;
-      }
-
-      // 2. Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
-      if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          goToPrev();
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          goToNext();
-        }
       }
     };
 

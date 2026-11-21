@@ -682,6 +682,22 @@
     gap: 5px;
 }
 
+.structured-cell-actions-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 6px;
+    margin-right: 4px;
+    border-right: 1px solid var(--line);
+    animation: fadeIn 0.15s ease-out;
+}
+
+.structured-table-structure-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
 .structured-table-btn {
     display: inline-flex;
     align-items: center;
@@ -698,6 +714,21 @@
     cursor: pointer;
     transition: all 0.15s ease;
     user-select: none;
+}
+
+.structured-table-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    border-color: var(--line) !important;
+    background: transparent !important;
+    color: var(--muted) !important;
+}
+
+.structured-table-btn.active-header-btn {
+    background: var(--brand);
+    color: var(--brand-ink, #ffffff);
+    border-color: var(--brand);
+    font-weight: 700;
 }
 
 .structured-table-btn:hover {
@@ -867,6 +898,11 @@
     word-break: break-word;
     transition: background 0.15s ease;
     background: var(--card);
+}
+
+.structured-cell.is-header {
+    font-weight: 700;
+    background: color-mix(in srgb, var(--line) 22%, var(--card));
 }
 
 .structured-cell:last-child {

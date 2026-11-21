@@ -119,7 +119,7 @@ export const AnnotatorTextPanel = ({
                         className="annotator-btn-nav"
                         disabled={!hasPrevItem}
                         onClick={onPrev}
-                        title={`${t('annotator.btnPrev')} (←)`}
+                        title={`${t('annotator.btnPrev')} (Alt+←)`}
                     >
                         <ChevronLeft size={14} />
                         <span>{t('annotator.btnPrev')}</span>
@@ -129,7 +129,7 @@ export const AnnotatorTextPanel = ({
                         className="annotator-btn-nav"
                         disabled={!hasNextItem || loadingMore}
                         onClick={onNext}
-                        title={`${t('annotator.btnNext')} (→)`}
+                        title={`${t('annotator.btnNext')} (Alt+→)`}
                     >
                         <span>{loadingMore ? t('common.loading') : t('annotator.btnNext')}</span>
                         <ChevronRight size={14} />
