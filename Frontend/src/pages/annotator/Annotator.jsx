@@ -546,15 +546,24 @@ export const Annotator = () => {
         const currentFilter = filterRef.current;
 
         // If user was searching and just cleared the search input, restore clean cache instantly
-        if (!trimmed && wasSearching && tabsCacheRef.current[currentFilter]) {
+        if (!trimmed && wasSearching) {
             latestListReqRef.current += 1; // invalidate any in-flight search response
             const cached = tabsCacheRef.current[currentFilter];
-            setItems(cached.items || []);
-            setPage(cached.page || 1);
-            setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-            setActiveKey(cached.activeKey || cached.items?.[0]?.id || null);
-            setLoading(false);
-            return;
+            if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+                const targetKey = cached.items.some((it) => it.id === cached.activeKey)
+                    ? cached.activeKey
+                    : cached.items[0]?.id || null;
+                setItems(cached.items);
+                setPage(cached.page || 1);
+                setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
+                setActiveKey(targetKey);
+                setLoading(false);
+                return;
+            } else {
+                setPage(1);
+                loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: currentFilter, search: '' });
+                return;
+            }
         }
 
         // Fast Client-Side Quick Jump: If exact index is already in memory, select it immediately
@@ -656,9 +665,10 @@ export const Annotator = () => {
             };
 
             const isNewlyCompleted = !activeItem.corrected && activeItem.status !== 'COMPLETED';
+            const isSearching = Boolean(searchQuery.trim());
 
             if (filter === 'unsaved') {
-                // 1. In 'unsaved' tab: image is now saved, so remove it from the unsaved list immediately
+                // 1. In 'unsaved' tab: image is now saved, so remove it from current list immediately
                 const currentIndex = items.findIndex((it) => it.id === activeKey);
                 const remainingItems = items.filter((item) => item.id !== activeItem.id);
                 setItems(remainingItems);
@@ -683,27 +693,47 @@ export const Annotator = () => {
                     setActiveKey(nextActiveKey);
                 } else {
                     // No items left in the currently loaded batch
-                    if (newTotalFiltered > 0) {
+                    if (!isSearching && newTotalFiltered > 0) {
                         // More unsaved items still exist on the server: load page 1 seamlessly
-                        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: searchQuery });
+                        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
                     } else {
                         setActiveKey(null);
                     }
                 }
 
                 // 4. Auto-fetch next batch if user reached the end of loaded batch and more exist on server
-                if (remainingItems.length > 0 && currentIndex >= remainingItems.length && remainingItems.length < newTotalFiltered) {
+                if (!isSearching && remainingItems.length > 0 && currentIndex >= remainingItems.length && remainingItems.length < newTotalFiltered) {
                     handleLoadNext5(true);
                 }
 
-                // 5. Update in-memory tab cache for 'unsaved'
+                // 5. Update in-memory tab cache for 'unsaved' safely:
                 if (tabsCacheRef.current.unsaved) {
-                    tabsCacheRef.current.unsaved.items = remainingItems;
-                    tabsCacheRef.current.unsaved.activeKey = nextActiveKey;
-                    if (tabsCacheRef.current.unsaved.pagination) {
-                        tabsCacheRef.current.unsaved.pagination.totalFiltered = newTotalFiltered;
-                        tabsCacheRef.current.unsaved.pagination.totalPages =
-                            Math.ceil(newTotalFiltered / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                    if (isSearching) {
+                        // When searching, DO NOT overwrite the clean cache with the filtered search results!
+                        // Instead, just remove the saved item from the cached list and decrement totalFiltered.
+                        if (Array.isArray(tabsCacheRef.current.unsaved.items)) {
+                            tabsCacheRef.current.unsaved.items = tabsCacheRef.current.unsaved.items.filter(
+                                (it) => it.id !== activeItem.id
+                            );
+                            if (tabsCacheRef.current.unsaved.activeKey === activeItem.id) {
+                                tabsCacheRef.current.unsaved.activeKey = tabsCacheRef.current.unsaved.items[0]?.id || null;
+                            }
+                        }
+                        if (tabsCacheRef.current.unsaved.pagination) {
+                            const cachedTotal = Math.max(0, (tabsCacheRef.current.unsaved.pagination.totalFiltered || 0) - 1);
+                            tabsCacheRef.current.unsaved.pagination.totalFiltered = cachedTotal;
+                            tabsCacheRef.current.unsaved.pagination.totalPages =
+                                Math.ceil(cachedTotal / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                        }
+                    } else {
+                        // Normal mode (not searching): update cache directly with remaining items
+                        tabsCacheRef.current.unsaved.items = remainingItems;
+                        tabsCacheRef.current.unsaved.activeKey = nextActiveKey;
+                        if (tabsCacheRef.current.unsaved.pagination) {
+                            tabsCacheRef.current.unsaved.pagination.totalFiltered = newTotalFiltered;
+                            tabsCacheRef.current.unsaved.pagination.totalPages =
+                                Math.ceil(newTotalFiltered / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                        }
                     }
                 }
 

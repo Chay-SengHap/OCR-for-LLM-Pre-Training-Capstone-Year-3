@@ -406,17 +406,25 @@ export default function Reviewer() {
     prevSearchQueryRef.current = searchQuery;
 
     if (isAdmin && !selectedAnnotatorId) return;
-    if (!searchQuery.trim() && tabsCacheRef.current[filterRef.current]) {
+    if (!searchQuery.trim()) {
       latestListReqRef.current += 1; // invalidate any in-flight search response
       const cached = tabsCacheRef.current[filterRef.current];
-      autoFetchCountRef.current = 0;
-      setAutoFetchCount(0);
-      setItems(cached.items || []);
-      setPage(cached.page || 1);
-      setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-      setActiveItem(cached.activeItem || (cached.items?.[0] ?? null));
-      setLoading(false);
-      return;
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
+        setItems(cached.items);
+        setPage(cached.page || 1);
+        setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
+        const validActive = cached.items.some((it) => it.id === cached.activeItem?.id)
+          ? cached.activeItem
+          : cached.items[0] ?? null;
+        setActiveItem(validActive);
+        setLoading(false);
+        return;
+      } else {
+        loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: '' });
+        return;
+      }
     }
     // Debounce so typing a long image path / book ID sends one request, not one per key
     const handler = setTimeout(() => {
@@ -603,12 +611,24 @@ export default function Reviewer() {
           tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
             (it) => it.id !== activeItem.id
           );
+          if (tabsCacheRef.current.to_review.pagination) {
+            const cachedTotal = Math.max(0, (tabsCacheRef.current.to_review.pagination.totalFiltered || 0) - 1);
+            tabsCacheRef.current.to_review.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.to_review.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.to_review.pagination.limit || 10)) || 1;
+          }
         }
         if (tabsCacheRef.current.reviewed?.items) {
           tabsCacheRef.current.reviewed.items = [
             updatedApprovedItem,
             ...tabsCacheRef.current.reviewed.items.filter((it) => it.id !== activeItem.id),
           ];
+          if (tabsCacheRef.current.reviewed.pagination) {
+            const cachedTotal = (tabsCacheRef.current.reviewed.pagination.totalFiltered || 0) + 1;
+            tabsCacheRef.current.reviewed.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.reviewed.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.reviewed.pagination.limit || 10)) || 1;
+          }
         }
       } else {
         setItems((prev) =>
@@ -669,6 +689,12 @@ export default function Reviewer() {
           tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
             (it) => it.id !== activeItem.id
           );
+          if (tabsCacheRef.current.to_review.pagination) {
+            const cachedTotal = Math.max(0, (tabsCacheRef.current.to_review.pagination.totalFiltered || 0) - 1);
+            tabsCacheRef.current.to_review.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.to_review.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.to_review.pagination.limit || 10)) || 1;
+          }
         }
       } else {
         setItems((prev) =>
