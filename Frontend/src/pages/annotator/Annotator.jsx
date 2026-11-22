@@ -168,13 +168,26 @@ export const Annotator = () => {
             }
         }
 
+        const trimmedSearch = search.trim();
+        // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+        if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+            if (!isSilent && !isAppend) {
+                setItems([]);
+                setActiveKey(null);
+                setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+                setLoading(false);
+                setLoadingMore(false);
+            }
+            return [];
+        }
+
         try {
             const res = await api.get('/images/assigned', {
                 params: {
                     page: targetPage,
                     limit: 10,
                     filter: targetFilter,
-                    search: search.trim(),
+                    search: trimmedSearch,
                 },
             });
 
@@ -290,8 +303,10 @@ export const Annotator = () => {
         } catch (err) {
             if (isStale()) return [];
             console.error('Failed to load assigned images:', err);
-            // Auto-retry once after 800ms if initial connection/handshake was still warming up
-            if (retryCount < 2) {
+            const status = err.response?.status;
+            const isClientError = status >= 400 && status < 500;
+            // Auto-retry only on network/5xx errors (not 4xx client errors)
+            if (!isClientError && retryCount < 2) {
                 await new Promise((res) => setTimeout(res, 800));
                 return loadImagesRef.current?.({
                     targetPage,

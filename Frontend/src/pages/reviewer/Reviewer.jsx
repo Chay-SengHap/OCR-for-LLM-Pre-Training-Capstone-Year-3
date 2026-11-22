@@ -188,6 +188,17 @@ export default function Reviewer() {
       }
     }
     const trimmedSearch = (search || '').trim();
+    // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+    if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+      if (!isSilent && !isAppend) {
+        setItems([]);
+        setActiveItem(null);
+        setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+        setLoading(false);
+        setLoadingMore(false);
+      }
+      return;
+    }
     // "Latest request wins": discard responses from older list reloads or other search strings
     const isListReload = !isAppend && !isSilent;
     const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;

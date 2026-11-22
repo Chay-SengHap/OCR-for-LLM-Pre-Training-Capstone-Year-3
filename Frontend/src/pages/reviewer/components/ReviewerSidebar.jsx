@@ -64,6 +64,7 @@ export const ReviewerSidebar = ({
             type="text"
             className="reviewer-search-input"
             placeholder={t('reviewer.searchPlaceholder', 'Search by index, image path, or book ID...')}
+            maxLength={500}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />

@@ -45,6 +45,7 @@ export const AnnotatorSidebar = ({
                         type="text"
                         className="sidebar-search-input"
                         placeholder={t('annotator.searchPlaceholder')}
+                        maxLength={500}
                         value={searchQuery}
                         onChange={(e) => onSearchChange(e.target.value)}
                     />
