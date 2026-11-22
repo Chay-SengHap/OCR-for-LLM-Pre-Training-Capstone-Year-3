@@ -42,9 +42,10 @@ const TiptapToolbar = ({ editor, readOnly = false }) => {
             .chain()
             .focus()
             .insertOcrMath({
-                latex: 'P(X) = \\frac{a}{b}',
-                delimOpen: '\\[',
-                delimClose: '\\]',
+                latex: '',
+                delimOpen: '\\(',
+                delimClose: '\\)',
+                autoOpen: true,
             })
             .run();
     };

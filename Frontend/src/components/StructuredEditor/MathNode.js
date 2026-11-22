@@ -22,14 +22,19 @@ export const MathNode = Node.create({
                 renderHTML: (attributes) => ({ 'data-latex': attributes.latex || '' }),
             },
             delimOpen: {
-                default: '\\[',
-                parseHTML: (element) => element.getAttribute('data-open') || '\\[',
-                renderHTML: (attributes) => ({ 'data-open': attributes.delimOpen || '\\[' }),
+                default: '\\(',
+                parseHTML: (element) => element.getAttribute('data-open') || '\\(',
+                renderHTML: (attributes) => ({ 'data-open': attributes.delimOpen || '\\(' }),
             },
             delimClose: {
-                default: '\\]',
-                parseHTML: (element) => element.getAttribute('data-close') || '\\]',
-                renderHTML: (attributes) => ({ 'data-close': attributes.delimClose || '\\]' }),
+                default: '\\)',
+                parseHTML: (element) => element.getAttribute('data-close') || '\\)',
+                renderHTML: (attributes) => ({ 'data-close': attributes.delimClose || '\\)' }),
+            },
+            autoOpen: {
+                default: false,
+                parseHTML: () => false,
+                renderHTML: () => ({}),
             },
         };
     },

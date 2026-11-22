@@ -703,17 +703,6 @@ export default function Reviewer() {
         goToNext();
         return;
       }
-
-      // 2. Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
-      if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          goToPrev();
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          goToNext();
-        }
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown);

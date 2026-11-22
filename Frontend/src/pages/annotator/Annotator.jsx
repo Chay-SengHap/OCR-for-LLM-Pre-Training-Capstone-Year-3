@@ -812,17 +812,6 @@ export const Annotator = () => {
                 goToNextItem();
                 return;
             }
-
-            // Plain ArrowLeft / ArrowRight navigation when not typing in textarea or input
-            if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-                if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    goToPrevItem();
-                } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    goToNextItem();
-                }
-            }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
