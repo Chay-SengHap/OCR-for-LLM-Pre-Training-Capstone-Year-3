@@ -154,6 +154,15 @@ export const AnnotatorSidebar = ({
                                             {status.label}
                                         </span>
                                     </div>
+                                    {item.filename && (
+                                        <div
+                                            className="sidebar-item-path"
+                                            title={`${item.path}\nBook: ${item.bookId}`}
+                                            style={{ fontSize: 11, opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'monospace' }}
+                                        >
+                                            {item.filename}
+                                        </div>
+                                    )}
                                     <div className="sidebar-item-snippet">
                                         {item.corrected_output || item.originalText || (
                                             <span className="opacity-40 italic">{t('annotator.noOriginalOcr') || 'No text'}</span>

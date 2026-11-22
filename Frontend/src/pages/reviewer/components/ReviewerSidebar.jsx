@@ -63,7 +63,7 @@ export const ReviewerSidebar = ({
           <input
             type="text"
             className="reviewer-search-input"
-            placeholder={t('reviewer.searchPlaceholder', 'Search by index (e.g. #102)...')}
+            placeholder={t('reviewer.searchPlaceholder', 'Search by index, image path, or book ID...')}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
@@ -156,6 +156,15 @@ export const ReviewerSidebar = ({
                 <div className="rev-item-meta">
                   <span>{t('reviewer.annotatorLabel', { name: it.annotatorName, defaultValue: `Annotator: ${it.annotatorName}` })}</span>
                 </div>
+                {it.path && (
+                  <div
+                    className="rev-item-path"
+                    title={`${it.path}\nBook: ${it.bookId}`}
+                    style={{ fontSize: 11, opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'monospace' }}
+                  >
+                    {it.path.split('/').pop()}
+                  </div>
+                )}
                 <div className="rev-item-snippet">
                   {it.correctedContent || it.originalContent || t('reviewer.noText', '(No text)')}
                 </div>

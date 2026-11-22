@@ -85,6 +85,7 @@ export default function Reviewer() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const searchQueryRef = useRef(searchQuery);
+  const latestListReqRef = useRef(0);
   useEffect(() => {
     searchQueryRef.current = searchQuery;
   }, [searchQuery]);
@@ -187,6 +188,12 @@ export default function Reviewer() {
       }
     }
     const trimmedSearch = (search || '').trim();
+    // "Latest request wins": discard responses from older list reloads or other search strings
+    const isListReload = !isAppend && !isSilent;
+    const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+    const isStale = () =>
+      reqId !== latestListReqRef.current ||
+      trimmedSearch !== (searchQueryRef.current || '').trim();
     try {
       const res = await api.get('/images/reviews/assigned', {
         params: {
@@ -197,6 +204,8 @@ export default function Reviewer() {
           ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
         },
       });
+
+      if (isStale()) return;
 
       if (res.data.requiresSelection) {
         setItems([]);
@@ -298,12 +307,13 @@ export default function Reviewer() {
       setStats(newStats);
       setAssignments(res.data.assignments || []);
     } catch (err) {
+      if (isStale()) return;
       console.error('Failed to load review images:', err);
       if (!isSilent) {
         toast.error(t('reviewer.toastLoadError', 'Could not load images assigned for review.'));
       }
     } finally {
-      if (!isSilent) {
+      if (!isSilent && reqId === latestListReqRef.current) {
         setLoading(false);
         setLoadingMore(false);
       }
@@ -397,6 +407,7 @@ export default function Reviewer() {
 
     if (isAdmin && !selectedAnnotatorId) return;
     if (!searchQuery.trim() && tabsCacheRef.current[filterRef.current]) {
+      latestListReqRef.current += 1; // invalidate any in-flight search response
       const cached = tabsCacheRef.current[filterRef.current];
       autoFetchCountRef.current = 0;
       setAutoFetchCount(0);
@@ -404,9 +415,14 @@ export default function Reviewer() {
       setPage(cached.page || 1);
       setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
       setActiveItem(cached.activeItem || (cached.items?.[0] ?? null));
+      setLoading(false);
       return;
     }
-    loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: searchQuery });
+    // Debounce so typing a long image path / book ID sends one request, not one per key
+    const handler = setTimeout(() => {
+      loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: searchQuery });
+    }, 300);
+    return () => clearTimeout(handler);
   }, [searchQuery, isAdmin, selectedAnnotatorId]);
 
   const handleSelectAnnotator = (annId) => {

@@ -120,6 +120,9 @@ export const Annotator = () => {
     const currentUserRef = useRef(currentUser);
     currentUserRef.current = currentUser;
     const loadImagesRef = useRef(null);
+    const latestListReqRef = useRef(0);
+    const searchQueryRef = useRef(searchQuery);
+    searchQueryRef.current = searchQuery;
 
     // Keep activeKeyRef and cached activeKey synchronized with current selection
     useEffect(() => {
@@ -147,6 +150,14 @@ export const Annotator = () => {
         isSilent = false,
         retryCount = 0,
     } = {}) => {
+        // "Latest request wins": a full list reload gets a new id; any older response
+        // (or append/silent response for a different search string) is discarded.
+        const isListReload = !isAppend && !isSilent;
+        const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+        const isStale = () =>
+            reqId !== latestListReqRef.current ||
+            search.trim() !== (searchQueryRef.current || '').trim();
+
         if (!isSilent) {
             if (isAppend) {
                 setLoadingMore(true);
@@ -166,6 +177,8 @@ export const Annotator = () => {
                     search: search.trim(),
                 },
             });
+
+            if (isStale()) return [];
 
             const data = res.data;
             const fetched = data.items || [];
@@ -275,6 +288,7 @@ export const Annotator = () => {
             }
             return fetched;
         } catch (err) {
+            if (isStale()) return [];
             console.error('Failed to load assigned images:', err);
             // Auto-retry once after 800ms if initial connection/handshake was still warming up
             if (retryCount < 2) {
@@ -295,7 +309,7 @@ export const Annotator = () => {
             }
             return [];
         } finally {
-            if (!isSilent) {
+            if (!isSilent && reqId === latestListReqRef.current) {
                 setLoading(false);
                 setLoadingMore(false);
             }
@@ -514,8 +528,12 @@ export const Annotator = () => {
         setSearchQuery(String(imageId));
     };
 
-    // Search with debounce (strictly triggers only when searchQuery changes)
+    // Search with debounce (strictly triggers only when searchQuery changes).
+    // Uses refs for items/filter/loadImages so unrelated re-renders (e.g. a response
+    // arriving and updating `items`) can never cancel the pending debounced search.
     const prevSearchQueryRef = useRef(searchQuery);
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
     useEffect(() => {
         // Strictly guard: only run if the search query string itself has actually changed
         if (prevSearchQueryRef.current === searchQuery) {
@@ -525,14 +543,17 @@ export const Annotator = () => {
         prevSearchQueryRef.current = searchQuery;
 
         const trimmed = searchQuery.trim();
+        const currentFilter = filterRef.current;
 
         // If user was searching and just cleared the search input, restore clean cache instantly
-        if (!trimmed && wasSearching && tabsCacheRef.current[filter]) {
-            const cached = tabsCacheRef.current[filter];
+        if (!trimmed && wasSearching && tabsCacheRef.current[currentFilter]) {
+            latestListReqRef.current += 1; // invalidate any in-flight search response
+            const cached = tabsCacheRef.current[currentFilter];
             setItems(cached.items || []);
             setPage(cached.page || 1);
             setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
             setActiveKey(cached.activeKey || cached.items?.[0]?.id || null);
+            setLoading(false);
             return;
         }
 
@@ -540,7 +561,7 @@ export const Annotator = () => {
         const match = trimmed.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
         if (match) {
             const targetId = parseInt(match[1], 10);
-            const foundInItems = items.find((it) => it.id === targetId);
+            const foundInItems = itemsRef.current.find((it) => it.id === targetId);
             if (foundInItems) {
                 setActiveKey(targetId);
             }
@@ -548,10 +569,10 @@ export const Annotator = () => {
 
         const handler = setTimeout(() => {
             setPage(1);
-            loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
+            loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: currentFilter, search: searchQuery });
         }, 300);
         return () => clearTimeout(handler);
-    }, [searchQuery, filter, loadImages, items]);
+    }, [searchQuery]);
 
     // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
     const displayedItems = useMemo(() => {
