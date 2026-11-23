@@ -3,7 +3,7 @@ name: Encrypted Database Backup
 on:
   schedule:
     # Temporary schedule for testing automatic incremental backups.
-    - cron: "*/5 * * * *"
+    - cron: "2-57/5 * * * *"
   workflow_dispatch:
     inputs:
       mode:
