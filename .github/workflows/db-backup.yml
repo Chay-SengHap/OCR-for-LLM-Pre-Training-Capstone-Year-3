@@ -2,11 +2,11 @@ name: Encrypted Database Backup
 
 on:
   schedule:
-    # Runs every hour:
-    #   - Sunday 02:00 AM ICT: full backup
-    #   - Mon-Sat 02:00 AM ICT: differential backup
+    # Runs every hour at :45 (off-peak minute to avoid GitHub's :00 queue congestion):
+    #   - Sunday 02:45 AM ICT: full backup
+    #   - Mon-Sat 02:45 AM ICT: differential backup
     #   - All other hours: incremental backup (skipped if 0 changes)
-    - cron: "0 * * * *"
+    - cron: "45 * * * *"
   workflow_dispatch:
     inputs:
       mode:
