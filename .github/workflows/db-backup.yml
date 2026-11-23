@@ -2,11 +2,8 @@ name: Encrypted Database Backup
 
 on:
   schedule:
-    # Runs every hour:
-    #   - Sunday 02:00 AM ICT: full backup
-    #   - Mon-Sat 02:00 AM ICT: differential backup
-    #   - All other hours: incremental backup (skipped if 0 changes)
-    - cron: "0 * * * *"
+    # Temporary schedule for testing automatic incremental backups.
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -54,17 +51,5 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-        run: |
-          MODE="${{ github.event.inputs.mode }}"
-          if [ -z "$MODE" ]; then
-            ICT_DAY=$(TZ=Asia/Phnom_Penh date +%u)
-            ICT_HOUR=$(TZ=Asia/Phnom_Penh date +%H)
-            if [ "$ICT_HOUR" = "02" ] && [ "$ICT_DAY" = "7" ]; then
-              MODE="full"
-            elif [ "$ICT_HOUR" = "02" ]; then
-              MODE="differential"
-            else
-              MODE="incremental"
-            fi
-          fi
-          node scripts/dbBackup.js --mode="$MODE" --prune
+          BACKUP_MODE: ${{ github.event.inputs.mode || 'incremental' }}
+        run: node scripts/dbBackup.js --mode="$BACKUP_MODE" --prune
