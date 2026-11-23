@@ -52,6 +52,33 @@
     flex: 1;
 }
 
+.sidebar-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-toggle-btn:hover {
+    background: var(--chip);
+    color: var(--ink);
+    border-color: var(--muted);
+}
+
+.sidebar-toggle-btn:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
 .annotator-brand-icon {
     width: 22px;
     height: 22px;
@@ -133,6 +160,10 @@
     flex-direction: column;
     flex-shrink: 0;
     transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.annotator-sidebar.collapsed {
+    display: none;
 }
 
 .sidebar-controls {
@@ -510,6 +541,7 @@
     justify-content: space-between;
     gap: 12px;
     flex-shrink: 0;
+    user-select: text;
 }
 
 .viewer-header-left {
@@ -527,6 +559,8 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    user-select: text;
+    cursor: text;
 }
 
 .annotator-status-pill {

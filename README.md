@@ -11,12 +11,13 @@ A collaborative platform and pipeline designed to digitize and annotate printed 
 Due to the scarcity of high-quality digital Khmer text online, printed literature and archives remain inaccessible for modern AI models. This project bridges that gap in two capstone phases:
 
 1. **Capstone I (Annotation Platform & Dataset Creation):**
+
    - Web-based annotation platform with role-based access (**Data Annotator** & **Advisor**).
    - Tools to review, edit, and verify OCR pre-filled text against document images.
    - Batch index assignment, progress tracking, and structured JSON dataset export.
    - Target: Curate and verify 6,000+ Khmer text image pairs.
-
 2. **Capstone II (Model Fine-Tuning & Evaluation):**
+
    - Fine-tune Vision-Language Models (VLMs) on the verified Khmer dataset.
    - Benchmark against baselines using Character Error Rate (CER) and Word Error Rate (WER).
    - Open-source model weights, dataset release, and research publication.
@@ -93,7 +94,5 @@ npm run dev
 Open `http://localhost:5173` in your browser.
 
 ---
-
-
 
 **Institution:** Cambodia Academy of Digital Technology (CADT) — Institute of Digital Technology (IDT)

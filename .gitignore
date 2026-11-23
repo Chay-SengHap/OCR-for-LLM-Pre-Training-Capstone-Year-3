@@ -28,3 +28,10 @@ labels.jsonl
 *.jsonl
 **/Test 100 dataset/
 docs/
+
+# Database backups (never commit encrypted or raw backups)
+backups/
+*.enc
+*.sql
+*.sql.gz
+*.dump

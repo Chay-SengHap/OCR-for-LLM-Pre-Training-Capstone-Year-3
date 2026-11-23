@@ -135,7 +135,7 @@
     "assignedTooltip": "Total images assigned to you",
     "unsavedTooltip": "Images awaiting your review",
     "completedTooltip": "Completed ground-truth records",
-    "searchPlaceholder": "Search by index (e.g. #11)...",
+    "searchPlaceholder": "Search by index, image path, or book ID...",
     "searchOutOfRange": "Image #{{index}} is outside your assigned range ({{ranges}}).",
     "searchClear": "Clear search",
     "tabUnsaved": "Unsaved ({{count}})",
@@ -196,7 +196,9 @@
     "revisionsCount": "{{count}} revision requests",
     "fixImage": "Open image",
     "revisionFrom": "Reviewed by {{name}}",
-    "revisionNotice": "Needs revision"
+    "revisionNotice": "Needs revision",
+    "hideSidebar": "Hide sidebar (Ctrl+B)",
+    "showSidebar": "Show sidebar (Ctrl+B)"
   },
   "reviewer": {
     "hubTitle": "Annotation Review Hub",
@@ -247,7 +249,7 @@
     "annotatorWorkspace": "Annotator Workspace",
     "returnToAnnotator": "Return to primary annotation workspace",
     "signOut": "Sign Out",
-    "searchPlaceholder": "Search by index (e.g. #102)...",
+    "searchPlaceholder": "Search by index, image path, or book ID...",
     "tabToReview": "To Review ({{count}})",
     "tabReviewed": "Reviewed ({{count}})",
     "loadingAssigned": "Loading assigned images...",
@@ -280,7 +282,7 @@
     "prevTip": "Previous Image (←)",
     "nextTip": "Next Image (→)",
     "btnRequestRevision": "Request Revision",
-    "requestRevisionTip": "Send back for corrections (Alt+R)",
+    "requestRevisionTip": "Send back for corrections",
     "btnApproveNext": "Approve & Next",
     "approveNextTip": "Approve Ground Truth (Ctrl+Enter)",
     "placeholderSelect": "Select an image from the sidebar to begin peer review.",
@@ -296,7 +298,9 @@
     "toastSignOut": "Signed out successfully.",
     "toastNewTasks": "New review tasks assigned to you!",
     "toastFailedApprove": "Failed to approve image: {{error}}",
-    "toastFailedRevision": "Failed to submit revision request: {{error}}"
+    "toastFailedRevision": "Failed to submit revision request: {{error}}",
+    "hideSidebar": "Hide sidebar (Ctrl+B)",
+    "showSidebar": "Show sidebar (Ctrl+B)"
   },
   "landing": {
     "nav": {

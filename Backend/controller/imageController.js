@@ -30,6 +30,32 @@ async function getStablePresignedUrl(imagePath) {
 }
 
 /**
+ * Builds an EXACT-match Prisma filter for the sidebar search box.
+ * Matches any of:
+ *   - Image index:    "123", "#123", "image 123"
+ *   - Full image path: "images/655eaa618936848736e5241b_p20.png"
+ *   - Filename only:   "655eaa618936848736e5241b_p20.png"
+ *   - Book ID:         "655eaa618936848736e5241b"
+ * Text matches are exact (case-insensitive), never partial.
+ */
+function buildExactSearchCondition(rawSearch) {
+  const search = rawSearch.trim();
+  const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
+  const exactIndex = indexMatch ? parseInt(indexMatch[1], 10) : null;
+
+  const or = [
+    { path: { equals: search, mode: "insensitive" } },
+    { path: { endsWith: `/${search}`, mode: "insensitive" } }, // exact filename
+    { bookId: { equals: search, mode: "insensitive" } },
+  ];
+  if (exactIndex !== null && exactIndex <= 2147483647) {
+    or.unshift({ id: exactIndex });
+  }
+
+  return { condition: { OR: or }, exactIndex };
+}
+
+/**
  * GET /api/images/assigned
  * Fetches images assigned to the logged-in annotator (10 at a time),
  * generates Cloudflare R2 presigned URLs, and includes OCR content and annotation status.
@@ -121,23 +147,12 @@ export async function getAssignedImages(req, res) {
       whereCondition = { OR: rangeConditions };
     }
 
-    // Strict Index-Only Search filter
+    // Exact search filter: index, image path / filename, or book ID
     let searchedIndex = null;
     if (search) {
-      const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
-      const exactIndex = indexMatch ? parseInt(indexMatch[1], 10) : null;
+      const { condition, exactIndex } = buildExactSearchCondition(search);
       searchedIndex = exactIndex;
-
-      if (exactIndex !== null) {
-        whereCondition = {
-          AND: [whereCondition, { id: exactIndex }],
-        };
-      } else {
-        // Non-numeric search query returns 0 items (strict index only)
-        whereCondition = {
-          AND: [whereCondition, { id: -1 }],
-        };
-      }
+      whereCondition = { AND: [whereCondition, condition] };
     }
 
     // 3. Parallelize all 4 database queries via Promise.all to eliminate sequential network waterfall
@@ -521,13 +536,7 @@ export async function getAssignedReviewImages(req, res) {
     let whereCondition = { AND: [baseWhere] };
 
     if (search) {
-      const indexMatch = search.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
-      const exactIndex = indexMatch ? parseInt(indexMatch[1], 10) : null;
-      if (exactIndex !== null) {
-        whereCondition.AND.push({ id: exactIndex });
-      } else {
-        whereCondition.AND.push({ id: -1 });
-      }
+      whereCondition.AND.push(buildExactSearchCondition(search).condition);
     }
 
     if (filter === "reviewed" || filter === "approved") {

@@ -3,24 +3,25 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
-  RotateCcw,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Shield,
-  Users,
-  X,
-  CheckCircle2,
   FileCheck,
   ArrowLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
 import LanguageToggle from '../../components/LanguageToggle.jsx';
-import SidebarPagination from '../../components/SidebarPagination.jsx';
-import StructuredEditor from '../../components/StructuredEditor.jsx';
+import ReviewerSidebar from './components/ReviewerSidebar.jsx';
+import ReviewerVerifyPanel from './components/ReviewerVerifyPanel.jsx';
+import AdminAnnotatorHub from './components/AdminAnnotatorHub.jsx';
+import AnnotatorPickerModal from './components/AnnotatorPickerModal.jsx';
+import RequestRevisionModal from './components/RequestRevisionModal.jsx';
+import { useSidebarToggle } from '../../hooks/useSidebarToggle.js';
+import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan.js';
+import { useSplitPaneResize } from '../../hooks/useSplitPaneResize.js';
+import DocumentImageViewer from '../../components/workspace/DocumentImageViewer.jsx';
 import './Reviewer.css';
 
 // Map database annotation status to friendly UI badges (COMPLETED -> SAVED)
@@ -36,30 +37,6 @@ const getStatusBadge = (status, t) => {
       return { label: t ? t('reviewer.statusPending', 'PENDING') : 'PENDING', className: 'pending' };
   }
 };
-
-// User avatar with initials
-function Avatar({ name = '', size = 36, className = '' }) {
-  const initials = useMemo(() => {
-    if (!name) return '?';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }, [name]);
-
-  return (
-    <div
-      className={`rev-avatar ${className}`}
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        fontSize: `${Math.round(size * 0.38)}px`,
-      }}
-      aria-hidden="true"
-    >
-      {initials}
-    </div>
-  );
-}
 
 export default function Reviewer() {
   const navigate = useNavigate();
@@ -107,6 +84,12 @@ export default function Reviewer() {
   }, [filter]);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const searchQueryRef = useRef(searchQuery);
+  const latestListReqRef = useRef(0);
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
+
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -117,6 +100,12 @@ export default function Reviewer() {
   useEffect(() => {
     assignmentsRef.current = assignments;
   }, [assignments]);
+
+  // Infinite scroll auto-fetch throttling and pause-cap (matching Annotator)
+  const sentinelRef = useRef(null);
+  const lastFetchTimeRef = useRef(0);
+  const autoFetchCountRef = useRef(0);
+  const [autoFetchCount, setAutoFetchCount] = useState(0);
 
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
@@ -132,46 +121,55 @@ export default function Reviewer() {
   const [showOriginal, setShowOriginal] = useState(false);
   const [fontSize, setFontSize] = useState(15);
 
-  // Canvas zoom & pan
-  const [zoom, setZoom] = useState(100);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const zoomRef = useRef(100);
-  const panRef = useRef({ x: 0, y: 0 });
-  const isDraggingRef = useRef(false);
-  const dragStartRef = useRef({ x: 0, y: 0 });
-  const panStartRef = useRef({ x: 0, y: 0 });
   const canvasRef = useRef(null);
-
-  // Split panel resizing
-  const [textPanelWidth, setTextPanelWidth] = useState(480);
-  const [isResizing, setIsResizing] = useState(false);
   const splitContainerRef = useRef(null);
 
-  // Load available annotators for Admin review selector
-  const fetchAnnotatorsForReview = useCallback(async () => {
-    if (!isAdmin) return [];
-    try {
-      const res = await api.get('/admin/annotators/for-review');
-      const list = res.data.annotators || [];
-      setAvailableAnnotators(list);
-      return list;
-    } catch (err) {
-      console.error('Failed to load annotators for review:', err);
-      return [];
-    } finally {
-      setIsLoadingAnnotators(false);
-    }
-  }, [isAdmin]);
+  // Custom Hooks
+  const { isSidebarCollapsed, toggleSidebar } = useSidebarToggle({
+    storageKey: 'reviewer_sidebar_collapsed',
+    isBlocked: isRevisionModalOpen || isAnnotatorPickerOpen,
+  });
+
+  const {
+    zoom,
+    pan,
+    isDragging,
+    handleZoomIn,
+    handleZoomOut,
+    handleResetZoom,
+    handleMouseDownPan,
+    handleCanvasDoubleClick,
+  } = useCanvasZoomPan({
+    containerRef: canvasRef,
+    resetDeps: [activeItem?.id],
+    enableKeyboardShortcuts: false,
+    ignoreMousedownSelector: 'button, .reviewer-zoom-toolbar',
+  });
+
+  const {
+    panelWidth: textPanelWidth,
+    isResizing,
+    handleMouseDownResize,
+  } = useSplitPaneResize({
+    containerRef: splitContainerRef,
+    initialWidth: 480,
+    minWidth: 280,
+    minOtherPanelWidth: 250,
+  });
+
+  // Stable ref for loadReviewImages to break cyclic dependency loops in effects
+  const loadReviewImagesRef = useRef(null);
 
   // Fetch images assigned for review with cumulative pagination support
   const loadReviewImages = useCallback(async ({
     targetPage = 1,
     isAppend = false,
+    selectFirstNew = false,
     selectId = null,
-    targetFilter = filter,
+    targetFilter = filterRef.current,
     isSilent = false,
     targetAnnotatorId = selectedAnnotatorIdRef.current,
+    search = searchQueryRef.current,
   } = {}) => {
     await Promise.resolve();
     if (isAdmin && !targetAnnotatorId) {
@@ -184,19 +182,41 @@ export default function Reviewer() {
       if (isAppend) {
         setLoadingMore(true);
       } else {
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
         setLoading(true);
       }
     }
+    const trimmedSearch = (search || '').trim();
+    // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+    if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+      if (!isSilent && !isAppend) {
+        setItems([]);
+        setActiveItem(null);
+        setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+        setLoading(false);
+        setLoadingMore(false);
+      }
+      return;
+    }
+    // "Latest request wins": discard responses from older list reloads or other search strings
+    const isListReload = !isAppend && !isSilent;
+    const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+    const isStale = () =>
+      reqId !== latestListReqRef.current ||
+      trimmedSearch !== (searchQueryRef.current || '').trim();
     try {
       const res = await api.get('/images/reviews/assigned', {
         params: {
           page: targetPage,
           limit: 10,
           filter: targetFilter,
-          search: searchQuery.trim(),
+          search: trimmedSearch,
           ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
         },
       });
+
+      if (isStale()) return;
 
       if (res.data.requiresSelection) {
         setItems([]);
@@ -226,7 +246,7 @@ export default function Reviewer() {
               return fresh ? { ...it, ...fresh } : it;
             }),
           ];
-          if (!searchQuery.trim()) {
+          if (!trimmedSearch) {
             tabsCacheRef.current[targetFilter] = {
               items: updated,
               page: targetPage,
@@ -243,21 +263,27 @@ export default function Reviewer() {
           setActiveItem(fetched[0]);
         }
       } else if (isAppend) {
+        const nextToSelect = fetched.length > 0 ? fetched[0] : null;
+
         setItems((prev) => {
-          const existingIds = new Set(prev.map((it) => it.id));
-          const uniqueNew = fetched.filter((it) => !existingIds.has(it.id));
-          const updated = [...prev, ...uniqueNew];
-          if (!searchQuery.trim()) {
+          const currentExistingIds = new Set(prev.map((it) => it.id));
+          const newItems = fetched.filter((it) => !currentExistingIds.has(it.id));
+          const updated = [...prev, ...newItems];
+          if (!trimmedSearch) {
             tabsCacheRef.current[targetFilter] = {
               items: updated,
               page: targetPage,
               pagination: newPagination,
-              activeItem,
+              activeItem: selectFirstNew && nextToSelect ? nextToSelect : activeItemRef.current,
               stats: newStats,
             };
           }
           return updated;
         });
+
+        if (selectFirstNew && nextToSelect) {
+          setActiveItem(nextToSelect);
+        }
       } else {
         setItems(fetched);
         let nextActive = null;
@@ -274,7 +300,7 @@ export default function Reviewer() {
         }
         setActiveItem(nextActive);
 
-        if (!searchQuery.trim()) {
+        if (!trimmedSearch) {
           tabsCacheRef.current[targetFilter] = {
             items: fetched,
             page: targetPage,
@@ -292,33 +318,42 @@ export default function Reviewer() {
       setStats(newStats);
       setAssignments(res.data.assignments || []);
     } catch (err) {
+      if (isStale()) return;
       console.error('Failed to load review images:', err);
       if (!isSilent) {
         toast.error(t('reviewer.toastLoadError', 'Could not load images assigned for review.'));
       }
     } finally {
-      if (!isSilent) {
+      if (!isSilent && reqId === latestListReqRef.current) {
         setLoading(false);
         setLoadingMore(false);
       }
     }
-  }, [filter, searchQuery, isAdmin]);
+  }, [isAdmin, t]);
+
+  useEffect(() => {
+    loadReviewImagesRef.current = loadReviewImages;
+  }, [loadReviewImages]);
 
   // Load next batch of review images without replacing existing ones
-  const handleLoadNext = async () => {
+  const handleLoadNext = useCallback(async (autoSelectFirst = false) => {
     if (loadingMore || loading) return;
     const nextPage = page + 1;
     await loadReviewImages({
       targetPage: nextPage,
       isAppend: true,
-      targetFilter: filter,
+      selectFirstNew: autoSelectFirst,
+      targetFilter: filterRef.current,
       targetAnnotatorId: selectedAnnotatorId,
     });
-  };
+  }, [loadingMore, loading, page, loadReviewImages, selectedAnnotatorId]);
 
   // Instant in-memory tab switching (0 network calls when cached)
   const handleFilterChange = (newFilter) => {
     if (newFilter === filter) return;
+
+    autoFetchCountRef.current = 0;
+    setAutoFetchCount(0);
 
     // 1. Snapshot current tab into memory
     if (!searchQuery.trim()) {
@@ -348,7 +383,7 @@ export default function Reviewer() {
     loadReviewImages({ targetPage: 1, isAppend: false, targetFilter: newFilter, targetAnnotatorId: selectedAnnotatorId });
   };
 
-  // Main loader when annotator selection or role changes
+  // Main loader when annotator selection or role changes (NOT when tab filter changes)
   useEffect(() => {
     let cancelled = false;
     if (isAdmin) {
@@ -369,27 +404,49 @@ export default function Reviewer() {
       }
     }
     tabsCacheRef.current = { to_review: null, reviewed: null };
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
+    loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current });
     return () => {
       cancelled = true;
     };
-  }, [selectedAnnotatorId, isAdmin, loadReviewImages]);
+  }, [selectedAnnotatorId, isAdmin, navigate]);
 
-  // Search input filter
+  // Search input filter (only triggers when searchQuery actually changes)
+  const prevSearchQueryRef = useRef(searchQuery);
   useEffect(() => {
+    if (prevSearchQueryRef.current === searchQuery) return;
+    prevSearchQueryRef.current = searchQuery;
+
     if (isAdmin && !selectedAnnotatorId) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadReviewImages({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId });
-  }, [searchQuery, isAdmin, selectedAnnotatorId, loadReviewImages]);
+    if (!searchQuery.trim()) {
+      latestListReqRef.current += 1; // invalidate any in-flight search response
+      const cached = tabsCacheRef.current[filterRef.current];
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
+        setItems(cached.items);
+        setPage(cached.page || 1);
+        setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
+        const validActive = cached.items.some((it) => it.id === cached.activeItem?.id)
+          ? cached.activeItem
+          : cached.items[0] ?? null;
+        setActiveItem(validActive);
+        setLoading(false);
+        return;
+      } else {
+        loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: '' });
+        return;
+      }
+    }
+    // Debounce so typing a long image path / book ID sends one request, not one per key
+    const handler = setTimeout(() => {
+      loadReviewImagesRef.current?.({ targetPage: 1, isAppend: false, targetAnnotatorId: selectedAnnotatorId, targetFilter: filterRef.current, search: searchQuery });
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [searchQuery, isAdmin, selectedAnnotatorId]);
 
   const handleSelectAnnotator = (annId) => {
     setSearchParams({ annotatorId: String(annId) });
     setIsAnnotatorPickerOpen(false);
-  };
-
-  const handleBackToHub = () => {
-    navigate('/admin');
   };
 
   // Filtered annotators for Hub search and status filter chips
@@ -418,18 +475,11 @@ export default function Reviewer() {
     if (activeItem) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditedText(activeItem.correctedContent || activeItem.originalContent || '');
-      setZoom(100);
-      setPan({ x: 0, y: 0 });
+      handleResetZoom();
     } else {
       setEditedText('');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeItem?.id]);
-
-  useEffect(() => {
-    zoomRef.current = zoom;
-    panRef.current = pan;
-  }, [zoom, pan]);
+  }, [activeItem?.id, handleResetZoom]);
 
   // Real-time socket listeners for review updates
   useEffect(() => {
@@ -449,11 +499,11 @@ export default function Reviewer() {
         return;
       }
       toast(t('reviewer.toastNewTasks', 'New review tasks assigned to you!'));
-      loadReviewImages({ isSilent: true });
+      loadReviewImagesRef.current?.({ isSilent: true });
     };
 
     const handleAssignmentDeleted = () => {
-      loadReviewImages({ isSilent: true });
+      loadReviewImagesRef.current?.({ isSilent: true });
     };
 
     // Silent WebSocket sync when an annotator saves an image:
@@ -463,7 +513,7 @@ export default function Reviewer() {
         (a) => data?.imageId >= a.startIndex && data?.imageId <= a.endIndex
       );
       if (inRange || currentUser?.role === 'ADMIN') {
-        loadReviewImages({ isSilent: true, targetFilter: filterRef.current });
+        loadReviewImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
       }
     };
 
@@ -478,27 +528,71 @@ export default function Reviewer() {
       socket.off('review_assignment_deleted', handleAssignmentDeleted);
       socket.off('annotation_saved', handleAnnotationSaved);
     };
-  }, [currentUser?.id, currentUser?.role, loadReviewImages, t]);
+  }, [currentUser?.id, currentUser?.role, t]);
+
+  // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
+  const canLoadMore = items.length < (pagination.totalFiltered || 0);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const now = Date.now();
+        // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
+        if (now - lastFetchTimeRef.current < 700) return;
+
+        // 2. Cap: pause after 4 consecutive auto-loads without reviewer interaction
+        if (autoFetchCountRef.current >= 4) return;
+
+        if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
+          lastFetchTimeRef.current = now;
+          autoFetchCountRef.current += 1;
+          setAutoFetchCount(autoFetchCountRef.current);
+          handleLoadNext();
+        }
+      },
+      {
+        root: null,
+        rootMargin: '100px',
+        threshold: 0.1,
+      }
+    );
+
+    observer.observe(sentinel);
+    return () => {
+      observer.unobserve(sentinel);
+      observer.disconnect();
+    };
+  }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);
   const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < items.length - 1;
+  const hasNext = (currentIndex >= 0 && currentIndex < items.length - 1) || canLoadMore;
 
-  const goToPrev = () => {
+  const goToPrev = useCallback(() => {
     if (hasPrev) {
+      autoFetchCountRef.current = 0;
+      setAutoFetchCount(0);
       setActiveItem(items[currentIndex - 1]);
     }
-  };
+  }, [hasPrev, items, currentIndex]);
 
-  const goToNext = () => {
-    if (hasNext) {
+  const goToNext = useCallback(async () => {
+    if (loadingMore || loading) return;
+    autoFetchCountRef.current = 0;
+    setAutoFetchCount(0);
+    if (currentIndex >= 0 && currentIndex < items.length - 1) {
       setActiveItem(items[currentIndex + 1]);
+    } else if (canLoadMore) {
+      await handleLoadNext(true);
     }
-  };
+  }, [currentIndex, items, canLoadMore, handleLoadNext, loadingMore, loading]);
 
   // Submit Approval
-  const handleApprove = async () => {
+  const handleApprove = useCallback(async () => {
     if (!activeItem || isSubmitting) return;
     setIsSubmitting(true);
     try {
@@ -528,12 +622,24 @@ export default function Reviewer() {
           tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
             (it) => it.id !== activeItem.id
           );
+          if (tabsCacheRef.current.to_review.pagination) {
+            const cachedTotal = Math.max(0, (tabsCacheRef.current.to_review.pagination.totalFiltered || 0) - 1);
+            tabsCacheRef.current.to_review.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.to_review.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.to_review.pagination.limit || 10)) || 1;
+          }
         }
         if (tabsCacheRef.current.reviewed?.items) {
           tabsCacheRef.current.reviewed.items = [
             updatedApprovedItem,
             ...tabsCacheRef.current.reviewed.items.filter((it) => it.id !== activeItem.id),
           ];
+          if (tabsCacheRef.current.reviewed.pagination) {
+            const cachedTotal = (tabsCacheRef.current.reviewed.pagination.totalFiltered || 0) + 1;
+            tabsCacheRef.current.reviewed.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.reviewed.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.reviewed.pagination.limit || 10)) || 1;
+          }
         }
       } else {
         setItems((prev) =>
@@ -557,7 +663,7 @@ export default function Reviewer() {
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }, [activeItem, isSubmitting, editedText, t, filter, items, hasNext, currentIndex]);
 
   // Submit Request Revision
   const handleRequestRevision = async () => {
@@ -594,6 +700,12 @@ export default function Reviewer() {
           tabsCacheRef.current.to_review.items = tabsCacheRef.current.to_review.items.filter(
             (it) => it.id !== activeItem.id
           );
+          if (tabsCacheRef.current.to_review.pagination) {
+            const cachedTotal = Math.max(0, (tabsCacheRef.current.to_review.pagination.totalFiltered || 0) - 1);
+            tabsCacheRef.current.to_review.pagination.totalFiltered = cachedTotal;
+            tabsCacheRef.current.to_review.pagination.totalPages =
+              Math.ceil(cachedTotal / (tabsCacheRef.current.to_review.pagination.limit || 10)) || 1;
+          }
         }
       } else {
         setItems((prev) =>
@@ -620,36 +732,6 @@ export default function Reviewer() {
     }
   };
 
-  // Split panel resizing
-  const handleMouseDownResize = (e) => {
-    e.preventDefault();
-    setIsResizing(true);
-  };
-
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isResizing || !splitContainerRef.current) return;
-      const containerRect = splitContainerRef.current.getBoundingClientRect();
-      const newWidth = containerRect.right - e.clientX;
-      if (newWidth > 280 && newWidth < containerRect.width - 250) {
-        setTextPanelWidth(newWidth);
-      }
-    };
-
-    const handleMouseUp = () => {
-      if (isResizing) setIsResizing(false);
-    };
-
-    if (isResizing) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
-    }
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isResizing]);
-
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -662,161 +744,57 @@ export default function Reviewer() {
         handleApprove();
       }
 
-      // Alt + R -> Open Revision modal
-      if (e.altKey && (e.key === 'r' || e.key === 'R')) {
+      // Keyboard shortcuts for Next / Previous:
+      // 1. Alt + ArrowLeft / Alt + ArrowRight works from anywhere (even when focused in textarea)
+      if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
-        setIsRevisionModalOpen(true);
+        goToPrev();
+        return;
       }
-
-      // Navigation when not typing in textarea
-      if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-        if (e.key === 'ArrowLeft') {
-          goToPrev();
-        } else if (e.key === 'ArrowRight') {
-          goToNext();
-        }
+      if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToNext();
+        return;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText]);
+  }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText, goToNext, goToPrev, handleApprove]);
 
-  // Zoom & Pan Actions
-  const handleZoomIn = useCallback(() => {
-    setZoom((prevZoom) => {
-      const newZoom = Math.min(800, Math.round(prevZoom * 1.25));
-      const scaleRatio = newZoom / prevZoom;
-      setPan((prevPan) => {
-        const nextPan = {
-          x: Math.round(prevPan.x * scaleRatio),
-          y: Math.round(prevPan.y * scaleRatio),
-        };
-        panRef.current = nextPan;
-        return nextPan;
-      });
-      zoomRef.current = newZoom;
-      return newZoom;
-    });
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    setZoom((prevZoom) => {
-      const newZoom = Math.max(30, Math.round(prevZoom / 1.25));
-      const scaleRatio = newZoom / prevZoom;
-      setPan((prevPan) => {
-        const nextPan = {
-          x: Math.round(prevPan.x * scaleRatio),
-          y: Math.round(prevPan.y * scaleRatio),
-        };
-        panRef.current = nextPan;
-        return nextPan;
-      });
-      zoomRef.current = newZoom;
-      return newZoom;
-    });
-  }, []);
-
-  const handleResetZoom = useCallback(() => {
-    setZoom(100);
-    setPan({ x: 0, y: 0 });
-    zoomRef.current = 100;
-    panRef.current = { x: 0, y: 0 };
-  }, []);
-
-  // Non-passive wheel event listener to support smooth cursor-centered zoom & trackpad pinch
-  // while completely preventing browser whole-page zoom or scrolling
+  // Smooth-scroll active item back into view when sidebar opens or selection changes
   useEffect(() => {
-    const container = canvasRef.current;
-    if (!container) return;
-
-    const handleWheel = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      const rect = container.getBoundingClientRect();
-      const mouseX = e.clientX - (rect.left + rect.width / 2);
-      const mouseY = e.clientY - (rect.top + rect.height / 2);
-
-      const currentZoom = zoomRef.current;
-      const currentPan = panRef.current;
-
-      const zoomDelta = -e.deltaY;
-      const clampedDelta = Math.max(-180, Math.min(180, zoomDelta));
-      const factor = Math.exp(clampedDelta * 0.002);
-
-      const newZoom = Math.max(30, Math.min(800, Math.round(currentZoom * factor)));
-      if (newZoom === currentZoom) return;
-
-      const scaleRatio = newZoom / currentZoom;
-
-      const newPan = {
-        x: Math.round(mouseX - (mouseX - currentPan.x) * scaleRatio),
-        y: Math.round(mouseY - (mouseY - currentPan.y) * scaleRatio),
-      };
-
-      zoomRef.current = newZoom;
-      panRef.current = newPan;
-      setZoom(newZoom);
-      setPan(newPan);
-    };
-
-    container.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      container.removeEventListener('wheel', handleWheel);
-    };
-  }, [activeItem?.id]);
-
-  // Pan via Mouse Dragging
-  const handleMouseDownPan = (e) => {
-    if (e.button !== 0 && e.button !== 1) return;
-    if (e.target.closest('button')) return;
-
-    e.preventDefault();
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    dragStartRef.current = { x: e.clientX, y: e.clientY };
-    panStartRef.current = { ...panRef.current };
-  };
-
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isDraggingRef.current) return;
-      const dx = e.clientX - dragStartRef.current.x;
-      const dy = e.clientY - dragStartRef.current.y;
-      const newPan = {
-        x: panStartRef.current.x + dx,
-        y: panStartRef.current.y + dy,
-      };
-      panRef.current = newPan;
-      setPan(newPan);
-    };
-
-    const handleMouseUp = () => {
-      if (isDraggingRef.current) {
-        isDraggingRef.current = false;
-        setIsDragging(false);
+    if (activeItem?.id && !isSidebarCollapsed) {
+      const el = document.getElementById(`rev-item-${activeItem.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, []);
-
-  const handleCanvasDoubleClick = (e) => {
-    if (e.target.closest('button')) return;
-    handleResetZoom();
-  };
+    }
+  }, [activeItem?.id, isSidebarCollapsed]);
 
   return (
     <div className="reviewer-container">
       {/* Topbar */}
       <header className="reviewer-topbar">
         <div className="reviewer-brand">
+          <button
+            type="button"
+            className="reviewer-sidebar-toggle-btn"
+            onClick={toggleSidebar}
+            title={
+              isSidebarCollapsed
+                ? t('reviewer.showSidebar', 'Show sidebar (Ctrl+B)')
+                : t('reviewer.hideSidebar', 'Hide sidebar (Ctrl+B)')
+            }
+            aria-label={
+              isSidebarCollapsed
+                ? t('reviewer.showSidebar', 'Show sidebar (Ctrl+B)')
+                : t('reviewer.hideSidebar', 'Hide sidebar (Ctrl+B)')
+            }
+            aria-expanded={!isSidebarCollapsed}
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <h1 className="reviewer-title">
             {isAdmin ? t('reviewer.adminWorkspaceTitle', 'Admin Review Workspace') : t('reviewer.workspaceTitle', 'Peer Review Workspace')}
           </h1>
@@ -901,143 +879,37 @@ export default function Reviewer() {
       {/* Main Workspace Layout (Sidebar ALWAYS Visible) */}
       <div className="reviewer-layout">
         {/* Sidebar: Assigned Images List or Annotators Picker */}
-        <aside className="reviewer-sidebar">
-          <div className="reviewer-sidebar-header">
-            {isAdmin && (
-              <div className="reviewer-sidebar-ann-selector">
-                <label className="reviewer-sidebar-ann-label">
-                  <span>{t('reviewer.annotator', 'Annotator')}</span>
-                </label>
-                <select
-                  className="reviewer-sidebar-select"
-                  value={selectedAnnotatorId}
-                  onChange={(e) => handleSelectAnnotator(e.target.value)}
-                >
-                  <option value="">{t('reviewer.chooseAnnotatorOption', '-- Select Annotator --')}</option>
-                  {availableAnnotators.map((ann) => (
-                    <option key={ann.id} value={ann.id}>
-                      {ann.name} (@{ann.username}) {Number(ann.toReviewCount) > 0 ? `• ${ann.toReviewCount} to review` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="reviewer-search-wrap">
-              <Search className="reviewer-search-icon" size={14} />
-              <input
-                type="text"
-                className="reviewer-search-input"
-                placeholder={t('reviewer.searchPlaceholder', 'Search by index (e.g. #102)...')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <div className="reviewer-filter-tabs">
-              <button
-                type="button"
-                className={`reviewer-filter-btn ${filter === 'to_review' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('to_review')}
-              >
-                {t('reviewer.tabToReview', { count: stats.toReview ?? stats.pending ?? 0 })}
-              </button>
-              <button
-                type="button"
-                className={`reviewer-filter-btn ${filter === 'reviewed' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('reviewed')}
-              >
-                {t('reviewer.tabReviewed', { count: stats.reviewed ?? stats.approved ?? 0 })}
-              </button>
-            </div>
-          </div>
-
-          <div className="reviewer-list">
-            {isAdmin && !selectedAnnotatorId ? (
-              availableAnnotators.length === 0 ? (
-                <div className="p-4 text-center text-xs text-muted">
-                  {t('reviewer.loadingAnnotators', 'Loading annotators roster...')}
-                </div>
-              ) : (
-                availableAnnotators.map((ann) => {
-                  const toReview = Number(ann.toReviewCount) || 0;
-                  return (
-                    <div
-                      key={ann.id}
-                      className="reviewer-item-card"
-                      onClick={() => handleSelectAnnotator(ann.id)}
-                    >
-                      <div className="rev-item-top">
-                        <span className="rev-item-id">{ann.name}</span>
-                        {toReview > 0 ? (
-                          <span className="rev-status-pill needs_revision">{toReview} to review</span>
-                        ) : (
-                          <span className="rev-status-pill approved">{ann.approvedCount || 0} approved</span>
-                        )}
-                      </div>
-                      <div className="rev-item-meta">
-                        <span>@{ann.username}</span>
-                        {ann.assignedRange && (
-                          <>
-                            <span>•</span>
-                            <span>{ann.assignedRange}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )
-            ) : loading ? (
-              <div className="p-4 text-center text-xs text-muted">
-                {t('reviewer.loadingAssigned', 'Loading assigned images...')}
-              </div>
-            ) : items.length === 0 ? (
-              <div className="reviewer-list-empty">
-                <span>
-                  {filter === 'to_review'
-                    ? t('reviewer.noPendingReviews', 'No images waiting for review for this annotator.')
-                    : t('reviewer.noApprovedReviews', 'No approved images for this annotator yet.')}
-                </span>
-              </div>
-            ) : (
-              items.map((it) => {
-                const isSelected = it.id === activeItem?.id;
-                const badge = getStatusBadge(it.status, t);
-
-                return (
-                  <div
-                    key={it.id}
-                    className={`reviewer-item-card ${isSelected ? 'selected' : ''}`}
-                    onClick={() => setActiveItem(it)}
-                  >
-                    <div className="rev-item-top">
-                      <span className="rev-item-id">
-                        {t('reviewer.cardImageIndex', { id: it.id, defaultValue: `Image #${it.id}` })}
-                      </span>
-                      <span className={`rev-status-pill ${badge.className}`}>{badge.label}</span>
-                    </div>
-                    <div className="rev-item-meta">
-                      <span>{t('reviewer.annotatorLabel', { name: it.annotatorName, defaultValue: `Annotator: ${it.annotatorName}` })}</span>
-                    </div>
-                    <div className="rev-item-snippet">
-                      {it.correctedContent || it.originalContent || t('reviewer.noText', '(No text)')}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <SidebarPagination
-            loadedCount={items.length}
-            totalCount={pagination.totalFiltered || 0}
-            batchSize={10}
-            loadingMore={loadingMore || loading}
-            canLoadMore={items.length < (pagination.totalFiltered || 0)}
-            onLoadMore={handleLoadNext}
-          />
-        </aside>
+        <ReviewerSidebar
+          isCollapsed={isSidebarCollapsed}
+          isAdmin={isAdmin}
+          selectedAnnotatorId={selectedAnnotatorId}
+          availableAnnotators={availableAnnotators}
+          onSelectAnnotator={handleSelectAnnotator}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          filter={filter}
+          onFilterChange={handleFilterChange}
+          stats={stats}
+          loading={loading}
+          loadingMore={loadingMore}
+          items={items}
+          activeItem={activeItem}
+          onSelectItem={(it) => {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            setActiveItem(it);
+          }}
+          pagination={pagination}
+          canLoadMore={canLoadMore}
+          sentinelRef={sentinelRef}
+          autoFetchCount={autoFetchCount}
+          onLoadMore={() => {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            handleLoadNext();
+          }}
+          getStatusBadge={getStatusBadge}
+        />
 
         {/* Central Workspace */}
         <main className="reviewer-main">
@@ -1056,80 +928,42 @@ export default function Reviewer() {
                     </div>
                   </div>
 
-                  <div
-                    className={`reviewer-canvas-area ${isDragging ? 'dragging' : ''}`}
-                    ref={canvasRef}
-                    onMouseDown={handleMouseDownPan}
+                  <DocumentImageViewer
+                    containerRef={canvasRef}
+                    imageUrl={activeItem.imageUrl}
+                    imageAlt={`OCR Page ${activeItem.id}`}
+                    fallbackContent={
+                      <div className="text-sm" style={{ color: 'var(--muted)' }}>
+                        {t('reviewer.loadingDocImage', 'Loading document image...')}
+                      </div>
+                    }
+                    zoom={zoom}
+                    pan={pan}
+                    isDragging={isDragging}
+                    onMouseDownPan={handleMouseDownPan}
                     onDoubleClick={handleCanvasDoubleClick}
-                    onContextMenu={(e) => e.preventDefault()}
-                  >
-                    <div
-                      className="reviewer-img-viewport"
-                      style={{
-                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
-                        transformOrigin: 'center center',
-                        transition: isDragging ? 'none' : 'transform 0.08s ease-out',
-                      }}
-                    >
-                      {activeItem.imageUrl ? (
-                        <img
-                          src={activeItem.imageUrl}
-                          alt={`OCR Page ${activeItem.id}`}
-                          className="reviewer-image"
-                          draggable={false}
-                          onDragStart={(e) => e.preventDefault()}
-                          onContextMenu={(e) => e.preventDefault()}
-                        />
-                      ) : (
-                        <div className="text-sm" style={{ color: 'var(--muted)' }}>
-                          {t('reviewer.loadingDocImage', 'Loading document image...')}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Floating Zoom Toolbar at the bottom of the image */}
-                    <div className="reviewer-zoom-toolbar" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className="rev-zoom-btn"
-                        onClick={handleZoomOut}
-                        title={t('reviewer.zoomOutTip', 'Zoom Out (- or Scroll Down)')}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                          <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="rev-zoom-label-btn"
-                        onClick={handleResetZoom}
-                        title={t('reviewer.resetZoomTip', 'Reset to 100% (0)')}
-                      >
-                        {zoom}%
-                      </button>
-                      <button
-                        type="button"
-                        className="rev-zoom-btn"
-                        onClick={handleZoomIn}
-                        title={t('reviewer.zoomInTip', 'Zoom In (+ or Scroll Up)')}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                          <line x1="12" y1="5" x2="12" y2="19" />
-                          <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                      </button>
-                      <span className="rev-zoom-divider" />
-                      <button
-                        type="button"
-                        className="rev-zoom-btn rev-fit-btn"
-                        onClick={handleResetZoom}
-                        title={t('reviewer.fitTip', 'Fit Image (Reset)')}
-                      >
-                        <RotateCcw size={13} />
-                        <span>{t('reviewer.btnFit', 'Fit')}</span>
-                      </button>
-                    </div>
-                  </div>
+                    onZoomIn={handleZoomIn}
+                    onZoomOut={handleZoomOut}
+                    onResetZoom={handleResetZoom}
+                    labels={{
+                      zoomOutTitle: t('reviewer.zoomOutTip', 'Zoom Out (- or Scroll Down)'),
+                      zoomInTitle: t('reviewer.zoomInTip', 'Zoom In (+ or Scroll Up)'),
+                      resetZoomTitle: t('reviewer.resetZoomTip', 'Reset to 100% (0)'),
+                      fitTitle: t('reviewer.fitTip', 'Fit Image (Reset)'),
+                      fitLabel: t('reviewer.btnFit', 'Fit'),
+                    }}
+                    classes={{
+                      panel: 'reviewer-canvas-area',
+                      dragging: 'dragging',
+                      viewport: 'reviewer-img-viewport',
+                      image: 'reviewer-image',
+                      toolbar: 'reviewer-zoom-toolbar',
+                      zoomBtn: 'rev-zoom-btn',
+                      zoomLabelBtn: 'rev-zoom-label-btn',
+                      zoomDivider: 'rev-zoom-divider',
+                      fitBtn: 'rev-zoom-btn rev-fit-btn',
+                    }}
+                  />
                 </section>
 
                 {/* Resizer Divider Bar */}
@@ -1140,297 +974,42 @@ export default function Reviewer() {
                 />
 
                 {/* Right: Side-by-Side Verification Cards */}
-                <section
-                  className="reviewer-verify-panel"
-                  style={{ width: `${textPanelWidth}px` }}
-                >
-                  <div className="reviewer-verify-header">
-                    <div className="rev-annotator-info">
-                      <span className="rev-annotator-name">
-                        {t('reviewer.annotatorLabel', { name: activeItem.annotatorName, defaultValue: `Annotator: ${activeItem.annotatorName}` })}
-                      </span>
-                      <span
-                        className={`rev-status-pill ${getStatusBadge(activeItem.status, t).className}`}
-                      >
-                        {getStatusBadge(activeItem.status, t).label}
-                      </span>
-                      {activeItem.peerReviewerName && (
-                        <span className="rev-peer-badge" title="Assigned Peer Reviewer">
-                          <Users size={11} />
-                          <span>Peer: {activeItem.peerReviewerName}</span>
-                        </span>
-                      )}
-                      {activeItem.reviewerName && (
-                        <span className="rev-reviewer-badge" title="Reviewed By">
-                          <CheckCircle2 size={11} />
-                          <span>By: {activeItem.reviewerName}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Feedback Banner if under revision */}
-                  {activeItem.status === 'NEEDS_REVISION' && activeItem.reviewNotes && (
-                    <div className="rev-notice-banner needs_revision">
-                      <strong>{t('reviewer.revisionFeedback', 'Revision Feedback:')}</strong> {activeItem.reviewNotes}
-                    </div>
-                  )}
-
-                  <div className="rev-text-cards">
-                    {/* Header with Title and Toggle Original button */}
-                    <div className="rev-editor-header-bar">
-                      <span className="rev-card-title">
-                        {t('reviewer.editorTitle', 'GROUND-TRUTH TEXT (KHMER)')}
-                      </span>
-                      <div className="rev-font-controls">
-                        <button
-                          type="button"
-                          className="rev-btn-toggle-original"
-                          onClick={() => setShowOriginal((prev) => !prev)}
-                          title={showOriginal ? t('reviewer.hideOriginal', 'Hide Original OCR') : t('reviewer.showOriginal', 'Show Original OCR')}
-                        >
-                          {showOriginal ? t('reviewer.hideOriginal', 'Hide Original OCR') : t('reviewer.showOriginal', 'Show Original OCR')}
-                        </button>
-                        <button
-                          type="button"
-                          className="rev-font-btn"
-                          onClick={() => setFontSize((s) => Math.max(11, s - 1))}
-                          title={t('annotator.decreaseFont', 'Decrease font size')}
-                        >
-                          A-
-                        </button>
-                        <button
-                          type="button"
-                          className="rev-font-btn"
-                          onClick={() => setFontSize((s) => Math.min(32, s + 1))}
-                          title={t('annotator.increaseFont', 'Increase font size')}
-                        >
-                          A+
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Collapsible Original OCR Reference Box */}
-                    {showOriginal && (
-                      <div className="rev-ocr-box">
-                        <div className="rev-ocr-box-header">
-                          <span className="rev-ocr-box-label">
-                            {t('reviewer.originalOcrBoxLabel', 'Original OCR Output (Machine Reference)')}
-                          </span>
-                        </div>
-                        <p className="rev-ocr-box-content">
-                          {activeItem.originalContent || t('reviewer.originalEmpty', '(Original machine OCR text was empty)')}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Transcribed text editor that expands to fill panel */}
-                    <div className="rev-editor-wrap">
-                      <StructuredEditor
-                        value={editedText}
-                        onChange={setEditedText}
-                        fontSize={fontSize}
-                        placeholder={t('reviewer.placeholderGroundTruth', 'Ground truth text...')}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Action Footer */}
-                  <div className="reviewer-footer">
-                    <div className="rev-nav-group">
-                      <button
-                        type="button"
-                        className="rev-btn-secondary"
-                        onClick={goToPrev}
-                        disabled={!hasPrev}
-                        title={t('reviewer.prevTip', 'Previous Image (←)')}
-                      >
-                        <ChevronLeft size={14} />
-                        <span>{t('reviewer.btnPrev', 'Prev')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="rev-btn-secondary"
-                        onClick={goToNext}
-                        disabled={!hasNext}
-                        title={t('reviewer.nextTip', 'Next Image (→)')}
-                      >
-                        <span>{t('reviewer.btnNext', 'Next')}</span>
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
-
-                    <div className="rev-action-group">
-                      <button
-                        type="button"
-                        className="rev-btn-revision"
-                        onClick={() => {
-                          setRevisionNotes(activeItem.reviewNotes || '');
-                          setIsRevisionModalOpen(true);
-                        }}
-                        disabled={isSubmitting}
-                        title={t('reviewer.requestRevisionTip', 'Send back for corrections (Alt+R)')}
-                      >
-                        <span>{t('reviewer.btnRequestRevision', 'Request Revision')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="rev-btn-approve"
-                        onClick={handleApprove}
-                        disabled={isSubmitting}
-                        title={t('reviewer.approveNextTip', 'Approve Ground Truth (Ctrl+Enter)')}
-                      >
-                        <span>{t('reviewer.btnApproveNext', 'Approve & Next')}</span>
-                      </button>
-                    </div>
-                  </div>
-                </section>
+                <ReviewerVerifyPanel
+                  width={textPanelWidth}
+                  activeItem={activeItem}
+                  editedText={editedText}
+                  onEditedTextChange={setEditedText}
+                  showOriginal={showOriginal}
+                  onToggleOriginal={() => setShowOriginal((prev) => !prev)}
+                  fontSize={fontSize}
+                  onFontSizeChange={setFontSize}
+                  hasPrev={hasPrev}
+                  hasNext={hasNext}
+                  loadingMore={loadingMore}
+                  onPrev={goToPrev}
+                  onNext={goToNext}
+                  isSubmitting={isSubmitting}
+                  onOpenRevisionModal={() => {
+                    setRevisionNotes(activeItem.reviewNotes || '');
+                    setIsRevisionModalOpen(true);
+                  }}
+                  onApprove={handleApprove}
+                  getStatusBadge={getStatusBadge}
+                />
               </div>
             </>
           ) : isAdmin && !selectedAnnotatorId ? (
             /* Admin Annotators Directory View when no annotator is chosen */
-            <div className="reviewer-main-annotators-view">
-              <div className="reviewer-annotators-header">
-                <h2>{t('reviewer.selectAnnotatorHeader', 'Select Annotator to Review')}</h2>
-                <p>{t('reviewer.selectAnnotatorPrompt', 'Choose an annotator account to review their ground-truth transcriptions and verify dataset accuracy.')}</p>
-              </div>
-
-              {/* Filter and Search Bar */}
-              <div className="reviewer-hub-filter-bar">
-                <div className="reviewer-hub-search-box">
-                  <Search size={15} className="reviewer-hub-search-icon" />
-                  <input
-                    type="text"
-                    className="reviewer-hub-search-input"
-                    placeholder={t('reviewer.searchAnnotatorsPlaceholder', 'Search annotators by name, username, or range...')}
-                    value={annotatorSearch}
-                    onChange={(e) => setAnnotatorSearch(e.target.value)}
-                  />
-                  {annotatorSearch && (
-                    <button
-                      type="button"
-                      className="reviewer-hub-clear-search"
-                      onClick={() => setAnnotatorSearch('')}
-                      title="Clear search"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="reviewer-hub-filter-chips">
-                  <button
-                    type="button"
-                    className={`reviewer-hub-chip ${hubFilter === 'ALL' ? 'active' : ''}`}
-                    onClick={() => setHubFilter('ALL')}
-                  >
-                    {t('reviewer.hubFilterAll', 'All Annotators')} ({availableAnnotators.length})
-                  </button>
-                  <button
-                    type="button"
-                    className={`reviewer-hub-chip ${hubFilter === 'PENDING' ? 'active' : ''}`}
-                    onClick={() => setHubFilter('PENDING')}
-                  >
-                    {t('reviewer.hubFilterPending', 'Ready for Review')} ({availableAnnotators.filter((a) => (Number(a.toReviewCount) || 0) > 0).length})
-                  </button>
-                  <button
-                    type="button"
-                    className={`reviewer-hub-chip ${hubFilter === 'APPROVED' ? 'active' : ''}`}
-                    onClick={() => setHubFilter('APPROVED')}
-                  >
-                    {t('reviewer.hubFilterApproved', 'Reviewed')} ({availableAnnotators.filter((a) => (Number(a.approvedCount) || 0) > 0).length})
-                  </button>
-                </div>
-              </div>
-
-              {/* Grid of Annotator Cards */}
-              {isLoadingAnnotators ? (
-                <div className="reviewer-hub-loading">
-                  <div className="reviewer-hub-spinner" />
-                  <span>{t('reviewer.loadingAnnotators', 'Loading annotators roster...')}</span>
-                </div>
-              ) : filteredAnnotators.length === 0 ? (
-                <div className="reviewer-hub-empty">
-                  <Users size={44} className="reviewer-hub-empty-icon" />
-                  <h3>{t('reviewer.noAnnotatorsFound', 'No annotators match your search.')}</h3>
-                  <p>Try clearing filters or search criteria.</p>
-                </div>
-              ) : (
-                <div className="reviewer-hub-grid">
-                  {filteredAnnotators.map((ann) => {
-                    const toReview = Number(ann.toReviewCount) || 0;
-                    const approved = Number(ann.approvedCount) || 0;
-                    const assigned = Number(ann.assignedCount) || 0;
-                    const progressPct = assigned > 0 ? Math.min(100, Math.round((approved / assigned) * 100)) : 0;
-
-                    return (
-                      <div
-                        key={ann.id}
-                        className={`reviewer-hub-card ${toReview > 0 ? 'has-pending' : ''}`}
-                        onClick={() => handleSelectAnnotator(ann.id)}
-                      >
-                        <div className="reviewer-hub-card-header">
-                          <Avatar name={ann.name || ann.username} size={42} />
-                          <div className="reviewer-hub-card-user">
-                            <div className="reviewer-hub-card-name-row">
-                              <span className="reviewer-hub-card-name" title={ann.name}>{ann.name}</span>
-                              <span className="reviewer-hub-card-handle">@{ann.username}</span>
-                            </div>
-                            <span className="reviewer-hub-card-range">
-                              {ann.assignedRange ? `Range: ${ann.assignedRange}` : 'No Range Assigned'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="reviewer-hub-card-stats">
-                          <span className={`reviewer-hub-pill to-review ${toReview > 0 ? 'is-active' : ''}`}>
-                            <span className="reviewer-hub-pill-dot" />
-                            <span className="reviewer-hub-pill-count">{toReview}</span>
-                            <span>to review</span>
-                          </span>
-                          <span className="reviewer-hub-pill approved">
-                            <span className="reviewer-hub-pill-count">{approved}</span>
-                            <span>approved</span>
-                          </span>
-                        </div>
-
-                        <div className="reviewer-hub-progress-wrap">
-                          <div className="reviewer-hub-progress-track">
-                            <div
-                              className="reviewer-hub-progress-fill"
-                              style={{ width: `${progressPct}%` }}
-                            />
-                          </div>
-                          <div className="reviewer-hub-progress-labels">
-                            <span>{t('reviewer.hubProgressVerified', { percent: progressPct, defaultValue: `${progressPct}% verified` })}</span>
-                            <span>{approved} / {assigned} pages</span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          className={`reviewer-hub-card-btn ${toReview > 0 ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectAnnotator(ann.id);
-                          }}
-                        >
-                          {toReview > 0 ? (
-                            <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')} ({toReview})</span>
-                          ) : (
-                            <>
-                              <Search size={14} />
-                              <span>{t('reviewer.btnInspectGroundTruth', 'Inspect Annotations')}</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <AdminAnnotatorHub
+              availableAnnotators={availableAnnotators}
+              filteredAnnotators={filteredAnnotators}
+              isLoadingAnnotators={isLoadingAnnotators}
+              annotatorSearch={annotatorSearch}
+              onSearchChange={setAnnotatorSearch}
+              hubFilter={hubFilter}
+              onHubFilterChange={setHubFilter}
+              onSelectAnnotator={handleSelectAnnotator}
+            />
           ) : (
             <div className="reviewer-empty-workspace">
               <FileCheck size={44} style={{ opacity: 0.3 }} />
@@ -1442,145 +1021,27 @@ export default function Reviewer() {
       </div>
 
       {/* Admin Annotator Picker Modal (used inside workspace for quick switching) */}
-      {isAdmin && isAnnotatorPickerOpen && (
-        <div
-          className="rev-modal-backdrop"
-          onClick={() => {
-            if (selectedAnnotatorId) setIsAnnotatorPickerOpen(false);
-          }}
-        >
-          <div className="rev-modal-content rev-annotator-picker-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="rev-modal-header-row">
-              <div>
-                <h3 className="rev-modal-title flex items-center gap-2">
-                  <Shield size={16} className="text-amber-400" />
-                  <span>{t('reviewer.selectAnnotatorModalTitle', 'Select Annotator to Review')}</span>
-                </h3>
-                <p className="rev-modal-subtitle">
-                  {t('reviewer.selectAnnotatorModalDesc', 'Choose an annotator account to inspect and review their submitted ground truth.')}
-                </p>
-              </div>
-              {selectedAnnotatorId && (
-                <button
-                  type="button"
-                  className="rev-btn-icon-close"
-                  onClick={() => setIsAnnotatorPickerOpen(false)}
-                  title={t('reviewer.close', 'Close')}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            {/* Search filter input */}
-            <div className="rev-search-annotator-wrap">
-              <Search size={14} className="rev-search-annotator-icon" />
-              <input
-                type="text"
-                className="rev-search-annotator-input"
-                placeholder={t('reviewer.searchAnnotatorsPlaceholder', 'Search annotators by name or username...')}
-                value={annotatorSearch}
-                onChange={(e) => setAnnotatorSearch(e.target.value)}
-                autoFocus
-              />
-            </div>
-
-            {/* Annotator List */}
-            <div className="rev-annotator-list">
-              {isLoadingAnnotators ? (
-                <div className="p-8 text-center text-xs text-muted">
-                  {t('reviewer.loadingAnnotators', 'Loading annotators roster...')}
-                </div>
-              ) : filteredAnnotators.length === 0 ? (
-                <div className="p-8 text-center text-xs text-muted">
-                  {t('reviewer.noAnnotatorsFound', 'No annotators match your search.')}
-                </div>
-              ) : (
-                filteredAnnotators.map((ann) => {
-                  const isCurrent = ann.id === selectedAnnotatorId;
-                  return (
-                    <div
-                      key={ann.id}
-                      className={`rev-annotator-card ${isCurrent ? 'is-selected' : ''}`}
-                      onClick={() => handleSelectAnnotator(ann.id)}
-                    >
-                      <div className="rev-ann-card-main">
-                        <div className="rev-ann-name-row">
-                          <strong>{ann.name}</strong>
-                          <span className="rev-ann-username">@{ann.username}</span>
-                          <span className="rev-range-badge">{ann.assignedRange}</span>
-                        </div>
-                        <div className="rev-ann-badges-row">
-                          <span className="rev-badge-stat to-review">
-                            {ann.toReviewCount || 0} to review
-                          </span>
-                          <span className="rev-badge-stat approved">
-                            {ann.approvedCount || 0} approved
-                          </span>
-                          {ann.needsRevisionCount > 0 && (
-                            <span className="rev-badge-stat needs-revision">
-                              {ann.needsRevisionCount} needs revision
-                            </span>
-                          )}
-                          <span className="rev-ann-total-count">
-                            Total: {ann.assignedCount || 0}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className={`rev-btn-select-ann ${isCurrent ? 'current' : ''}`}
-                      >
-                        {isCurrent ? t('reviewer.currentlyReviewing', 'Reviewing') : t('reviewer.btnSelect', 'Review')}
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <AnnotatorPickerModal
+        isOpen={isAdmin && isAnnotatorPickerOpen}
+        onClose={() => setIsAnnotatorPickerOpen(false)}
+        selectedAnnotatorId={selectedAnnotatorId}
+        annotatorSearch={annotatorSearch}
+        onSearchChange={setAnnotatorSearch}
+        isLoadingAnnotators={isLoadingAnnotators}
+        filteredAnnotators={filteredAnnotators}
+        onSelectAnnotator={handleSelectAnnotator}
+      />
 
       {/* Modal for Request Revision */}
-      {isRevisionModalOpen && (
-        <div className="rev-modal-backdrop" onClick={() => setIsRevisionModalOpen(false)}>
-          <div className="rev-modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3 className="rev-modal-title">
-              {t('reviewer.modalTitle', { id: activeItem?.id, defaultValue: `Request Revision for Image #${activeItem?.id}` })}
-            </h3>
-            <p className="rev-modal-subtitle">
-              {t('reviewer.modalSubtitle', { name: activeItem?.annotatorName, defaultValue: `Provide actionable notes for ${activeItem?.annotatorName} detailing what corrections are needed before this transcription can be approved.` })}
-            </p>
-
-            <textarea
-              className="rev-notes-textarea"
-              placeholder={t('reviewer.modalNotesPlaceholder', "e.g. Line 3 missing subscript consonant 'coeng ka', or mistranscribed character...")}
-              value={revisionNotes}
-              onChange={(e) => setRevisionNotes(e.target.value)}
-              autoFocus
-            />
-
-            <div className="rev-modal-actions">
-              <button
-                type="button"
-                className="rev-btn-secondary"
-                onClick={() => setIsRevisionModalOpen(false)}
-              >
-                {t('reviewer.btnCancel', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                className="rev-btn-revision"
-                onClick={handleRequestRevision}
-                disabled={isSubmitting || !revisionNotes.trim()}
-              >
-                {t('reviewer.btnSubmitRevision', 'Submit Revision Request')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RequestRevisionModal
+        isOpen={isRevisionModalOpen}
+        onClose={() => setIsRevisionModalOpen(false)}
+        activeItem={activeItem}
+        revisionNotes={revisionNotes}
+        onNotesChange={setRevisionNotes}
+        isSubmitting={isSubmitting}
+        onSubmit={handleRequestRevision}
+      />
     </div>
   );
 }

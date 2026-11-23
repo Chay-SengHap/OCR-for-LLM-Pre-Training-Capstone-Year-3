@@ -5,12 +5,17 @@ import toast from 'react-hot-toast';
 import api from '../../api.js';
 import { socket } from '../../socket.js';
 import './Annotator.css';
-import { ChevronLeft, ChevronRight, MessageSquare, X } from 'lucide-react';
+import { MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
-import SidebarPagination from '../../components/SidebarPagination';
+import AnnotatorSidebar from './components/AnnotatorSidebar';
+import AnnotatorTextPanel from './components/AnnotatorTextPanel';
+import RevisionFeedbackModal from './components/RevisionFeedbackModal';
 import { useAuth } from '../../context/AuthContext';
-import StructuredEditor from '../../components/StructuredEditor';
+import { useSidebarToggle } from '../../hooks/useSidebarToggle';
+import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan';
+import { useSplitPaneResize } from '../../hooks/useSplitPaneResize';
+import DocumentImageViewer from '../../components/workspace/DocumentImageViewer';
 
 const getItemStatus = (item) => {
     if (!item) return { label: 'PENDING', className: 'pending' };
@@ -67,23 +72,45 @@ export const Annotator = () => {
     const [originalText, setOriginalText] = useState('');
     const [showOriginal, setShowOriginal] = useState(false);
     const [fontSize, setFontSize] = useState(15);
-    const [zoom, setZoom] = useState(100);
-    const [pan, setPan] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState('');
-    const [textPanelWidth, setTextPanelWidth] = useState(500);
-    const [isResizing, setIsResizing] = useState(false);
 
     const viewerBodyRef = useRef(null);
     const viewerImgPanelRef = useRef(null);
     const textEditorRef = useRef(null);
 
-    const zoomRef = useRef(100);
-    const panRef = useRef({ x: 0, y: 0 });
-    const isDraggingRef = useRef(false);
-    const dragStartRef = useRef({ x: 0, y: 0 });
-    const panStartRef = useRef({ x: 0, y: 0 });
+    // Custom Hooks
+    const { isSidebarCollapsed, toggleSidebar } = useSidebarToggle({
+        storageKey: 'annotator_sidebar_collapsed',
+        isBlocked: isMessageModalOpen,
+    });
+
+    const {
+        zoom,
+        pan,
+        isDragging,
+        handleZoomIn,
+        handleZoomOut,
+        handleResetZoom,
+        handleMouseDownPan,
+        handleCanvasDoubleClick,
+    } = useCanvasZoomPan({
+        containerRef: viewerImgPanelRef,
+        resetDeps: [activeKey],
+        enableKeyboardShortcuts: true,
+        ignoreMousedownSelector: '.viewer-zoom-toolbar, button',
+    });
+
+    const {
+        panelWidth: textPanelWidth,
+        isResizing,
+        handleMouseDownResize,
+    } = useSplitPaneResize({
+        containerRef: viewerBodyRef,
+        initialWidth: 500,
+        minWidth: 260,
+        minOtherPanelWidth: 200,
+    });
     const sentinelRef = useRef(null);
     const lastFetchTimeRef = useRef(0);
     const autoFetchCountRef = useRef(0);
@@ -93,6 +120,9 @@ export const Annotator = () => {
     const currentUserRef = useRef(currentUser);
     currentUserRef.current = currentUser;
     const loadImagesRef = useRef(null);
+    const latestListReqRef = useRef(0);
+    const searchQueryRef = useRef(searchQuery);
+    searchQueryRef.current = searchQuery;
 
     // Keep activeKeyRef and cached activeKey synchronized with current selection
     useEffect(() => {
@@ -120,12 +150,35 @@ export const Annotator = () => {
         isSilent = false,
         retryCount = 0,
     } = {}) => {
+        // "Latest request wins": a full list reload gets a new id; any older response
+        // (or append/silent response for a different search string) is discarded.
+        const isListReload = !isAppend && !isSilent;
+        const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+        const isStale = () =>
+            reqId !== latestListReqRef.current ||
+            search.trim() !== (searchQueryRef.current || '').trim();
+
         if (!isSilent) {
             if (isAppend) {
                 setLoadingMore(true);
             } else {
+                autoFetchCountRef.current = 0;
+                setAutoFetchCount(0);
                 setLoading(true);
             }
+        }
+
+        const trimmedSearch = search.trim();
+        // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+        if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+            if (!isSilent && !isAppend) {
+                setItems([]);
+                setActiveKey(null);
+                setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+                setLoading(false);
+                setLoadingMore(false);
+            }
+            return [];
         }
 
         try {
@@ -134,9 +187,11 @@ export const Annotator = () => {
                     page: targetPage,
                     limit: 10,
                     filter: targetFilter,
-                    search: search.trim(),
+                    search: trimmedSearch,
                 },
             });
+
+            if (isStale()) return [];
 
             const data = res.data;
             const fetched = data.items || [];
@@ -172,27 +227,28 @@ export const Annotator = () => {
                 }
             } else if (isAppend) {
                 // Append without duplicates - previous images remain in memory and do not disappear
+                const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
+                const nextToSelect = validFetched.length > 0 ? validFetched[0] : null;
+
                 setItems((prevItems) => {
                     const validPrev = prevItems.filter((it) => isItemMatchingFilter(it, targetFilter));
-                    const existingIds = new Set(validPrev.map((it) => it.id));
-                    const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
-                    const uniqueNew = validFetched.filter((it) => !existingIds.has(it.id));
-                    const updated = [...validPrev, ...uniqueNew].sort((a, b) => Number(a.id) - Number(b.id));
+                    const currentExistingIds = new Set(validPrev.map((it) => it.id));
+                    const newItems = validFetched.filter((it) => !currentExistingIds.has(it.id));
+                    const updated = [...validPrev, ...newItems].sort((a, b) => Number(a.id) - Number(b.id));
                     // Update in-memory tab cache with appended items
                     if (!search.trim()) {
                         tabsCacheRef.current[targetFilter] = {
                             items: updated,
                             page: targetPage,
                             pagination: data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 },
-                            activeKey: selectFirstNew && validFetched.length > 0 ? validFetched[0].id : activeKeyRef.current,
+                            activeKey: selectFirstNew && nextToSelect ? nextToSelect.id : activeKeyRef.current,
                         };
                     }
                     return updated;
                 });
 
-                if (selectFirstNew && fetched.length > 0) {
-                    const validFirst = fetched.find((it) => isItemMatchingFilter(it, targetFilter));
-                    if (validFirst) setActiveKey(validFirst.id);
+                if (selectFirstNew && nextToSelect) {
+                    setActiveKey(nextToSelect.id);
                 }
             } else {
                 const validFetched = fetched.filter((it) => isItemMatchingFilter(it, targetFilter));
@@ -245,9 +301,12 @@ export const Annotator = () => {
             }
             return fetched;
         } catch (err) {
+            if (isStale()) return [];
             console.error('Failed to load assigned images:', err);
-            // Auto-retry once after 800ms if initial connection/handshake was still warming up
-            if (retryCount < 2) {
+            const status = err.response?.status;
+            const isClientError = status >= 400 && status < 500;
+            // Auto-retry only on network/5xx errors (not 4xx client errors)
+            if (!isClientError && retryCount < 2) {
                 await new Promise((res) => setTimeout(res, 800));
                 return loadImagesRef.current?.({
                     targetPage,
@@ -265,7 +324,7 @@ export const Annotator = () => {
             }
             return [];
         } finally {
-            if (!isSilent) {
+            if (!isSilent && reqId === latestListReqRef.current) {
                 setLoading(false);
                 setLoadingMore(false);
             }
@@ -484,8 +543,12 @@ export const Annotator = () => {
         setSearchQuery(String(imageId));
     };
 
-    // Search with debounce (strictly triggers only when searchQuery changes)
+    // Search with debounce (strictly triggers only when searchQuery changes).
+    // Uses refs for items/filter/loadImages so unrelated re-renders (e.g. a response
+    // arriving and updating `items`) can never cancel the pending debounced search.
     const prevSearchQueryRef = useRef(searchQuery);
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
     useEffect(() => {
         // Strictly guard: only run if the search query string itself has actually changed
         if (prevSearchQueryRef.current === searchQuery) {
@@ -495,22 +558,34 @@ export const Annotator = () => {
         prevSearchQueryRef.current = searchQuery;
 
         const trimmed = searchQuery.trim();
+        const currentFilter = filterRef.current;
 
         // If user was searching and just cleared the search input, restore clean cache instantly
-        if (!trimmed && wasSearching && tabsCacheRef.current[filter]) {
-            const cached = tabsCacheRef.current[filter];
-            setItems(cached.items || []);
-            setPage(cached.page || 1);
-            setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-            setActiveKey(cached.activeKey || cached.items?.[0]?.id || null);
-            return;
+        if (!trimmed && wasSearching) {
+            latestListReqRef.current += 1; // invalidate any in-flight search response
+            const cached = tabsCacheRef.current[currentFilter];
+            if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+                const targetKey = cached.items.some((it) => it.id === cached.activeKey)
+                    ? cached.activeKey
+                    : cached.items[0]?.id || null;
+                setItems(cached.items);
+                setPage(cached.page || 1);
+                setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
+                setActiveKey(targetKey);
+                setLoading(false);
+                return;
+            } else {
+                setPage(1);
+                loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: currentFilter, search: '' });
+                return;
+            }
         }
 
         // Fast Client-Side Quick Jump: If exact index is already in memory, select it immediately
         const match = trimmed.match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
         if (match) {
             const targetId = parseInt(match[1], 10);
-            const foundInItems = items.find((it) => it.id === targetId);
+            const foundInItems = itemsRef.current.find((it) => it.id === targetId);
             if (foundInItems) {
                 setActiveKey(targetId);
             }
@@ -518,10 +593,10 @@ export const Annotator = () => {
 
         const handler = setTimeout(() => {
             setPage(1);
-            loadImages({ targetPage: 1, isAppend: false, targetFilter: filter, search: searchQuery });
+            loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: currentFilter, search: searchQuery });
         }, 300);
         return () => clearTimeout(handler);
-    }, [searchQuery, filter, loadImages, items]);
+    }, [searchQuery]);
 
     // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
     const displayedItems = useMemo(() => {
@@ -530,18 +605,21 @@ export const Annotator = () => {
             .sort((a, b) => Number(a.id) - Number(b.id));
     }, [items, filter]);
 
-    // Active item calculation
-    const activeItem = displayedItems.find((it) => it.id === activeKey) || displayedItems[0] || null;
+    // Active item calculation (preserve current item during append fetches without falling back to #1)
+    const activeItem = useMemo(() => {
+        if (activeKey == null) return displayedItems[0] || null;
+        return displayedItems.find((it) => it.id === activeKey) || displayedItems[0] || null;
+    }, [displayedItems, activeKey]);
 
     // Smooth-scroll active item in sidebar into view
     useEffect(() => {
-        if (activeKey) {
+        if (activeKey && !isSidebarCollapsed) {
             const el = document.getElementById(`item-${activeKey}`);
             if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         }
-    }, [activeKey]);
+    }, [activeKey, isSidebarCollapsed]);
 
     // Check if searched index is outside the annotator's assigned partition
     const indexSearchMatch = searchQuery.trim().match(/^(?:image\s*#?|#)?\s*(\d+)$/i);
@@ -558,15 +636,12 @@ export const Annotator = () => {
             setTranscription(activeItem.corrected_output || activeItem.originalText || '');
             setOriginalText(activeItem.originalText || '');
             setSaveMessage('');
-            setZoom(100);
-            setPan({ x: 0, y: 0 });
-            zoomRef.current = 100;
-            panRef.current = { x: 0, y: 0 };
+            handleResetZoom();
         } else {
             setTranscription('');
             setOriginalText('');
         }
-    }, [activeKey, activeItem?.id]);
+    }, [activeKey, activeItem?.id, handleResetZoom]);
 
     // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
@@ -605,9 +680,10 @@ export const Annotator = () => {
             };
 
             const isNewlyCompleted = !activeItem.corrected && activeItem.status !== 'COMPLETED';
+            const isSearching = Boolean(searchQuery.trim());
 
             if (filter === 'unsaved') {
-                // 1. In 'unsaved' tab: image is now saved, so remove it from the unsaved list immediately
+                // 1. In 'unsaved' tab: image is now saved, so remove it from current list immediately
                 const currentIndex = items.findIndex((it) => it.id === activeKey);
                 const remainingItems = items.filter((item) => item.id !== activeItem.id);
                 setItems(remainingItems);
@@ -632,27 +708,47 @@ export const Annotator = () => {
                     setActiveKey(nextActiveKey);
                 } else {
                     // No items left in the currently loaded batch
-                    if (newTotalFiltered > 0) {
+                    if (!isSearching && newTotalFiltered > 0) {
                         // More unsaved items still exist on the server: load page 1 seamlessly
-                        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: searchQuery });
+                        loadImages({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
                     } else {
                         setActiveKey(null);
                     }
                 }
 
                 // 4. Auto-fetch next batch if user reached the end of loaded batch and more exist on server
-                if (remainingItems.length > 0 && currentIndex >= remainingItems.length && remainingItems.length < newTotalFiltered) {
+                if (!isSearching && remainingItems.length > 0 && currentIndex >= remainingItems.length && remainingItems.length < newTotalFiltered) {
                     handleLoadNext5(true);
                 }
 
-                // 5. Update in-memory tab cache for 'unsaved'
+                // 5. Update in-memory tab cache for 'unsaved' safely:
                 if (tabsCacheRef.current.unsaved) {
-                    tabsCacheRef.current.unsaved.items = remainingItems;
-                    tabsCacheRef.current.unsaved.activeKey = nextActiveKey;
-                    if (tabsCacheRef.current.unsaved.pagination) {
-                        tabsCacheRef.current.unsaved.pagination.totalFiltered = newTotalFiltered;
-                        tabsCacheRef.current.unsaved.pagination.totalPages =
-                            Math.ceil(newTotalFiltered / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                    if (isSearching) {
+                        // When searching, DO NOT overwrite the clean cache with the filtered search results!
+                        // Instead, just remove the saved item from the cached list and decrement totalFiltered.
+                        if (Array.isArray(tabsCacheRef.current.unsaved.items)) {
+                            tabsCacheRef.current.unsaved.items = tabsCacheRef.current.unsaved.items.filter(
+                                (it) => it.id !== activeItem.id
+                            );
+                            if (tabsCacheRef.current.unsaved.activeKey === activeItem.id) {
+                                tabsCacheRef.current.unsaved.activeKey = tabsCacheRef.current.unsaved.items[0]?.id || null;
+                            }
+                        }
+                        if (tabsCacheRef.current.unsaved.pagination) {
+                            const cachedTotal = Math.max(0, (tabsCacheRef.current.unsaved.pagination.totalFiltered || 0) - 1);
+                            tabsCacheRef.current.unsaved.pagination.totalFiltered = cachedTotal;
+                            tabsCacheRef.current.unsaved.pagination.totalPages =
+                                Math.ceil(cachedTotal / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                        }
+                    } else {
+                        // Normal mode (not searching): update cache directly with remaining items
+                        tabsCacheRef.current.unsaved.items = remainingItems;
+                        tabsCacheRef.current.unsaved.activeKey = nextActiveKey;
+                        if (tabsCacheRef.current.unsaved.pagination) {
+                            tabsCacheRef.current.unsaved.pagination.totalFiltered = newTotalFiltered;
+                            tabsCacheRef.current.unsaved.pagination.totalPages =
+                                Math.ceil(newTotalFiltered / (tabsCacheRef.current.unsaved.pagination.limit || 10)) || 1;
+                        }
                     }
                 }
 
@@ -732,210 +828,60 @@ export const Annotator = () => {
         isSaving,
     ]);
 
-    // Keyboard shortcut: Ctrl + S to save
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault();
-                handleSave();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleSave]);
-
-    // Split panel resizing
-    const handleMouseDownResize = (e) => {
-        e.preventDefault();
-        setIsResizing(true);
-    };
-
-    useEffect(() => {
-        const handleMouseMove = (e) => {
-            if (!isResizing || !viewerBodyRef.current) return;
-            const containerRect = viewerBodyRef.current.getBoundingClientRect();
-            const newWidth = containerRect.right - e.clientX;
-            if (newWidth > 260 && newWidth < containerRect.width - 200) {
-                setTextPanelWidth(newWidth);
-            }
-        };
-
-        const handleMouseUp = () => {
-            if (isResizing) setIsResizing(false);
-        };
-
-        if (isResizing) {
-            window.addEventListener('mousemove', handleMouseMove);
-            window.addEventListener('mouseup', handleMouseUp);
-        }
-        return () => {
-            window.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [isResizing]);
-
-    // Zoom & Pan Actions
-    const handleZoomIn = useCallback(() => {
-        setZoom((prevZoom) => {
-            const newZoom = Math.min(800, Math.round(prevZoom * 1.25));
-            const scaleRatio = newZoom / prevZoom;
-            setPan((prevPan) => {
-                const nextPan = {
-                    x: Math.round(prevPan.x * scaleRatio),
-                    y: Math.round(prevPan.y * scaleRatio),
-                };
-                panRef.current = nextPan;
-                return nextPan;
-            });
-            zoomRef.current = newZoom;
-            return newZoom;
-        });
-    }, []);
-
-    const handleZoomOut = useCallback(() => {
-        setZoom((prevZoom) => {
-            const newZoom = Math.max(30, Math.round(prevZoom / 1.25));
-            const scaleRatio = newZoom / prevZoom;
-            setPan((prevPan) => {
-                const nextPan = {
-                    x: Math.round(prevPan.x * scaleRatio),
-                    y: Math.round(prevPan.y * scaleRatio),
-                };
-                panRef.current = nextPan;
-                return nextPan;
-            });
-            zoomRef.current = newZoom;
-            return newZoom;
-        });
-    }, []);
-
-    const handleResetZoom = useCallback(() => {
-        setZoom(100);
-        setPan({ x: 0, y: 0 });
-        zoomRef.current = 100;
-        panRef.current = { x: 0, y: 0 };
-    }, []);
-
-    // Non-passive wheel event listener to support smooth cursor-centered zoom & trackpad pinch
-    // while completely preventing browser whole-page zoom or scrolling
-    useEffect(() => {
-        const container = viewerImgPanelRef.current;
-        if (!container) return;
-
-        const handleWheel = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const rect = container.getBoundingClientRect();
-            // Mouse position relative to center of image container
-            const mouseX = e.clientX - (rect.left + rect.width / 2);
-            const mouseY = e.clientY - (rect.top + rect.height / 2);
-
-            const currentZoom = zoomRef.current;
-            const currentPan = panRef.current;
-
-            // Exponential zoom scaling for smooth response across physical mouse wheels & precision touchpads
-            const zoomDelta = -e.deltaY;
-            const clampedDelta = Math.max(-180, Math.min(180, zoomDelta));
-            const factor = Math.exp(clampedDelta * 0.002);
-
-            const newZoom = Math.max(30, Math.min(800, Math.round(currentZoom * factor)));
-            if (newZoom === currentZoom) return;
-
-            const scaleRatio = newZoom / currentZoom;
-
-            // Anchor zoom strictly under the mouse cursor
-            const newPan = {
-                x: Math.round(mouseX - (mouseX - currentPan.x) * scaleRatio),
-                y: Math.round(mouseY - (mouseY - currentPan.y) * scaleRatio),
-            };
-
-            zoomRef.current = newZoom;
-            panRef.current = newPan;
-            setZoom(newZoom);
-            setPan(newPan);
-        };
-
-        container.addEventListener('wheel', handleWheel, { passive: false });
-        return () => {
-            container.removeEventListener('wheel', handleWheel);
-        };
-    }, [activeItem?.id]);
-
-    // Pan via Mouse Dragging
-    const handleMouseDownPan = (e) => {
-        // Only trigger on primary or middle button
-        if (e.button !== 0 && e.button !== 1) return;
-        // Ignore if clicking on buttons or toolbar
-        if (e.target.closest('.viewer-zoom-toolbar') || e.target.closest('button')) return;
-
-        e.preventDefault();
-        isDraggingRef.current = true;
-        setIsDragging(true);
-        dragStartRef.current = { x: e.clientX, y: e.clientY };
-        panStartRef.current = { ...panRef.current };
-    };
-
-    useEffect(() => {
-        const handleMouseMove = (e) => {
-            if (!isDraggingRef.current) return;
-            const dx = e.clientX - dragStartRef.current.x;
-            const dy = e.clientY - dragStartRef.current.y;
-            const newPan = {
-                x: panStartRef.current.x + dx,
-                y: panStartRef.current.y + dy,
-            };
-            panRef.current = newPan;
-            setPan(newPan);
-        };
-
-        const handleMouseUp = () => {
-            if (isDraggingRef.current) {
-                isDraggingRef.current = false;
-                setIsDragging(false);
-            }
-        };
-
-        window.addEventListener('mousemove', handleMouseMove);
-        window.addEventListener('mouseup', handleMouseUp);
-        return () => {
-            window.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, []);
-
-    // Double click on viewer canvas to reset zoom and pan
-    const handleCanvasDoubleClick = (e) => {
-        if (e.target.closest('.viewer-zoom-toolbar') || e.target.closest('button')) return;
-        handleResetZoom();
-    };
-
-    // Keyboard shortcuts for zooming (+, -, 0) when not typing in the text editor
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            const isEditing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-            if (isEditing) return;
-
-            if (e.key === '+' || e.key === '=') {
-                e.preventDefault();
-                handleZoomIn();
-            } else if (e.key === '-' || e.key === '_') {
-                e.preventDefault();
-                handleZoomOut();
-            } else if (e.key === '0') {
-                e.preventDefault();
-                handleResetZoom();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleZoomIn, handleZoomOut, handleResetZoom]);
-
     // Navigation buttons: zero network requests when switching previously loaded images
     const activeIndex = displayedItems.findIndex((it) => it.id === activeKey);
     const hasPrevItem = activeIndex > 0;
     const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
     const hasNextItem = (activeIndex >= 0 && activeIndex < displayedItems.length - 1) || canLoadMore;
+
+    const goToPrevItem = useCallback(() => {
+        if (hasPrevItem) {
+            autoFetchCountRef.current = 0;
+            setAutoFetchCount(0);
+            // Instant navigation to previous image from memory cache (no refetch)
+            setActiveKey(displayedItems[activeIndex - 1].id);
+        }
+    }, [hasPrevItem, displayedItems, activeIndex]);
+
+    const goToNextItem = useCallback(async () => {
+        if (loadingMore || loading) return;
+        autoFetchCountRef.current = 0;
+        setAutoFetchCount(0);
+        if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
+            // Instant navigation to next already-loaded image (no refetch)
+            setActiveKey(displayedItems[activeIndex + 1].id);
+        } else if (canLoadMore) {
+            // At the end of currently loaded batch: fetch next batch and activate the next image
+            await handleLoadNext(true);
+        } else {
+            toast('You have reached the last assigned image.', { icon: 'ℹ️' });
+        }
+    }, [activeIndex, displayedItems, canLoadMore, handleLoadNext, loadingMore, loading]);
+
+    // Keyboard shortcuts: Ctrl + S to save, Alt + Arrow or Arrow for Prev / Next
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                handleSave();
+                return;
+            }
+
+            // Alt + ArrowLeft / Alt + ArrowRight works anywhere (even when focused in textarea)
+            if (e.altKey && e.key === 'ArrowLeft') {
+                e.preventDefault();
+                goToPrevItem();
+                return;
+            }
+            if (e.altKey && e.key === 'ArrowRight') {
+                e.preventDefault();
+                goToNextItem();
+                return;
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleSave, goToPrevItem, goToNextItem]);
 
     // Background speculative preloading of Image N + 1 into browser cache
     useEffect(() => {
@@ -971,7 +917,7 @@ export const Annotator = () => {
     // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
     useEffect(() => {
         const sentinel = sentinelRef.current;
-        if (!sentinel || !canLoadMore || loadingMore || loading) return;
+        if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -979,8 +925,8 @@ export const Annotator = () => {
                 // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
                 if (now - lastFetchTimeRef.current < 700) return;
 
-                // 2. Cap: pause after 3 consecutive auto-loads without annotator interaction
-                if (autoFetchCountRef.current >= 3) return;
+                // 2. Cap: pause after 4 consecutive auto-loads without annotator interaction
+                if (autoFetchCountRef.current >= 4) return;
 
                 if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
                     lastFetchTimeRef.current = now;
@@ -1001,30 +947,8 @@ export const Annotator = () => {
             observer.unobserve(sentinel);
             observer.disconnect();
         };
-    }, [canLoadMore, loadingMore, loading, handleLoadNext]);
+    }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
 
-    const goToPrevItem = () => {
-        if (hasPrevItem) {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
-            // Instant navigation to previous image from memory cache (no refetch)
-            setActiveKey(displayedItems[activeIndex - 1].id);
-        }
-    };
-
-    const goToNextItem = async () => {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
-        if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
-            // Instant navigation to next already-loaded image (no refetch)
-            setActiveKey(displayedItems[activeIndex + 1].id);
-        } else if (canLoadMore) {
-            // At the end of currently loaded batch: fetch next batch and activate the next image
-            await handleLoadNext(true);
-        } else {
-            toast('You have reached the last assigned image.', { icon: 'ℹ️' });
-        }
-    };
 
     // Logout
     const handleLogout = async () => {
@@ -1043,6 +967,24 @@ export const Annotator = () => {
             {/* Topbar */}
             <header className="annotator-topbar">
                 <div className="annotator-brand">
+                    <button
+                        type="button"
+                        className="sidebar-toggle-btn"
+                        onClick={toggleSidebar}
+                        title={
+                            isSidebarCollapsed
+                                ? t('annotator.showSidebar', 'Show sidebar (Ctrl+B)')
+                                : t('annotator.hideSidebar', 'Hide sidebar (Ctrl+B)')
+                        }
+                        aria-label={
+                            isSidebarCollapsed
+                                ? t('annotator.showSidebar', 'Show sidebar (Ctrl+B)')
+                                : t('annotator.hideSidebar', 'Hide sidebar (Ctrl+B)')
+                        }
+                        aria-expanded={!isSidebarCollapsed}
+                    >
+                        {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                    </button>
                     <h1 className="annotator-title">{t('annotator.workspaceTitle')}</h1>
                 </div>
 
@@ -1134,168 +1076,37 @@ export const Annotator = () => {
             {/* Layout */}
             <div className="annotator-layout">
                 {/* Sidebar */}
-                <aside className="annotator-sidebar">
-                    <div className="sidebar-controls">
-                        <div className="sidebar-search-box">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <circle cx="11" cy="11" r="8" />
-                                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                            </svg>
-                            <input
-                                type="text"
-                                className="sidebar-search-input"
-                                placeholder={t('annotator.searchPlaceholder')}
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                            {searchQuery && (
-                                <button
-                                    type="button"
-                                    className="sidebar-search-clear"
-                                    onClick={() => setSearchQuery('')}
-                                    title={t('annotator.searchClear')}
-                                    aria-label={t('annotator.searchClear')}
-                                >
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                        <line x1="18" y1="6" x2="6" y2="18" />
-                                        <line x1="6" y1="6" x2="18" y2="18" />
-                                    </svg>
-                                </button>
-                            )}
-                        </div>
-
-                        {isOutOfRange && (
-                            <div className="search-boundary-notice" role="alert">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <circle cx="12" cy="12" r="10" />
-                                    <line x1="12" y1="8" x2="12" y2="12" />
-                                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                                </svg>
-                                <span>
-                                    {t('annotator.searchOutOfRange', {
-                                        index: searchedIndex,
-                                        ranges: assignedRanges.join(', '),
-                                    })}
-                                </span>
-                            </div>
-                        )}
-
-                        <div className="sidebar-filter-tabs">
-                            <button
-                                type="button"
-                                className={`filter-tab ${filter === 'unsaved' ? 'active' : ''}`}
-                                onClick={() => handleFilterChange('unsaved')}
-                            >
-                                {t('annotator.tabUnsaved', { count: stats.unsaved })}
-                            </button>
-                            <button
-                                type="button"
-                                className={`filter-tab ${filter === 'saved' ? 'active' : ''}`}
-                                onClick={() => handleFilterChange('saved')}
-                            >
-                                {t('annotator.tabSaved', { count: stats.completed })}
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="sidebar-info">
-                        <span>
-                            {loading
-                                ? t('common.loading')
-                                : t('annotator.imagesFound', { count: pagination.totalFiltered })}
-                        </span>
-                        <span className="text-xs opacity-75">
-                            {t('annotator.batchSize', { size: pagination.limit || 10 })}
-                        </span>
-                    </div>
-
-                    <div className="sidebar-list">
-                        {loading ? (
-                            <div className="sidebar-empty">{t('annotator.loadingInitial')}</div>
-                        ) : displayedItems.length === 0 ? (
-                            <div className="sidebar-empty">
-                                {assignedRanges.length === 0
-                                    ? t('annotator.emptyNoAssignments')
-                                    : filter === 'unsaved' && stats.unsaved === 0
-                                    ? t('annotator.allSavedPraise')
-                                    : t('annotator.emptyFilterList', { filter: filter === 'unsaved' ? t('annotator.statusPending') : t('annotator.statusCorrected') })}
-                            </div>
-                        ) : (
-                            displayedItems.map((item) => {
-                                const isActive = item.id === activeKey;
-                                return (
-                                    <div
-                                        id={`item-${item.id}`}
-                                        key={item.id}
-                                        className={`sidebar-item ${isActive ? 'active' : ''}`}
-                                        onClick={() => {
-                                            autoFetchCountRef.current = 0;
-                                            setAutoFetchCount(0);
-                                            setActiveKey(item.id);
-                                        }}
-                                    >
-                                        <img
-                                            src={item.imageUrl}
-                                            alt={`Image ${item.id}`}
-                                            className="sidebar-item-thumb"
-                                            loading="lazy"
-                                            decoding="async"
-                                            fetchPriority="low"
-                                            draggable={false}
-                                            onContextMenu={(e) => e.preventDefault()}
-                                            onError={(e) => {
-                                                handleImageError(item);
-                                                e.target.style.opacity = '0.3';
-                                            }}
-                                        />
-                                        <div className="sidebar-item-meta">
-                                            <div className="sidebar-item-top">
-                                                <span className="sidebar-item-name">
-                                                    {t('annotator.cardImageIndex', { id: item.id })}
-                                                </span>
-                                                <span className={`annotator-status-pill ${getItemStatus(item).className}`}>
-                                                    {getItemStatus(item).label}
-                                                </span>
-                                            </div>
-                                            <div className="sidebar-item-snippet">
-                                                {item.corrected_output || item.originalText || (
-                                                    <span className="opacity-40 italic">{t('annotator.noOriginalOcr') || 'No text'}</span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })
-                        )}
-
-                        {/* Sentinel element observed by IntersectionObserver for automatic infinite scroll */}
-                        {canLoadMore && (
-                            <div ref={sentinelRef} className="sidebar-scroll-sentinel">
-                                {loadingMore && (
-                                    <div className="sentinel-loading">
-                                        <span className="load-more-spinner" />
-                                        <span className="text-xs opacity-75">{t('annotator.loadingMore')}</span>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Cumulative pagination: load next 10 without disappearing earlier images */}
-                    <SidebarPagination
-                        loadedCount={displayedItems.length}
-                        totalCount={pagination.totalFiltered || 0}
-                        batchSize={10}
-                        loadingMore={loadingMore || loading}
-                        canLoadMore={canLoadMore}
-                        autoPaused={autoFetchCount >= 3}
-                        onLoadMore={() => {
-                            autoFetchCountRef.current = 0;
-                            setAutoFetchCount(0);
-                            handleLoadNext(false);
-                        }}
-                    />
-                </aside>
+                <AnnotatorSidebar
+                    isCollapsed={isSidebarCollapsed}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    isOutOfRange={isOutOfRange}
+                    searchedIndex={searchedIndex}
+                    assignedRanges={assignedRanges}
+                    filter={filter}
+                    onFilterChange={handleFilterChange}
+                    stats={stats}
+                    pagination={pagination}
+                    loading={loading}
+                    loadingMore={loadingMore}
+                    displayedItems={displayedItems}
+                    activeKey={activeKey}
+                    onSelectItem={(id) => {
+                        autoFetchCountRef.current = 0;
+                        setAutoFetchCount(0);
+                        setActiveKey(id);
+                    }}
+                    canLoadMore={canLoadMore}
+                    sentinelRef={sentinelRef}
+                    autoFetchCount={autoFetchCount}
+                    onLoadMore={() => {
+                        autoFetchCountRef.current = 0;
+                        setAutoFetchCount(0);
+                        handleLoadNext(false);
+                    }}
+                    onImageError={handleImageError}
+                    getItemStatus={getItemStatus}
+                />
 
                 {/* Main Content Workspace */}
                 <main className="annotator-main">
@@ -1328,94 +1139,54 @@ export const Annotator = () => {
                             {/* Viewer Body with Splitter */}
                             <div className="viewer-body" ref={viewerBodyRef}>
                                 {/* Left Panel: Image from Cloudflare R2 */}
-                                <div
-                                    className={`viewer-img-panel ${isDragging ? 'is-dragging' : ''}`}
-                                    ref={viewerImgPanelRef}
-                                    onMouseDown={handleMouseDownPan}
+                                <DocumentImageViewer
+                                    containerRef={viewerImgPanelRef}
+                                    imageUrl={activeItem.imageUrl}
+                                    imageAlt={`Image ${activeItem.id}`}
+                                    fallbackContent={
+                                        <div className="p-8 text-center text-xs opacity-60">
+                                            Image path: {activeItem.path}
+                                        </div>
+                                    }
+                                    fetchPriority="high"
+                                    onImageError={(e) => {
+                                        handleImageError(activeItem);
+                                        e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Refreshing…</text></svg>';
+                                    }}
+                                    zoom={zoom}
+                                    pan={pan}
+                                    isDragging={isDragging}
+                                    onMouseDownPan={handleMouseDownPan}
                                     onDoubleClick={handleCanvasDoubleClick}
-                                    onContextMenu={(e) => e.preventDefault()}
-                                >
-                                    <div className="viewer-hint-badge">
-                                        <span>{t('annotator.viewerZoomTip')}</span>
-                                        <span className="hint-dot">•</span>
-                                        <span>{t('annotator.viewerPanTip')}</span>
-                                    </div>
-
-                                    <div
-                                        className="viewer-img-viewport"
-                                        style={{
-                                            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
-                                            transformOrigin: 'center center',
-                                            transition: isDragging ? 'none' : 'transform 0.08s ease-out',
-                                        }}
-                                    >
-                                        {activeItem.imageUrl ? (
-                                            <img
-                                                src={activeItem.imageUrl}
-                                                alt={`Image ${activeItem.id}`}
-                                                className="viewer-img"
-                                                fetchPriority="high"
-                                                draggable={false}
-                                                onDragStart={(e) => e.preventDefault()}
-                                                onContextMenu={(e) => e.preventDefault()}
-                                                onError={(e) => {
-                                                    handleImageError(activeItem);
-                                                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="100%" height="100%" fill="%23e5e7eb"/><text x="50%" y="50%" fill="%236b7280" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="middle">R2 Image Preview Loading / Refreshing…</text></svg>';
-                                                }}
-                                            />
-                                        ) : (
-                                            <div className="p-8 text-center text-xs opacity-60">
-                                                Image path: {activeItem.path}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Zoom Floating Toolbar */}
-                                    <div className="viewer-zoom-toolbar" onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                            type="button"
-                                            className="zoom-btn"
-                                            onClick={handleZoomOut}
-                                            title="Zoom Out (- or Scroll Down)"
-                                        >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                <line x1="5" y1="12" x2="19" y2="12" />
-                                            </svg>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="zoom-label-btn"
-                                            onClick={handleResetZoom}
-                                            title="Reset to 100% (0)"
-                                        >
-                                            {zoom}%
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="zoom-btn"
-                                            onClick={handleZoomIn}
-                                            title="Zoom In (+ or Scroll Up)"
-                                        >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                <line x1="12" y1="5" x2="12" y2="19" />
-                                                <line x1="5" y1="12" x2="19" y2="12" />
-                                            </svg>
-                                        </button>
-                                        <span className="zoom-divider" />
-                                        <button
-                                            type="button"
-                                            className="zoom-btn fit-btn"
-                                            onClick={handleResetZoom}
-                                            title={t('annotator.btnFit')}
-                                        >
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                                                <path d="M3 3v5h5" />
-                                            </svg>
-                                            <span>{t('annotator.btnFit')}</span>
-                                        </button>
-                                    </div>
-                                </div>
+                                    onZoomIn={handleZoomIn}
+                                    onZoomOut={handleZoomOut}
+                                    onResetZoom={handleResetZoom}
+                                    hintBadge={
+                                        <div className="viewer-hint-badge">
+                                            <span>{t('annotator.viewerZoomTip')}</span>
+                                            <span className="hint-dot">•</span>
+                                            <span>{t('annotator.viewerPanTip')}</span>
+                                        </div>
+                                    }
+                                    labels={{
+                                        zoomOutTitle: 'Zoom Out (- or Scroll Down)',
+                                        zoomInTitle: 'Zoom In (+ or Scroll Up)',
+                                        resetZoomTitle: 'Reset to 100% (0)',
+                                        fitTitle: t('annotator.btnFit'),
+                                        fitLabel: t('annotator.btnFit'),
+                                    }}
+                                    classes={{
+                                        panel: 'viewer-img-panel',
+                                        dragging: 'is-dragging',
+                                        viewport: 'viewer-img-viewport',
+                                        image: 'viewer-img',
+                                        toolbar: 'viewer-zoom-toolbar',
+                                        zoomBtn: 'zoom-btn',
+                                        zoomLabelBtn: 'zoom-label-btn',
+                                        zoomDivider: 'zoom-divider',
+                                        fitBtn: 'zoom-btn fit-btn',
+                                    }}
+                                />
 
                                 {/* Resizer Handle */}
                                 <div
@@ -1424,119 +1195,26 @@ export const Annotator = () => {
                                 />
 
                                 {/* Right Panel: Transcription Editor */}
-                                <div className="viewer-text-panel" style={{ width: `${textPanelWidth}px` }}>
-                                    <div className="text-panel-header">
-                                        <span className="text-panel-title">{t('annotator.editorTitle')}</span>
-                                        <div className="font-controls">
-                                            <button
-                                                type="button"
-                                                className="btn-toggle-original"
-                                                onClick={() => setShowOriginal(!showOriginal)}
-                                                title={showOriginal ? t('annotator.hideOriginal') : t('annotator.showOriginal')}
-                                            >
-                                                {showOriginal ? t('annotator.hideOriginal') : t('annotator.showOriginal')}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="font-btn"
-                                                onClick={() => setFontSize((s) => Math.max(11, s - 1))}
-                                                title={t('annotator.decreaseFont')}
-                                            >
-                                                A-
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="font-btn"
-                                                onClick={() => setFontSize((s) => Math.min(32, s + 1))}
-                                                title={t('annotator.increaseFont')}
-                                            >
-                                                A+
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {/* In-Editor Revision Feedback Strip */}
-                                    {activeItem?.status === 'NEEDS_REVISION' && activeItem?.reviewNotes && (
-                                        <div className="annotator-revision-strip" role="status">
-                                            <div className="annotator-revision-strip-meta">
-                                                <span className="annotator-revision-pill">{t('annotator.revisionNotice', 'Needs revision')}</span>
-                                                {activeItem.reviewerName && (
-                                                    <span className="annotator-revision-author">by {activeItem.reviewerName}</span>
-                                                )}
-                                            </div>
-                                            <p className="annotator-revision-strip-content">{activeItem.reviewNotes}</p>
-                                        </div>
-                                    )}
-
-                                    {/* Optional Original OCR reference box */}
-                                    {showOriginal && (
-                                        <div className="original-ocr-box">
-                                            <div className="original-ocr-label">
-                                                <span>{t('annotator.originalOcrContent')}</span>
-                                                <button
-                                                    type="button"
-                                                    className="btn-copy-original"
-                                                    onClick={() => {
-                                                        setTranscription(originalText);
-                                                        toast.success(t('annotator.toastResetOcr'));
-                                                    }}
-                                                    title={t('annotator.resetToOriginal')}
-                                                >
-                                                    {t('annotator.resetToOriginal')}
-                                                </button>
-                                            </div>
-                                            <p>{originalText || t('annotator.noOriginalOcr')}</p>
-                                        </div>
-                                    )}
-
-                                    <StructuredEditor
-                                        value={transcription}
-                                        onChange={setTranscription}
-                                        fontSize={fontSize}
-                                        placeholder={t('annotator.editorPlaceholder')}
-                                        editorRef={textEditorRef}
-                                    />
-
-                                    <div className="text-panel-footer">
-                                        <div className="annotator-nav-group">
-                                            <button
-                                                type="button"
-                                                className="annotator-btn-nav"
-                                                disabled={!hasPrevItem}
-                                                onClick={goToPrevItem}
-                                                title={`${t('annotator.btnPrev')} (←)`}
-                                            >
-                                                <ChevronLeft size={14} />
-                                                <span>{t('annotator.btnPrev')}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="annotator-btn-nav"
-                                                disabled={!hasNextItem || loadingMore}
-                                                onClick={goToNextItem}
-                                                title={`${t('annotator.btnNext')} (→)`}
-                                            >
-                                                <span>{loadingMore ? t('common.loading') : t('annotator.btnNext')}</span>
-                                                <ChevronRight size={14} />
-                                            </button>
-                                        </div>
-
-                                        <div className="save-action-group">
-                                            {saveMessage && (
-                                                <span className="save-status-msg">{saveMessage}</span>
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="save-btn"
-                                                disabled={isSaving}
-                                                onClick={handleSave}
-                                                title={`${t('annotator.btnSave')} (Ctrl+S)`}
-                                            >
-                                                {isSaving ? t('annotator.btnSaving') : t('annotator.btnSave')}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
+                                <AnnotatorTextPanel
+                                    width={textPanelWidth}
+                                    activeItem={activeItem}
+                                    transcription={transcription}
+                                    onTranscriptionChange={setTranscription}
+                                    originalText={originalText}
+                                    showOriginal={showOriginal}
+                                    onToggleOriginal={() => setShowOriginal(!showOriginal)}
+                                    fontSize={fontSize}
+                                    onFontSizeChange={setFontSize}
+                                    editorRef={textEditorRef}
+                                    hasPrevItem={hasPrevItem}
+                                    hasNextItem={hasNextItem}
+                                    loadingMore={loadingMore}
+                                    onPrev={goToPrevItem}
+                                    onNext={goToNextItem}
+                                    isSaving={isSaving}
+                                    saveMessage={saveMessage}
+                                    onSave={handleSave}
+                                />
                             </div>
                         </div>
                     )}
@@ -1544,70 +1222,12 @@ export const Annotator = () => {
             </div>
 
             {/* Revision Feedback Dialog */}
-            {isMessageModalOpen && (
-                <div className="annotator-rev-overlay" onClick={() => setIsMessageModalOpen(false)}>
-                    <div className="annotator-rev-dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-                        <div className="annotator-rev-dialog-head">
-                            <div className="annotator-rev-dialog-title">
-                                <h3>{t('annotator.reviewMessages', 'Revision requests')}</h3>
-                                {revisionMessages.length > 0 && (
-                                    <span className="annotator-rev-count">{revisionMessages.length}</span>
-                                )}
-                            </div>
-                            <button
-                                type="button"
-                                className="annotator-rev-close"
-                                onClick={() => setIsMessageModalOpen(false)}
-                                aria-label="Close"
-                            >
-                                <X size={16} />
-                            </button>
-                        </div>
-
-                        <div className="annotator-rev-dialog-body">
-                            {revisionMessages.length === 0 ? (
-                                <div className="annotator-rev-empty-state">
-                                    <p>{t('annotator.noRevisions', 'No revisions requested. All annotations are up to date.')}</p>
-                                </div>
-                            ) : (
-                                <div className="annotator-rev-items">
-                                    {revisionMessages.map((msg) => (
-                                        <div key={msg.id || msg.imageId} className="annotator-rev-row">
-                                            <div className="annotator-rev-row-header">
-                                                <div className="annotator-rev-row-title">
-                                                    <span className="annotator-rev-index">Image #{msg.imageId}</span>
-                                                    {msg.reviewerName && (
-                                                        <span className="annotator-rev-by">by {msg.reviewerName}</span>
-                                                    )}
-                                                </div>
-                                                {msg.reviewedAt && (
-                                                    <time className="annotator-rev-date">
-                                                        {new Date(msg.reviewedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                    </time>
-                                                )}
-                                            </div>
-
-                                            {msg.reviewNotes && (
-                                                <p className="annotator-rev-note">{msg.reviewNotes}</p>
-                                            )}
-
-                                            <div className="annotator-rev-row-action">
-                                                <button
-                                                    type="button"
-                                                    className="annotator-rev-open-btn"
-                                                    onClick={() => handleJumpToRevision(msg.imageId)}
-                                                >
-                                                    {t('annotator.fixImage', { id: msg.imageId, defaultValue: 'Open image' })}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            <RevisionFeedbackModal
+                isOpen={isMessageModalOpen}
+                onClose={() => setIsMessageModalOpen(false)}
+                revisionMessages={revisionMessages}
+                onJumpToRevision={handleJumpToRevision}
+            />
         </div>
     );
 };

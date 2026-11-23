@@ -27,6 +27,10 @@
     "build": "prisma generate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
+    "db:backup": "node scripts/dbBackup.js --mode=differential --prune",
+    "db:backup:full": "node scripts/dbBackup.js --mode=full --prune",
+    "db:backup:inc": "node scripts/dbBackup.js --mode=incremental --prune",
+    "db:restore": "node scripts/dbRestore.js",
     "start": "node --dns-result-order=ipv4first server.js"
   },
   "prisma": {
