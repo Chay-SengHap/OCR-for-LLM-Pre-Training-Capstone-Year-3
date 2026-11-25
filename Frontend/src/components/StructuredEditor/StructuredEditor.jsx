@@ -13,6 +13,8 @@ import {
     tiptapHtmlToOcr,
     countMathFormulas,
     countTables,
+    hasMathMarkup,
+    hasTableMarkup,
 } from './serializer';
 import './StructuredEditor.css';
 
@@ -36,6 +38,8 @@ const StructuredEditor = ({
     // Tracks the last OCR string synchronized between React props and Tiptap
     // to prevent redundant setContent calls or cursor jumps while typing.
     const lastEmittedRef = useRef(value || '');
+
+    const tiptapEditorRef = useRef(null);
 
     const onChangeRef = useRef(onChange);
     useEffect(() => {
@@ -75,6 +79,22 @@ const StructuredEditor = ({
         editable: !readOnly,
         enableInputRules: false,
         enablePasteRules: false,
+        editorProps: {
+            handlePaste: (view, event) => {
+                const text = event.clipboardData?.getData('text/plain');
+                if (!text) return false;
+                if (!hasMathMarkup(text) && !hasTableMarkup(text)) {
+                    return false;
+                }
+                event.preventDefault();
+                const html = ocrToTiptapHtml(text);
+                tiptapEditorRef.current?.commands.insertContent(html);
+                return true;
+            },
+        },
+        onCreate: ({ editor: createdEditor }) => {
+            tiptapEditorRef.current = createdEditor;
+        },
         onUpdate: ({ editor: currentEditor }) => {
             const serialized = tiptapHtmlToOcr(currentEditor.getHTML());
             if (serialized !== lastEmittedRef.current) {
