@@ -57,7 +57,8 @@ export const escapeAttr = (str) =>
         .replace(/&/g, '&amp;')
         .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/\r?\n/g, '&#10;');
 
 /**
  * Decodes basic HTML entities back to literal characters (used when reading
@@ -203,13 +204,16 @@ export function ocrToTiptapHtml(ocrText) {
             text = text.replace(/\r?\n$/, '');
         }
 
-        const lines = text.split(/\r?\n/);
+        // Convert multi-line math blocks (e.g. $$\n\begin{array}...\n$$) into single-line
+        // <span data-type="ocr-math"> nodes BEFORE splitting plain text into <p> lines.
+        const withMathNodes = replaceMathWithNodes(text, {
+            escapePlain: true,
+            decodeEntities: false,
+        });
+
+        const lines = withMathNodes.split(/\r?\n/);
         for (const line of lines) {
-            htmlChunks.push(
-                line
-                    ? `<p>${replaceMathWithNodes(line, { escapePlain: true, decodeEntities: false })}</p>`
-                    : '<p></p>'
-            );
+            htmlChunks.push(line ? `<p>${line}</p>` : '<p></p>');
         }
     }
 
