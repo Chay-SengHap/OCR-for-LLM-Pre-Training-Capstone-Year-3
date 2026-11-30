@@ -12,29 +12,71 @@ import imageRoutes from "./routes/imageRoutes.js";
 import { authRouter } from "./routes/authRoutes.js";
 import adminRouter from "./routes/adminRoutes.js";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import { apiLimiter } from "./middleware/rateLimiter.js";
+import { verifyJwtAndActiveUser } from "./middleware/auth.js";
+
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error(
+    "FATAL: JWT_SECRET must be set and at least 32 characters long."
+  );
+}
 
 const app = express();
+app.set("trust proxy", 1); // Accurate req.ip behind Render/Railway/Vercel proxies
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
 
-// Support multiple origins: configured FRONTEND_URL (stripped of trailing slashes), localhost, and any *.vercel.app domain
+// Strict CORS allowlist: configured FRONTEND_URL, optional CORS_ALLOWED_ORIGINS,
+// optional project-specific Vercel preview prefix, and local dev origins.
 const configuredFrontend = process.env.FRONTEND_URL
   ? process.env.FRONTEND_URL.replace(/\/+$/, "")
   : null;
 
+const extraOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const isProduction = process.env.NODE_ENV === "production";
 const allowedOrigins = [
   configuredFrontend,
-  "http://localhost:5173",
-  "http://localhost:3000",
+  ...extraOrigins,
+  ...(!isProduction ? ["http://localhost:5173", "http://localhost:3000"] : []),
 ].filter(Boolean);
 
+// Derive strict preview regex from VERCEL_PREVIEW_PREFIX (e.g. "ocr-capstone")
+// or from FRONTEND_URL's subdomain prefix, never allowing arbitrary *.vercel.app sites.
+const previewPrefix = (() => {
+  if (process.env.VERCEL_PREVIEW_PREFIX) {
+    return process.env.VERCEL_PREVIEW_PREFIX.trim();
+  }
+  if (configuredFrontend) {
+    try {
+      const host = new URL(configuredFrontend).hostname;
+      if (host.endsWith(".vercel.app")) {
+        return host.slice(0, -".vercel.app".length);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return null;
+})();
+
+const escapedPrefix = previewPrefix
+  ? previewPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  : null;
+const vercelPreviewRegex = escapedPrefix
+  ? new RegExp(`^https:\\/\\/${escapedPrefix}(?:-[a-z0-9-]+)?\\.vercel\\.app$`)
+  : null;
+
 const isOriginAllowed = (origin) => {
-  if (!origin) return true; // Allow requests with no origin (curl, server-to-server, etc.)
+  if (!origin) return true; // Allow non-browser requests (curl, server-to-server, etc.)
   const cleanOrigin = origin.replace(/\/+$/, "");
-  return (
-    allowedOrigins.includes(cleanOrigin) ||
-    cleanOrigin.endsWith(".vercel.app")
-  );
+  if (allowedOrigins.includes(cleanOrigin)) return true;
+  if (vercelPreviewRegex && vercelPreviewRegex.test(cleanOrigin)) return true;
+  return false;
 };
 
 const corsOptions = {
@@ -65,17 +107,51 @@ const io = new SocketIOServer(server, {
 // Provide io instance to routes & controllers via req.app.get("io")
 app.set("io", io);
 
+// Authenticate every Socket.IO handshake using HttpOnly cookie (or auth.token)
+io.use(async (socket, next) => {
+  try {
+    const cookieHeader = socket.handshake.headers?.cookie || "";
+    const tokenCookie = cookieHeader
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith("token="));
+    const cookieToken = tokenCookie
+      ? decodeURIComponent(tokenCookie.slice("token=".length))
+      : null;
+    const token = cookieToken || socket.handshake.auth?.token;
+
+    if (!token) {
+      return next(new Error("Unauthorized"));
+    }
+
+    socket.user = await verifyJwtAndActiveUser(token);
+    return next();
+  } catch {
+    return next(new Error("Unauthorized"));
+  }
+});
+
 io.on("connection", (socket) => {
-  console.log(`[Socket.IO] Client connected: ${socket.id}`);
+  const { userId, role } = socket.user || {};
+  if (userId) socket.join(`user:${userId}`);
+  if (role) socket.join(`role:${role}`);
+  console.log(`[Socket.IO] Authenticated client connected: ${socket.id} (${role})`);
 
   socket.on("disconnect", () => {
     console.log(`[Socket.IO] Client disconnected: ${socket.id}`);
   });
 });
 
-app.use(express.json());
+app.use(
+  helmet({
+    frameguard: { action: "deny" },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+app.use(express.json({ limit: "2mb" }));
 app.use(cors(corsOptions));
 app.use(cookieParser());
+app.use("/api", apiLimiter);
 
 // Simple health‑check endpoint for cron-job.org keep-alive
 app.get("/api/ping", (req, res) => {

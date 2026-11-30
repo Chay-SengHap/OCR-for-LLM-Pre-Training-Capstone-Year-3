@@ -13,6 +13,8 @@
  *   using clean <br> tags for multi-line cell content.
  */
 
+import DOMPurify from 'dompurify';
+
 export const MATH_TOKEN_REGEX = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$(?:\\\$|[^$\n])+\$)/g;
 
 const TABLE_SPLIT_REGEX = /(<table[\s\S]*?<\/table>)/gi;
@@ -158,7 +160,15 @@ function replaceMathWithNodes(text, { escapePlain, decodeEntities }) {
  * without corrupting table structure tags or attributes.
  */
 function injectMathNodesInTableHtml(tableHtml) {
-    const segments = String(tableHtml).split(TABLE_TAG_SPLIT_REGEX);
+    const cleanTableHtml =
+        typeof window !== 'undefined'
+            ? DOMPurify.sanitize(String(tableHtml), {
+                  ALLOWED_TAGS: ['table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'br', 'span'],
+                  ALLOWED_ATTR: ['colspan', 'rowspan', 'data-type', 'data-latex', 'data-open', 'data-close'],
+                  ALLOW_DATA_ATTR: false,
+              })
+            : String(tableHtml);
+    const segments = cleanTableHtml.split(TABLE_TAG_SPLIT_REGEX);
     return segments
         .map((segment, idx) => {
             if (idx % 2 === 1) {

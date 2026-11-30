@@ -24,11 +24,11 @@ export async function login(req, res) {
       return res.status(401).json({ message: "Invalid credentials." });
     }
 
-    // 4. Sign JWT with userId and role
+    // 4. Sign JWT with userId and role (default 1d instead of 7d)
     const token = jwt.sign(
       { userId: user.id, role: user.role },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+      { expiresIn: process.env.JWT_EXPIRES_IN || "1d" }
     );
 
     const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.FRONTEND_URL);
@@ -37,12 +37,11 @@ export async function login(req, res) {
       httpOnly: true,
       secure: isProduction,
       sameSite: isProduction ? "none" : "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,              // 7 days
+      maxAge: 24 * 60 * 60 * 1000, // 1 day
     });
 
-    // 5. Return token + user info
+    // 5. Return user info only (session token stays strictly in HttpOnly cookie)
     return res.status(200).json({
-      token,
       user: {
         id: user.id,
         email: user.email,
