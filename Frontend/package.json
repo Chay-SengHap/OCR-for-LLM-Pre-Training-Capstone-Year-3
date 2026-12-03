@@ -18,7 +18,7 @@
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
-    "@zip.js/zip.js": "^2.24.0",
+    "@zip.js/zip.js": "^2.25.1",
     "axios": "^1.20.0",
     "dompurify": "^3.5.0",
     "framer-motion": "^14.8.0",
