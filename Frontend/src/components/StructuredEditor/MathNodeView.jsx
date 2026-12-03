@@ -149,6 +149,8 @@ const MathNodeView = ({ node, updateAttributes, deleteNode, selected, editor }) 
             return katex.renderToString(cleaned || '\\square', {
                 throwOnError: false,
                 displayMode: isDisplay,
+                trust: false,
+                maxExpand: 1000,
             });
         } catch {
             return cleaned || '\\square';
@@ -163,6 +165,8 @@ const MathNodeView = ({ node, updateAttributes, deleteNode, selected, editor }) 
             katex.renderToString(draftLatex, {
                 throwOnError: true,
                 displayMode: !isInlineMode,
+                trust: false,
+                maxExpand: 1000,
             });
             return null;
         } catch (err) {

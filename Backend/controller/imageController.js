@@ -1,17 +1,21 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { LRUCache } from "lru-cache";
 import { r2, bucketName } from "../config/r2.js";
 import prisma from "../config/prisma.js";
 import { getOverviewData, getAnnotatorsData } from "./adminController.js";
 
-// In-memory cache for presigned URLs (key: image path, value: { url, expiresAt })
+// Bounded LRU cache for presigned URLs (max 5,000 entries, 3.5h TTL)
 // Reuses the exact same URL string for 3.5 hours and sets ResponseCacheControl for 4h browser caching
-const presignedUrlCache = new Map();
+const presignedUrlCache = new LRUCache({
+  max: 5000,
+  ttl: 3.5 * 60 * 60 * 1000,
+});
 
 async function getStablePresignedUrl(imagePath) {
-  const cached = presignedUrlCache.get(imagePath);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.url;
+  const cachedUrl = presignedUrlCache.get(imagePath);
+  if (cachedUrl) {
+    return cachedUrl;
   }
 
   const command = new GetObjectCommand({
@@ -21,11 +25,7 @@ async function getStablePresignedUrl(imagePath) {
   });
 
   const url = await getSignedUrl(r2, command, { expiresIn: 14400 }); // 4-hour token
-  // Cache for 3.5 hours in server memory to ensure URLs are refreshed before 4h browser expiry
-  presignedUrlCache.set(imagePath, {
-    url,
-    expiresAt: Date.now() + 3.5 * 60 * 60 * 1000,
-  });
+  presignedUrlCache.set(imagePath, url);
   return url;
 }
 
@@ -346,14 +346,17 @@ export async function saveAnnotation(req, res) {
             getAnnotatorsData().catch(() => null),
           ]);
 
-          io.emit("annotation_saved", {
-            userId,
-            imageId: imgId,
-            status: status || "COMPLETED",
-            overview: freshOverview,
-            annotators: freshAnnotators,
-            timestamp: new Date(),
-          });
+          io.to("role:ADMIN")
+            .to("role:REVIEWER")
+            .to(`user:${userId}`)
+            .emit("annotation_saved", {
+              userId,
+              imageId: imgId,
+              status: status || "COMPLETED",
+              overview: freshOverview,
+              annotators: freshAnnotators,
+              timestamp: new Date(),
+            });
         }
       } catch (socketErr) {
         console.warn("Could not emit Socket.IO event in background:", socketErr.message);
@@ -767,18 +770,22 @@ export async function saveReviewDecision(req, res) {
         }
 
         const freshOverview = await getOverviewData().catch(() => null);
-        io.emit("review_decision_saved", {
-          imageId: imgId,
-          decision,
-          reviewerId: userId,
-          reviewerName,
-          targetAnnotatorId,
-          reviewedAt: new Date(),
-          notes: notes?.trim() || null,
-          overview: freshOverview,
-        });
+        const reviewTarget = io.to("role:ADMIN").to("role:REVIEWER").to(`user:${userId}`);
+        (targetAnnotatorId ? reviewTarget.to(`user:${targetAnnotatorId}`) : reviewTarget).emit(
+          "review_decision_saved",
+          {
+            imageId: imgId,
+            decision,
+            reviewerId: userId,
+            reviewerName,
+            targetAnnotatorId,
+            reviewedAt: new Date(),
+            notes: notes?.trim() || null,
+            overview: freshOverview,
+          }
+        );
         if (freshOverview) {
-          io.emit("admin_overview_updated", freshOverview);
+          io.to("role:ADMIN").emit("admin_overview_updated", freshOverview);
         }
       }
     } catch (sockErr) {

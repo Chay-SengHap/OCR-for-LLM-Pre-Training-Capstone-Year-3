@@ -1,6 +1,20 @@
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import prisma from "../config/prisma.js";
+import { invalidateUserAuthCache } from "../middleware/auth.js";
+
+/**
+ * Enforces a consistent strong password policy (>= 10 chars, upper, lower, digit/symbol).
+ */
+function validatePassword(password) {
+  if (typeof password !== "string" || password.length < 10) {
+    return "Password must be at least 10 characters long.";
+  }
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[\d\W_]/.test(password)) {
+    return "Password must include uppercase, lowercase, and at least one number or symbol.";
+  }
+  return null;
+}
 import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { r2, bucketName } from "../config/r2.js";
 
@@ -298,6 +312,11 @@ export async function createAnnotator(req, res) {
       return res.status(400).json({ message: "First name, username, email, and password are required." });
     }
 
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+
     // Check unique email/username
     const existing = await prisma.user.findFirst({
       where: {
@@ -351,8 +370,9 @@ export async function updateAnnotator(req, res) {
 
     let passwordHash = undefined;
     if (password && password.trim().length > 0) {
-      if (password.length < 8) {
-        return res.status(400).json({ message: "Password must be at least 8 characters long." });
+      const passwordError = validatePassword(password);
+      if (passwordError) {
+        return res.status(400).json({ message: passwordError });
       }
       passwordHash = await bcrypt.hash(password, 10);
     }
@@ -376,6 +396,7 @@ export async function updateAnnotator(req, res) {
       }
     });
 
+    invalidateUserAuthCache(id);
     return res.status(200).json({ message: "Annotator updated successfully.", user: updated });
   } catch (error) {
     console.error("Update annotator error:", error);
@@ -617,12 +638,14 @@ export async function createAssignment(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("assignment_created", {
-          id: assignment.id,
-          assigneeId: assignment.assigneeId,
-          startIndex: assignment.startIndex,
-          endIndex: assignment.endIndex,
-        });
+        io.to("role:ADMIN")
+          .to(`user:${assignment.assigneeId}`)
+          .emit("assignment_created", {
+            id: assignment.id,
+            assigneeId: assignment.assigneeId,
+            startIndex: assignment.startIndex,
+            endIndex: assignment.endIndex,
+          });
       }
     } catch (sockErr) {
       console.warn("Socket.io emit error on assignment creation:", sockErr.message);
@@ -753,12 +776,14 @@ export async function updateAssignment(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("assignment_updated", {
-          id: updated.id,
-          assigneeId: updated.assigneeId,
-          startIndex: updated.startIndex,
-          endIndex: updated.endIndex,
-        });
+        io.to("role:ADMIN")
+          .to(`user:${updated.assigneeId}`)
+          .emit("assignment_updated", {
+            id: updated.id,
+            assigneeId: updated.assigneeId,
+            startIndex: updated.startIndex,
+            endIndex: updated.endIndex,
+          });
       }
     } catch (sockErr) {
       console.warn("Socket.io emit error on assignment update:", sockErr.message);
@@ -790,7 +815,11 @@ export async function deleteAssignment(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("assignment_deleted", { id, assigneeId: existing?.assigneeId });
+        const target = io.to("role:ADMIN");
+        (existing?.assigneeId ? target.to(`user:${existing.assigneeId}`) : target).emit(
+          "assignment_deleted",
+          { id, assigneeId: existing?.assigneeId }
+        );
       }
     } catch (sockErr) {
       console.warn("Socket.io emit error on assignment deletion:", sockErr.message);
@@ -1146,13 +1175,17 @@ export async function createReviewAssignment(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("review_assignment_created", {
-          id: reviewAssignment.id,
-          reviewerId,
-          annotatorId,
-          startIndex: start,
-          endIndex: end,
-        });
+        io.to("role:ADMIN")
+          .to("role:REVIEWER")
+          .to(`user:${reviewerId}`)
+          .to(`user:${annotatorId}`)
+          .emit("review_assignment_created", {
+            id: reviewAssignment.id,
+            reviewerId,
+            annotatorId,
+            startIndex: start,
+            endIndex: end,
+          });
       }
     } catch (sockErr) {
       console.warn("Socket.io emit error on review creation:", sockErr.message);
@@ -1186,7 +1219,11 @@ export async function deleteReviewAssignment(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("review_assignment_deleted", { id });
+        io.to("role:ADMIN")
+          .to("role:REVIEWER")
+          .to(`user:${existing.reviewerId}`)
+          .to(`user:${existing.annotatorId}`)
+          .emit("review_assignment_deleted", { id });
       }
     } catch (sockErr) {
       console.warn("Socket emit error on review deletion:", sockErr.message);
@@ -1294,15 +1331,18 @@ export async function deleteImageRange(req, res) {
     try {
       const io = req.app.get("io");
       if (io) {
-        io.emit("images_deleted", {
-          startIndex: start,
-          endIndex: end,
-          deletedCount: deleteResult.count,
-          deletedAssignmentIds,
-          sequenceReset
-        });
+        io.to("role:ADMIN")
+          .to("role:REVIEWER")
+          .to("role:ANNOTATOR")
+          .emit("images_deleted", {
+            startIndex: start,
+            endIndex: end,
+            deletedCount: deleteResult.count,
+            deletedAssignmentIds,
+            sequenceReset
+          });
         const overview = await getOverviewData();
-        io.emit("admin_overview_updated", overview);
+        io.to("role:ADMIN").emit("admin_overview_updated", overview);
       }
     } catch (sockErr) {
       console.warn("Socket emit error on image deletion:", sockErr.message);
