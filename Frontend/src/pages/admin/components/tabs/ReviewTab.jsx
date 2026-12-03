@@ -6,7 +6,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import api from '../../../../api.js';
+import { getAnnotatorsForReview } from '../../../../services/adminService.js';
 import { socket } from '../../../../socket.js';
 import './ReviewTab.css';
 
@@ -46,8 +46,8 @@ export default function ReviewTab() {
   // Load annotators roster for review
   const fetchAnnotators = useCallback(async () => {
     try {
-      const res = await api.get('/admin/annotators/for-review');
-      const list = res.data.annotators || [];
+      const data = await getAnnotatorsForReview();
+      const list = data.annotators || [];
       setAvailableAnnotators(list);
     } catch (err) {
       console.error('Failed to load annotators roster:', err);

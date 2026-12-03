@@ -8,7 +8,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
-import api from '../../api.js';
+import {
+  getAssignedReviewImages,
+  saveReviewDecision,
+} from '../../services/reviewService.js';
+import { getAnnotatorsForReview } from '../../services/adminService.js';
 import { socket } from '../../socket.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
@@ -206,19 +210,17 @@ export default function Reviewer() {
       reqId !== latestListReqRef.current ||
       trimmedSearch !== (searchQueryRef.current || '').trim();
     try {
-      const res = await api.get('/images/reviews/assigned', {
-        params: {
-          page: targetPage,
-          limit: 10,
-          filter: targetFilter,
-          search: trimmedSearch,
-          ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
-        },
+      const data = await getAssignedReviewImages({
+        page: targetPage,
+        limit: 10,
+        filter: targetFilter,
+        search: trimmedSearch,
+        ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
       });
 
       if (isStale()) return;
 
-      if (res.data.requiresSelection) {
+      if (data.requiresSelection) {
         setItems([]);
         setActiveItem(null);
         setLoading(false);
@@ -226,13 +228,13 @@ export default function Reviewer() {
         return;
       }
 
-      if (res.data.annotator) {
-        setActiveAnnotatorInfo(res.data.annotator);
+      if (data.annotator) {
+        setActiveAnnotatorInfo(data.annotator);
       }
 
-      const fetched = res.data.items || [];
-      const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
-      const newPagination = res.data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
+      const fetched = data.items || [];
+      const newStats = data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
+      const newPagination = data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
 
       if (isSilent) {
         // Silent update: update stats, pagination, assignments, and merge list without touching active item or canvas
@@ -316,7 +318,7 @@ export default function Reviewer() {
       }
       setPagination(newPagination);
       setStats(newStats);
-      setAssignments(res.data.assignments || []);
+      setAssignments(data.assignments || []);
     } catch (err) {
       if (isStale()) return;
       console.error('Failed to load review images:', err);
@@ -387,9 +389,9 @@ export default function Reviewer() {
   useEffect(() => {
     let cancelled = false;
     if (isAdmin) {
-      api.get('/admin/annotators/for-review')
-        .then((res) => {
-          if (!cancelled) setAvailableAnnotators(res.data.annotators || []);
+      getAnnotatorsForReview()
+        .then((data) => {
+          if (!cancelled) setAvailableAnnotators(data.annotators || []);
         })
         .catch((err) => {
           console.error('Failed to load annotators for review:', err);
@@ -596,7 +598,7 @@ export default function Reviewer() {
     if (!activeItem || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await api.post('/images/reviews/decision', {
+      await saveReviewDecision({
         imageId: activeItem.id,
         decision: 'APPROVED',
         correctedContent: editedText,
@@ -675,7 +677,7 @@ export default function Reviewer() {
 
     setIsSubmitting(true);
     try {
-      await api.post('/images/reviews/decision', {
+      await saveReviewDecision({
         imageId: activeItem.id,
         decision: 'NEEDS_REVISION',
         notes: revisionNotes.trim(),

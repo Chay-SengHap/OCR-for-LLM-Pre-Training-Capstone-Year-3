@@ -2,7 +2,12 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import api from '../../api.js';
+import {
+    getAssignedImages,
+    getRevisionMessages,
+    saveAnnotation,
+} from '../../services/imageService';
+import { getMyReviewSummary } from '../../services/reviewService';
 import { socket } from '../../socket.js';
 import './Annotator.css';
 import { MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -182,18 +187,15 @@ export const Annotator = () => {
         }
 
         try {
-            const res = await api.get('/images/assigned', {
-                params: {
-                    page: targetPage,
-                    limit: 10,
-                    filter: targetFilter,
-                    search: trimmedSearch,
-                },
+            const data = await getAssignedImages({
+                page: targetPage,
+                limit: 10,
+                filter: targetFilter,
+                search: trimmedSearch,
             });
 
             if (isStale()) return [];
 
-            const data = res.data;
             const fetched = data.items || [];
 
             if (isSilent) {
@@ -388,16 +390,16 @@ export const Annotator = () => {
         loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
 
         const fetchReviewSummary = () => {
-            api.get('/images/reviews/summary')
-                .then((res) => setReviewSummary(res.data))
+            getMyReviewSummary()
+                .then((data) => setReviewSummary(data))
                 .catch(() => null);
         };
 
         const fetchRevisionMessages = () => {
-            api.get('/images/revisions')
-                .then((res) => {
-                    if (res.data?.revisions) {
-                        setRevisionMessages(res.data.revisions);
+            getRevisionMessages()
+                .then((data) => {
+                    if (data?.revisions) {
+                        setRevisionMessages(data.revisions);
                     }
                 })
                 .catch(() => null);
@@ -410,16 +412,16 @@ export const Annotator = () => {
     // Real-time socket events
     useEffect(() => {
         const fetchReviewSummary = () => {
-            api.get('/images/reviews/summary')
-                .then((res) => setReviewSummary(res.data))
+            getMyReviewSummary()
+                .then((data) => setReviewSummary(data))
                 .catch(() => null);
         };
 
         const fetchRevisionMessages = () => {
-            api.get('/images/revisions')
-                .then((res) => {
-                    if (res.data?.revisions) {
-                        setRevisionMessages(res.data.revisions);
+            getRevisionMessages()
+                .then((data) => {
+                    if (data?.revisions) {
+                        setRevisionMessages(data.revisions);
                     }
                 })
                 .catch(() => null);
@@ -649,9 +651,8 @@ export const Annotator = () => {
         setIsSaving(true);
         setSaveMessage(t('annotator.savingToDb', 'Saving to database…'));
 
-        let saveResponse = null;
         try {
-            saveResponse = await api.post('/images/save-annotation', {
+            await saveAnnotation({
                 imageId: activeItem.id,
                 correctedContent: transcription,
                 status: 'COMPLETED',
@@ -900,10 +901,12 @@ export const Annotator = () => {
     const handleImageError = useCallback(async (failedItem) => {
         if (!failedItem?.id) return;
         try {
-            const res = await api.get('/images/assigned', {
-                params: { page: 1, limit: 1, search: String(failedItem.id) },
+            const data = await getAssignedImages({
+                page: 1,
+                limit: 1,
+                search: String(failedItem.id),
             });
-            const refreshed = res.data?.items?.[0];
+            const refreshed = data?.items?.[0];
             if (refreshed?.imageUrl && refreshed.imageUrl !== failedItem.imageUrl) {
                 setItems((prev) =>
                     prev.map((it) => (it.id === failedItem.id ? { ...it, imageUrl: refreshed.imageUrl } : it))

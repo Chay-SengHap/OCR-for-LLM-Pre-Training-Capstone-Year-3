@@ -10,7 +10,22 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import api from "../../api.js";
+import {
+  getAvailableRanges,
+  getOverview,
+  getAnnotators,
+  createAnnotator,
+  updateAnnotator,
+  getAssignments,
+  createAssignment,
+  updateAssignment,
+  deleteAssignment,
+  getReviewAssignments,
+  getReviewEligible,
+  createReviewAssignment,
+  deleteReviewAssignment,
+  exportJsonl,
+} from "../../services/adminService.js";
 import { socket } from "../../socket.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -135,9 +150,9 @@ export default function Dashboard() {
   const fetchAvailableRanges = async () => {
     try {
       setIsLoadingAvailableRanges(true);
-      const res = await api.get("/admin/assignments/available-ranges", { params: { _t: Date.now() } });
-      if (res?.data) {
-        setAvailableRangeData(res.data);
+      const data = await getAvailableRanges();
+      if (data) {
+        setAvailableRangeData(data);
       }
     } catch (err) {
       console.warn("Failed to fetch available ranges:", err);
@@ -151,43 +166,43 @@ export default function Dashboard() {
     if (!silent && !overviewStats) setLoading(true);
     try {
       const ts = Date.now();
-      const [overviewRes, annotatorsRes, assignmentsRes, reviewsRes, eligibleRes] = await Promise.all([
-        api.get("/admin/overview", { params: { _t: ts } }).catch((err) => {
+      const [overviewData, annotatorsData, assignmentsData, reviewsData, eligibleData] = await Promise.all([
+        getOverview(ts).catch((err) => {
           console.error("Failed to fetch /admin/overview:", err);
           return null;
         }),
-        api.get("/admin/annotators", { params: { _t: ts } }).catch((err) => {
+        getAnnotators(ts).catch((err) => {
           console.error("Failed to fetch /admin/annotators:", err);
           return null;
         }),
-        api.get("/admin/assignments", { params: { _t: ts } }).catch((err) => {
+        getAssignments(ts).catch((err) => {
           console.error("Failed to fetch /admin/assignments:", err);
           return null;
         }),
-        api.get("/admin/reviews", { params: { _t: ts } }).catch((err) => {
+        getReviewAssignments(ts).catch((err) => {
           console.error("Failed to fetch /admin/reviews:", err);
           return null;
         }),
-        api.get("/admin/reviews/eligible", { params: { _t: ts } }).catch((err) => {
+        getReviewEligible(ts).catch((err) => {
           console.error("Failed to fetch /admin/reviews/eligible:", err);
           return null;
         }),
       ]);
 
-      if (overviewRes?.data) {
-        setOverviewStats(overviewRes.data);
+      if (overviewData) {
+        setOverviewStats(overviewData);
       }
-      if (annotatorsRes?.data?.annotators) {
-        setAnnotators(annotatorsRes.data.annotators);
+      if (annotatorsData?.annotators) {
+        setAnnotators(annotatorsData.annotators);
       }
-      if (assignmentsRes?.data?.assignments) {
-        setAssignments(assignmentsRes.data.assignments);
+      if (assignmentsData?.assignments) {
+        setAssignments(assignmentsData.assignments);
       }
-      if (reviewsRes?.data?.reviewAssignments) {
-        setReviewAssignments(reviewsRes.data.reviewAssignments);
+      if (reviewsData?.reviewAssignments) {
+        setReviewAssignments(reviewsData.reviewAssignments);
       }
-      if (eligibleRes?.data?.eligibleBatches) {
-        setEligibleBatches(eligibleRes.data.eligibleBatches);
+      if (eligibleData?.eligibleBatches) {
+        setEligibleBatches(eligibleData.eligibleBatches);
       }
     } catch (err) {
       console.error("Error fetching live database data:", err);
@@ -478,7 +493,7 @@ export default function Dashboard() {
     }
 
     try {
-      await api.post("/admin/annotators", newAnnotatorForm);
+      await createAnnotator(newAnnotatorForm);
       toast.success(`Annotator "${newAnnotatorForm.firstName}" created successfully!`);
       setIsCreateAnnotatorOpen(false);
       setNewAnnotatorForm({
@@ -500,7 +515,7 @@ export default function Dashboard() {
   const handleToggleAnnotatorStatus = async (annotator) => {
     const updatedStatus = !annotator.isActive;
     try {
-      await api.patch(`/admin/annotators/${annotator.id}`, { isActive: updatedStatus });
+      await updateAnnotator(annotator.id, { isActive: updatedStatus });
       toast.success(
         `Annotator "${annotator.name}" ${updatedStatus ? "activated" : "deactivated"}.`
       );
@@ -532,7 +547,7 @@ export default function Dashboard() {
         payload.password = selectedAnnotator.newPassword.trim();
       }
 
-      await api.patch(`/admin/annotators/${selectedAnnotator.id}`, payload);
+      await updateAnnotator(selectedAnnotator.id, payload);
       toast.success("Annotator details updated successfully.");
       setIsEditAnnotatorOpen(false);
       await fetchBackendData();
@@ -583,7 +598,7 @@ export default function Dashboard() {
     try {
       if (assignForm.assignmentId) {
         // Edit existing assignment
-        await api.patch(`/admin/assignments/${assignForm.assignmentId}`, {
+        await updateAssignment(assignForm.assignmentId, {
           assigneeId: assignForm.assigneeId,
           startIndex: s,
           endIndex: eIdx,
@@ -593,7 +608,7 @@ export default function Dashboard() {
         );
       } else {
         // Create new assignment
-        await api.post("/admin/assignments", {
+        await createAssignment({
           assigneeId: assignForm.assigneeId,
           startIndex: s,
           endIndex: eIdx,
@@ -628,7 +643,7 @@ export default function Dashboard() {
     if (!assignmentToDelete || isDeletingAssignment) return;
     try {
       setIsDeletingAssignment(true);
-      await api.delete(`/admin/assignments/${assignmentToDelete.id}`);
+      await deleteAssignment(assignmentToDelete.id);
       toast.success(`Assignment for images ${assignmentToDelete.startIndex}–${assignmentToDelete.endIndex} removed.`);
       setIsDeleteConfirmOpen(false);
       setAssignmentToDelete(null);
@@ -672,7 +687,7 @@ export default function Dashboard() {
     }
 
     try {
-      await api.post("/admin/reviews", {
+      await createReviewAssignment({
         annotatorId: reviewForm.annotatorId,
         reviewerId: reviewForm.reviewerId,
         startIndex: s,
@@ -694,7 +709,7 @@ export default function Dashboard() {
     if (!reviewToDelete || isDeletingReview) return;
     try {
       setIsDeletingReview(true);
-      await api.delete(`/admin/reviews/${reviewToDelete.id}`);
+      await deleteReviewAssignment(reviewToDelete.id);
       toast.success("Review assignment removed successfully.");
       setIsDeleteReviewOpen(false);
       setReviewToDelete(null);
@@ -712,18 +727,13 @@ export default function Dashboard() {
     if (isExportingJsonl) return;
     setIsExportingJsonl(true);
     try {
-      const params = new URLSearchParams();
-      if (exportSettings.scope) params.append("status", exportSettings.scope);
-      if (exportSettings.annotatorId && exportSettings.annotatorId !== "ALL") {
-        params.append("annotatorId", exportSettings.annotatorId);
-      }
-      params.append("deduplicate", String(exportSettings.deduplicate));
-
-      const res = await api.get(`/admin/export-jsonl?${params.toString()}`, {
-        responseType: "blob",
+      const rawBlob = await exportJsonl({
+        status: exportSettings.scope,
+        annotatorId: exportSettings.annotatorId,
+        deduplicate: exportSettings.deduplicate,
       });
 
-      const blob = new Blob([res.data], { type: "application/x-jsonlines;charset=utf-8;" });
+      const blob = new Blob([rawBlob], { type: "application/x-jsonlines;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       const timestamp = new Date().toISOString().slice(0, 10);

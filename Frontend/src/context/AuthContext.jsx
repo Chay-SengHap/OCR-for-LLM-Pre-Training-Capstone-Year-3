@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import api from '../api';
+import { getCurrentUser, logout } from '../services/authService';
 
 const AuthContext = createContext(null);
 
@@ -11,7 +11,7 @@ export const AuthProvider = ({ children }) => {
   // Authenticate session from backend via httpOnly cookie (zero localStorage)
   const checkAuth = useCallback(async () => {
     try {
-      const { data } = await api.get('/auth/me');
+      const data = await getCurrentUser();
       setUser(data.user || null);
     } catch {
       setUser(null);
@@ -32,7 +32,7 @@ export const AuthProvider = ({ children }) => {
   // Logout clears backend httpOnly cookie and wipes React in-memory state
   const logoutUser = async () => {
     try {
-      await api.post('/auth/logout');
+      await logout();
     } catch {
       // ignore
     } finally {

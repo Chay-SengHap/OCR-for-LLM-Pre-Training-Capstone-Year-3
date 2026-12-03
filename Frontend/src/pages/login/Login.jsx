@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
-import api from '../../api.js';
+import { login } from '../../services/authService';
 import { useAuth } from '../../context/AuthContext';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
@@ -119,7 +119,7 @@ const Login = () => {
 
         setBusy(true);
         try {
-            const { data } = await api.post('/auth/login', { email: currentEmail, password: currentPassword });
+            const data = await login({ email: currentEmail, password: currentPassword });
             loginUser(data.user);
             setIsReadOnly(true);
             setEmail('');
