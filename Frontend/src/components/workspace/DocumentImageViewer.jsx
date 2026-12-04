@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loader2, RotateCcw, RotateCw } from 'lucide-react';
 
 /**
@@ -24,6 +25,7 @@ export const DocumentImageViewer = ({
     labels = {},
     classes = {},
 }) => {
+    const { t } = useTranslation();
     const {
         panel = 'viewer-img-panel',
         dragging = 'is-dragging',
@@ -105,7 +107,7 @@ export const DocumentImageViewer = ({
                         }}
                     >
                         <Loader2 size={14} className="animate-spin" />
-                        <span>Loading image…</span>
+                        <span>{t('reviewer.loadingImage', 'Loading image…')}</span>
                     </div>
                 </div>
             )}
@@ -183,8 +185,8 @@ export const DocumentImageViewer = ({
                     type="button"
                     className={zoomBtn}
                     onClick={handleRotate90}
-                    title={`Rotate 90° (${rotation % 360}°)`}
-                    aria-label="Rotate image 90 degrees"
+                    title={`${t('reviewer.rotate90', 'Rotate 90°')} (${rotation % 360}°)`}
+                    aria-label={t('reviewer.rotate90', 'Rotate 90°')}
                 >
                     <RotateCw size={13} />
                 </button>

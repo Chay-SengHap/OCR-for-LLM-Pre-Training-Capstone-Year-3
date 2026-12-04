@@ -26,6 +26,7 @@ import RequestRevisionModal from './components/RequestRevisionModal.jsx';
 import { useSidebarToggle } from '../../hooks/useSidebarToggle.js';
 import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan.js';
 import { useSplitPaneResize } from '../../hooks/useSplitPaneResize.js';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.js';
 import DocumentImageViewer from '../../components/workspace/DocumentImageViewer.jsx';
 import './Reviewer.css';
 
@@ -106,12 +107,6 @@ export default function Reviewer() {
     assignmentsRef.current = assignments;
   }, [assignments]);
 
-  // Infinite scroll auto-fetch throttling and pause-cap (matching Annotator)
-  const sentinelRef = useRef(null);
-  const lastFetchTimeRef = useRef(0);
-  const autoFetchCountRef = useRef(0);
-  const [autoFetchCount, setAutoFetchCount] = useState(0);
-
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
     to_review: null,
@@ -133,6 +128,20 @@ export default function Reviewer() {
   const { isSidebarCollapsed, toggleSidebar } = useSidebarToggle({
     storageKey: 'reviewer_sidebar_collapsed',
     isBlocked: isRevisionModalOpen || isAnnotatorPickerOpen,
+  });
+
+  const handleLoadNextRef = useRef(null);
+  const triggerLoadNext = useCallback(() => {
+    handleLoadNextRef.current?.();
+  }, []);
+
+  const canLoadMore = items.length < (pagination.totalFiltered || 0);
+  const { sentinelRef, autoFetchCount, resetAutoFetch } = useInfiniteScroll({
+    enabled: !isSidebarCollapsed,
+    canLoadMore,
+    loading,
+    loadingMore,
+    onLoadMore: triggerLoadNext,
   });
 
   const {
@@ -187,8 +196,7 @@ export default function Reviewer() {
         if (isAppend) {
           setLoadingMore(true);
         } else {
-          autoFetchCountRef.current = 0;
-          setAutoFetchCount(0);
+          resetAutoFetch();
           setLoading(true);
         }
       }
@@ -355,8 +363,7 @@ export default function Reviewer() {
   const handleFilterChange = (newFilter) => {
     if (newFilter === filter) return;
 
-    autoFetchCountRef.current = 0;
-    setAutoFetchCount(0);
+    resetAutoFetch();
 
     // 1. Snapshot current tab into memory
     if (!searchQuery.trim()) {
@@ -423,8 +430,7 @@ export default function Reviewer() {
       latestListReqRef.current += 1; // invalidate any in-flight search response
       const cached = tabsCacheRef.current[filterRef.current];
       if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
         setItems(cached.items);
         setPage(cached.page || 1);
         setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
@@ -542,42 +548,9 @@ export default function Reviewer() {
     };
   }, [currentUser?.id, currentUser?.role, t]);
 
-  // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
-  const canLoadMore = items.length < (pagination.totalFiltered || 0);
-
   useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const now = Date.now();
-        // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
-        if (now - lastFetchTimeRef.current < 700) return;
-
-        // 2. Cap: pause after 4 consecutive auto-loads without reviewer interaction
-        if (autoFetchCountRef.current >= 4) return;
-
-        if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
-          lastFetchTimeRef.current = now;
-          autoFetchCountRef.current += 1;
-          setAutoFetchCount(autoFetchCountRef.current);
-          handleLoadNext();
-        }
-      },
-      {
-        root: null,
-        rootMargin: '100px',
-        threshold: 0.1,
-      }
-    );
-
-    observer.observe(sentinel);
-    return () => {
-      observer.unobserve(sentinel);
-      observer.disconnect();
-    };
-  }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
+    handleLoadNextRef.current = handleLoadNext;
+  }, [handleLoadNext]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);
@@ -586,16 +559,14 @@ export default function Reviewer() {
 
   const goToPrev = useCallback(() => {
     if (hasPrev) {
-      autoFetchCountRef.current = 0;
-      setAutoFetchCount(0);
+      resetAutoFetch();
       setActiveItem(items[currentIndex - 1]);
     }
   }, [hasPrev, items, currentIndex]);
 
   const goToNext = useCallback(async () => {
     if (loadingMore || loading) return;
-    autoFetchCountRef.current = 0;
-    setAutoFetchCount(0);
+    resetAutoFetch();
     if (currentIndex >= 0 && currentIndex < items.length - 1) {
       setActiveItem(items[currentIndex + 1]);
     } else if (canLoadMore) {
@@ -907,8 +878,7 @@ export default function Reviewer() {
           items={items}
           activeItem={activeItem}
           onSelectItem={(it) => {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             setActiveItem(it);
           }}
           pagination={pagination}
@@ -916,8 +886,7 @@ export default function Reviewer() {
           sentinelRef={sentinelRef}
           autoFetchCount={autoFetchCount}
           onLoadMore={() => {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             handleLoadNext();
           }}
           getStatusBadge={getStatusBadge}
@@ -1027,7 +996,7 @@ export default function Reviewer() {
               {loading ? (
                 <>
                   <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
-                  <h3>{t('reviewer.loadingQueue', 'Loading review queue...')}</h3>
+                  <h3>{t('reviewer.loadingAssigned', 'Loading assigned images...')}</h3>
                 </>
               ) : (
                 <>

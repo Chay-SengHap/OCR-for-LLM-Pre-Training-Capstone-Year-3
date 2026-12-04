@@ -20,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSidebarToggle } from '../../hooks/useSidebarToggle';
 import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan';
 import { useSplitPaneResize } from '../../hooks/useSplitPaneResize';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import DocumentImageViewer from '../../components/workspace/DocumentImageViewer';
 
 const getItemStatus = (item) => {
@@ -67,7 +68,6 @@ export const Annotator = () => {
     const [assignmentsData, setAssignmentsData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [autoFetchCount, setAutoFetchCount] = useState(0);
     const [reviewSummary, setReviewSummary] = useState(null);
     const [revisionMessages, setRevisionMessages] = useState([]);
     const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
@@ -116,9 +116,27 @@ export const Annotator = () => {
         minWidth: 260,
         minOtherPanelWidth: 200,
     });
-    const sentinelRef = useRef(null);
-    const lastFetchTimeRef = useRef(0);
-    const autoFetchCountRef = useRef(0);
+    const handleLoadNextRef = useRef(null);
+    const triggerLoadNext = useCallback(() => {
+        handleLoadNextRef.current?.(false);
+    }, []);
+
+    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
+    const displayedItems = useMemo(() => {
+        return items
+            .filter((item) => isItemMatchingFilter(item, filter))
+            .sort((a, b) => Number(a.id) - Number(b.id));
+    }, [items, filter]);
+
+    const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
+    const { sentinelRef, autoFetchCount, resetAutoFetch } = useInfiniteScroll({
+        enabled: !isSidebarCollapsed,
+        canLoadMore,
+        loading,
+        loadingMore,
+        onLoadMore: triggerLoadNext,
+    });
+
     const activeKeyRef = useRef(activeKey);
     const filterRef = useRef(filter);
     filterRef.current = filter;
@@ -167,8 +185,7 @@ export const Annotator = () => {
             if (isAppend) {
                 setLoadingMore(true);
             } else {
-                autoFetchCountRef.current = 0;
-                setAutoFetchCount(0);
+                resetAutoFetch();
                 setLoading(true);
             }
         }
@@ -349,8 +366,7 @@ export const Annotator = () => {
         }
 
         setFilter(newFilter);
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
 
         // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
         if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
@@ -600,13 +616,6 @@ export const Annotator = () => {
         return () => clearTimeout(handler);
     }, [searchQuery]);
 
-    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
-    const displayedItems = useMemo(() => {
-        return items
-            .filter((item) => isItemMatchingFilter(item, filter))
-            .sort((a, b) => Number(a.id) - Number(b.id));
-    }, [items, filter]);
-
     // Active item calculation (preserve current item during append fetches without falling back to #1)
     const activeItem = useMemo(() => {
         if (activeKey == null) return displayedItems[0] || null;
@@ -832,13 +841,11 @@ export const Annotator = () => {
     // Navigation buttons: zero network requests when switching previously loaded images
     const activeIndex = displayedItems.findIndex((it) => it.id === activeKey);
     const hasPrevItem = activeIndex > 0;
-    const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
     const hasNextItem = (activeIndex >= 0 && activeIndex < displayedItems.length - 1) || canLoadMore;
 
     const goToPrevItem = useCallback(() => {
         if (hasPrevItem) {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             // Instant navigation to previous image from memory cache (no refetch)
             setActiveKey(displayedItems[activeIndex - 1].id);
         }
@@ -846,8 +853,7 @@ export const Annotator = () => {
 
     const goToNextItem = useCallback(async () => {
         if (loadingMore || loading) return;
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
         if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
             // Instant navigation to next already-loaded image (no refetch)
             setActiveKey(displayedItems[activeIndex + 1].id);
@@ -917,40 +923,9 @@ export const Annotator = () => {
         }
     }, []);
 
-    // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
     useEffect(() => {
-        const sentinel = sentinelRef.current;
-        if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                const now = Date.now();
-                // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
-                if (now - lastFetchTimeRef.current < 700) return;
-
-                // 2. Cap: pause after 4 consecutive auto-loads without annotator interaction
-                if (autoFetchCountRef.current >= 4) return;
-
-                if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
-                    lastFetchTimeRef.current = now;
-                    autoFetchCountRef.current += 1;
-                    setAutoFetchCount(autoFetchCountRef.current);
-                    handleLoadNext(false);
-                }
-            },
-            {
-                root: null,
-                rootMargin: '100px',
-                threshold: 0.1,
-            }
-        );
-
-        observer.observe(sentinel);
-        return () => {
-            observer.unobserve(sentinel);
-            observer.disconnect();
-        };
-    }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
+        handleLoadNextRef.current = handleLoadNext;
+    }, [handleLoadNext]);
 
 
     // Logout
@@ -1095,16 +1070,14 @@ export const Annotator = () => {
                     displayedItems={displayedItems}
                     activeKey={activeKey}
                     onSelectItem={(id) => {
-                        autoFetchCountRef.current = 0;
-                        setAutoFetchCount(0);
+                        resetAutoFetch();
                         setActiveKey(id);
                     }}
                     canLoadMore={canLoadMore}
                     sentinelRef={sentinelRef}
                     autoFetchCount={autoFetchCount}
                     onLoadMore={() => {
-                        autoFetchCountRef.current = 0;
-                        setAutoFetchCount(0);
+                        resetAutoFetch();
                         handleLoadNext(false);
                     }}
                     onImageError={handleImageError}
@@ -1118,7 +1091,7 @@ export const Annotator = () => {
                             {loading ? (
                                 <>
                                     <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
-                                    <p>{t('annotator.loadingAssigned', 'Loading assigned images...')}</p>
+                                    <p>{t('annotator.loadingInitial', 'Loading assigned images...')}</p>
                                 </>
                             ) : (
                                 <>
