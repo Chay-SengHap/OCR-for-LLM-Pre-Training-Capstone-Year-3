@@ -183,36 +183,36 @@ export default function Reviewer() {
       return;
     }
 
-    if (!isSilent) {
-      if (isAppend) {
-        setLoadingMore(true);
-      } else {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
-        setLoading(true);
+      if (!isSilent) {
+        if (isAppend) {
+          setLoadingMore(true);
+        } else {
+          autoFetchCountRef.current = 0;
+          setAutoFetchCount(0);
+          setLoading(true);
+        }
       }
-    }
-    const trimmedSearch = (search || '').trim();
-    // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
-    if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
-      if (!isSilent && !isAppend) {
-        setItems([]);
-        setActiveItem(null);
-        setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-        setLoading(false);
-        setLoadingMore(false);
+      const trimmedSearch = (search || '').trim();
+      // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+      if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+        if (!isSilent && !isAppend) {
+          setItems([]);
+          setActiveItem(null);
+          setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+          setLoading(false);
+          setLoadingMore(false);
+        }
+        return;
       }
-      return;
-    }
-    // "Latest request wins": discard responses from older list reloads or other search strings
-    const isListReload = !isAppend && !isSilent;
-    const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
-    const isStale = () =>
-      reqId !== latestListReqRef.current ||
-      trimmedSearch !== (searchQueryRef.current || '').trim();
-    try {
-      const data = await getAssignedReviewImages({
-        page: targetPage,
+      // "Latest request wins": discard responses from older list reloads or other search strings
+      const isListReload = !isAppend && !isSilent;
+      const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+      const isStale = () =>
+        reqId !== latestListReqRef.current ||
+        trimmedSearch !== (searchQueryRef.current || '').trim();
+      try {
+        const data = await getAssignedReviewImages({
+          page: targetPage,
         limit: 10,
         filter: targetFilter,
         search: trimmedSearch,
@@ -402,7 +402,6 @@ export default function Reviewer() {
         });
 
       if (!selectedAnnotatorId) {
-        navigate('/admin', { replace: true });
         return;
       }
     }
@@ -411,7 +410,7 @@ export default function Reviewer() {
     return () => {
       cancelled = true;
     };
-  }, [selectedAnnotatorId, isAdmin, navigate]);
+  }, [selectedAnnotatorId, isAdmin]);
 
   // Search input filter (only triggers when searchQuery actually changes)
   const prevSearchQueryRef = useRef(searchQuery);
@@ -448,7 +447,17 @@ export default function Reviewer() {
   }, [searchQuery, isAdmin, selectedAnnotatorId]);
 
   const handleSelectAnnotator = (annId) => {
-    setSearchParams({ annotatorId: String(annId) });
+    if (!annId) {
+      setItems([]);
+      setActiveItem(null);
+      setActiveAnnotatorInfo(null);
+      setStats({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
+      setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+      setLoading(false);
+      setSearchParams({});
+    } else {
+      setSearchParams({ annotatorId: String(annId) });
+    }
     setIsAnnotatorPickerOpen(false);
   };
 

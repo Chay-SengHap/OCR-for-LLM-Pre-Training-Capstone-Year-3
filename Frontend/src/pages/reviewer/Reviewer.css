@@ -329,13 +329,13 @@
   justify-content: space-between;
 }
 
-.rev-item-id {
+.reviewer-container .rev-item-id {
   font-size: 12.5px;
   font-weight: 700;
   color: var(--ink);
 }
 
-.rev-status-pill {
+.reviewer-container .rev-status-pill {
   font-size: 9.5px;
   font-weight: 700;
   text-transform: uppercase;
@@ -344,31 +344,31 @@
   letter-spacing: 0.03em;
 }
 
-.rev-status-pill.approved {
+.reviewer-container .rev-status-pill.approved {
   background: var(--green-soft);
   color: var(--green);
   border: 1px solid var(--green-border);
 }
 
-.rev-status-pill.saved {
+.reviewer-container .rev-status-pill.saved {
   background: rgba(16, 185, 129, 0.12);
   color: #10b981;
   border: 1px solid rgba(16, 185, 129, 0.25);
 }
 
-.rev-status-pill.needs_revision {
+.reviewer-container .rev-status-pill.needs_revision {
   background: var(--amber-soft);
   color: var(--amber);
   border: 1px solid var(--amber-border);
 }
 
-.rev-status-pill.pending {
+.reviewer-container .rev-status-pill.pending {
   background: var(--chip);
   color: var(--muted);
   border: 1px solid var(--border);
 }
 
-.rev-item-meta {
+.reviewer-container .rev-item-meta {
   font-size: 11px;
   color: var(--ink-muted);
   display: flex;
@@ -376,7 +376,7 @@
   gap: 4px;
 }
 
-.rev-item-snippet {
+.reviewer-container .rev-item-snippet {
   font-size: 11px;
   color: var(--ink);
   opacity: 0.75;
@@ -384,6 +384,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+}
+
+.reviewer-container .btn-load-more {
+  width: 100%;
+  background: color-mix(in srgb, var(--brand) 12%, var(--card));
+  color: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+.reviewer-container .btn-load-more:hover:not(:disabled) {
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-color: var(--brand);
 }
 
 .sidebar-scroll-sentinel {
@@ -1301,10 +1314,6 @@
 
 [data-theme="dark"] .reviewer-hub-card:hover {
   box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.5);
-}
-
-.reviewer-hub-card.has-pending {
-  border-left: 4px solid var(--amber);
 }
 
 .reviewer-hub-card-header {
