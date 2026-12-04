@@ -1,4 +1,5 @@
-import { RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { RotateCcw, RotateCw } from 'lucide-react';
 
 /**
  * Shared image viewport canvas with cursor-anchored pan/zoom
@@ -35,6 +36,25 @@ export const DocumentImageViewer = ({
         fitBtn = 'zoom-btn fit-btn',
     } = classes;
 
+    const [rotation, setRotation] = useState(0);
+    const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
+
+    if (imageUrl !== prevImageUrl) {
+        setPrevImageUrl(imageUrl);
+        if (rotation !== 0) {
+            setRotation(0);
+        }
+    }
+
+    const handleRotate90 = () => {
+        setRotation((prev) => prev + 90);
+    };
+
+    const handleResetAll = () => {
+        setRotation(0);
+        onResetZoom?.();
+    };
+
     const {
         zoomOutTitle = 'Zoom Out (- or Scroll Down)',
         zoomInTitle = 'Zoom In (+ or Scroll Up)',
@@ -66,6 +86,7 @@ export const DocumentImageViewer = ({
                         src={imageUrl}
                         alt={imageAlt}
                         className={image}
+                        style={rotation !== 0 ? { transform: `rotate(${rotation}deg)`, transition: 'transform 0.15s ease-out' } : { transition: 'transform 0.15s ease-out' }}
                         fetchPriority={fetchPriority}
                         draggable={false}
                         onDragStart={(e) => e.preventDefault()}
@@ -115,8 +136,18 @@ export const DocumentImageViewer = ({
                 <span className={zoomDivider} />
                 <button
                     type="button"
+                    className={zoomBtn}
+                    onClick={handleRotate90}
+                    title={`Rotate 90° (${rotation % 360}°)`}
+                    aria-label="Rotate image 90 degrees"
+                >
+                    <RotateCw size={13} />
+                </button>
+                <span className={zoomDivider} />
+                <button
+                    type="button"
                     className={fitBtn}
-                    onClick={onResetZoom}
+                    onClick={handleResetAll}
                     title={fitTitle}
                 >
                     <RotateCcw size={13} />
