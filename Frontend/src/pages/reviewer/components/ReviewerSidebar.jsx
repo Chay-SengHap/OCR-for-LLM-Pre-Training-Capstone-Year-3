@@ -40,10 +40,6 @@ export const ReviewerSidebar = ({
         filename: it.path ? it.path.split('/').pop() : '',
         path: it.path,
         bookId: it.bookId,
-        subtitle: t('reviewer.annotatorLabel', {
-          name: it.annotatorName,
-          defaultValue: `Annotator: ${it.annotatorName}`,
-        }),
         snippet: it.correctedContent || it.originalContent || t('reviewer.noText', '(No text)'),
         raw: it,
       })),

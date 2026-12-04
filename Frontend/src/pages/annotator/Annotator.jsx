@@ -122,11 +122,18 @@ export const Annotator = () => {
         handleLoadNextRef.current?.(false);
     }, []);
 
-    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
+    // Strictly filter items for UI display; 'saved' tab is ordered newest-first by saved date
     const displayedItems = useMemo(() => {
-        return items
-            .filter((item) => isItemMatchingFilter(item, filter))
-            .sort((a, b) => Number(a.id) - Number(b.id));
+        const filtered = items.filter((item) => isItemMatchingFilter(item, filter));
+        if (filter === 'saved') {
+            return filtered.sort((a, b) => {
+                const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                if (timeB !== timeA) return timeB - timeA;
+                return Number(b.id) - Number(a.id);
+            });
+        }
+        return filtered.sort((a, b) => Number(a.id) - Number(b.id));
     }, [items, filter]);
 
     const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
@@ -782,6 +789,7 @@ export const Annotator = () => {
                 corrected_output: transcription,
                 corrected: true,
                 status: 'COMPLETED',
+                updatedAt: new Date().toISOString(),
             };
 
             const isNewlyCompleted = !activeItem.corrected && activeItem.status !== 'COMPLETED';

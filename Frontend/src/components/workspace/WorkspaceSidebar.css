@@ -137,18 +137,53 @@
   gap: 10px;
   padding: 7px 10px;
   border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
   cursor: pointer;
-  margin-bottom: 4px;
-  transition: background-color 0.12s ease;
+  margin-bottom: 5px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .ws-sidebar-item:hover {
-  background: color-mix(in srgb, var(--chip) 40%, transparent);
+  background: var(--card-subtle, var(--chip));
+  border-color: var(--muted);
 }
 
 .ws-sidebar-item.active {
+  background: color-mix(in srgb, var(--brand) 16%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+[data-theme="dark"] .ws-sidebar-item {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .ws-sidebar-item:hover {
+  background: color-mix(in srgb, var(--chip) 40%, transparent);
+  border-color: transparent;
+}
+
+[data-theme="dark"] .ws-sidebar-item.active {
   background: color-mix(in srgb, var(--brand) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ws-sidebar-item {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  :root:not([data-theme="light"]) .ws-sidebar-item:hover {
+    background: color-mix(in srgb, var(--chip) 40%, transparent);
+    border-color: transparent;
+  }
+
+  :root:not([data-theme="light"]) .ws-sidebar-item.active {
+    background: color-mix(in srgb, var(--brand) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  }
 }
 
 .ws-item-thumb {
@@ -201,18 +236,55 @@
 
 .ws-status-pill.approved,
 .ws-status-pill.saved {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.28);
 }
 
 .ws-status-pill.needs_revision {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.28);
 }
 
 .ws-status-pill.pending {
-  background: rgba(148, 163, 184, 0.15);
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  border: 1px solid rgba(100, 116, 139, 0.24);
+}
+
+[data-theme="dark"] .ws-status-pill.approved,
+[data-theme="dark"] .ws-status-pill.saved {
+  color: #34d399;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .ws-status-pill.needs_revision {
+  color: #fbbf24;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .ws-status-pill.pending {
   color: #94a3b8;
+  border-color: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ws-status-pill.approved,
+  :root:not([data-theme="light"]) .ws-status-pill.saved {
+    color: #34d399;
+    border-color: transparent;
+  }
+
+  :root:not([data-theme="light"]) .ws-status-pill.needs_revision {
+    color: #fbbf24;
+    border-color: transparent;
+  }
+
+  :root:not([data-theme="light"]) .ws-status-pill.pending {
+    color: #94a3b8;
+    border-color: transparent;
+  }
 }
 
 .ws-item-sub {
@@ -225,7 +297,7 @@
 
 .ws-item-path {
   font-size: 11px;
-  opacity: 0.6;
+  opacity: 0.78;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -236,7 +308,7 @@
 .ws-item-snippet {
   font-size: 11px;
   color: var(--ink);
-  opacity: 0.75;
+  opacity: 0.88;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -283,16 +355,28 @@
   }
 }
 
-/* Match Annotator's subtle Load More button across all workspaces */
+/* Consistent Load More button across all workspaces */
 .ws-sidebar .btn-load-more {
   width: 100%;
   background: color-mix(in srgb, var(--brand) 12%, var(--card));
+  color: #3f6212;
+  border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+[data-theme="dark"] .ws-sidebar .btn-load-more {
   color: var(--brand);
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ws-sidebar .btn-load-more {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  }
 }
 
 .ws-sidebar .btn-load-more:hover:not(:disabled) {
   background: var(--brand);
-  color: var(--brand-ink);
+  color: #18181b;
   border-color: var(--brand);
 }

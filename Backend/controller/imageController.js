@@ -155,6 +155,11 @@ export async function getAssignedImages(req, res) {
       whereCondition = { AND: [whereCondition, condition] };
     }
 
+    const orderByCondition =
+      filter === "saved"
+        ? [{ annotation: { updatedAt: "desc" } }, { id: "desc" }]
+        : { id: "asc" };
+
     // 3. Parallelize all 4 database queries via Promise.all to eliminate sequential network waterfall
     const [totalAssigned, completedCount, totalFiltered, images] = await Promise.all([
       prisma.image.count({
@@ -178,7 +183,7 @@ export async function getAssignedImages(req, res) {
             },
           },
         },
-        orderBy: { id: "asc" },
+        orderBy: orderByCondition,
         skip: (page - 1) * limit,
         take: limit,
       }),

@@ -68,9 +68,9 @@ export default function OverwriteOriginalModal({
               {step === 1
                 ? t('overwriteOriginalModal.step1Title', {
                     id: imageId,
-                    defaultValue: `Edit Original OCR Data (Image #${imageId ?? ''})`,
+                    defaultValue: `Edit Original OCR (#${imageId ?? ''})`,
                   })
-                : t('overwriteOriginalModal.step2Title', 'Confirm Overwrite Original Data')}
+                : t('overwriteOriginalModal.step2Title', 'Confirm Overwrite')}
             </h3>
             <span className={`ws-modal-step-pill ${step === 2 ? 'step-2' : 'step-1'}`}>
               {t('overwriteOriginalModal.stepIndicator', {
@@ -97,14 +97,14 @@ export default function OverwriteOriginalModal({
               <p className="ws-modal-subtitle">
                 {t(
                   'overwriteOriginalModal.step1Subtitle',
-                  'Enter the correct original OCR text to store in the database for this image.'
+                  'Update the original OCR text for this image.'
                 )}
               </p>
 
               <div className="ws-overwrite-editor-group">
                 <div className="ws-overwrite-editor-bar">
                   <span className="ws-overwrite-editor-label">
-                    {t('overwriteOriginalModal.newOriginalLabel', 'New Original OCR Text')}
+                    {t('overwriteOriginalModal.newOriginalLabel', 'New Original')}
                   </span>
                   <div className="ws-overwrite-editor-tools">
                     {editorText && editorText !== draftOriginal && (
@@ -113,7 +113,7 @@ export default function OverwriteOriginalModal({
                         className="ws-overwrite-quick-btn"
                         onClick={() => setDraftOriginal(editorText)}
                       >
-                        {t('overwriteOriginalModal.useEditorText', 'Use Current Editor Text')}
+                        {t('overwriteOriginalModal.useEditorText', 'Use Editor Text')}
                       </button>
                     )}
                     <span className="ws-modal-char-count">
@@ -140,17 +140,10 @@ export default function OverwriteOriginalModal({
             </>
           ) : (
             <>
-              <p className="ws-modal-subtitle">
-                {t(
-                  'overwriteOriginalModal.step2Subtitle',
-                  'Please verify that you really want to permanently overwrite the stored original OCR text.'
-                )}
-              </p>
-
               <div className="ws-modal-compare">
                 <div className="ws-modal-preview-card">
                   <div className="ws-modal-preview-header">
-                    <span>{t('overwriteOriginalModal.previousOriginalLabel', 'Current Stored Original')}</span>
+                    <span>{t('overwriteOriginalModal.previousOriginalLabel', 'Old Original')}</span>
                     <span className="ws-modal-char-count">
                       {t('overwriteOriginalModal.charCount', {
                         count: originalText.length,
@@ -165,7 +158,7 @@ export default function OverwriteOriginalModal({
 
                 <div className="ws-modal-preview-card is-target">
                   <div className="ws-modal-preview-header">
-                    <span>{t('overwriteOriginalModal.newOriginalLabel', 'New Original OCR Text')}</span>
+                    <span>{t('overwriteOriginalModal.newOriginalLabel', 'New Original')}</span>
                     <span className="ws-modal-char-count">
                       {t('overwriteOriginalModal.charCount', {
                         count: draftOriginal.length,
@@ -182,7 +175,7 @@ export default function OverwriteOriginalModal({
               <div className="ws-modal-warning-strip">
                 {t(
                   'overwriteOriginalModal.step2Warning',
-                  'This overwrites the source OCR text in the database for this image and cannot be undone automatically.'
+                  'This permanently overwrites the original OCR in the database.'
                 )}
               </div>
 
@@ -196,7 +189,7 @@ export default function OverwriteOriginalModal({
                 <span>
                   {t(
                     'overwriteOriginalModal.confirmCheckbox',
-                    'I understand and want to permanently overwrite the original OCR data in the database.'
+                    'Yes, overwrite the original OCR text.'
                   )}
                 </span>
               </label>
@@ -223,7 +216,7 @@ export default function OverwriteOriginalModal({
                   setStep(2);
                 }}
               >
-                {t('overwriteOriginalModal.btnContinue', 'Continue to Verify')}
+                {t('overwriteOriginalModal.btnContinue', 'Next')}
               </button>
             </>
           ) : (
@@ -257,8 +250,8 @@ export default function OverwriteOriginalModal({
                 {isSaving ? <Loader2 size={13} className="animate-spin" /> : <FileEdit size={13} />}
                 <span>
                   {isSaving
-                    ? t('overwriteOriginalModal.btnSaving', 'Overwriting...')
-                    : t('overwriteOriginalModal.btnConfirmOverwrite', 'Confirm & Overwrite')}
+                    ? t('overwriteOriginalModal.btnSaving', 'Saving...')
+                    : t('overwriteOriginalModal.btnConfirmOverwrite', 'Overwrite')}
                 </span>
               </button>
             </>

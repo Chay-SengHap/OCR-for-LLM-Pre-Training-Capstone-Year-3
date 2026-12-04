@@ -61,8 +61,8 @@ export default function ReplaceOriginalModal({
           <div className="ws-modal-head-title">
             <h3 id="replace-orig-title">
               {step === 1
-                ? t('replaceOriginalModal.step1Title', 'Replace with Original OCR?')
-                : t('replaceOriginalModal.step2Title', 'Final Verification Required')}
+                ? t('replaceOriginalModal.step1Title', 'Reset to Original?')
+                : t('replaceOriginalModal.step2Title', 'Confirm Reset')}
             </h3>
             <span className={`ws-modal-step-pill ${step === 2 ? 'step-2' : 'step-1'}`}>
               {t('replaceOriginalModal.stepIndicator', {
@@ -88,14 +88,14 @@ export default function ReplaceOriginalModal({
               <p className="ws-modal-subtitle">
                 {t(
                   'replaceOriginalModal.step1Subtitle',
-                  'This will overwrite all current text in the editor with the original machine OCR output.'
+                  'This replaces your editor text with the original OCR.'
                 )}
               </p>
 
               <div className="ws-modal-compare">
                 <div className="ws-modal-preview-card">
                   <div className="ws-modal-preview-header">
-                    <span>{t('replaceOriginalModal.currentTextLabel', 'Current Editor Text')}</span>
+                    <span>{t('replaceOriginalModal.currentTextLabel', 'Current Editor')}</span>
                     <span className="ws-modal-char-count">
                       {t('replaceOriginalModal.charCount', {
                         count: currentText.length,
@@ -110,7 +110,7 @@ export default function ReplaceOriginalModal({
 
                 <div className="ws-modal-preview-card is-target">
                   <div className="ws-modal-preview-header">
-                    <span>{t('replaceOriginalModal.originalTextLabel', 'Original Machine OCR')}</span>
+                    <span>{t('replaceOriginalModal.originalTextLabel', 'Original OCR')}</span>
                     <span className="ws-modal-char-count">
                       {t('replaceOriginalModal.charCount', {
                         count: originalText.length,
@@ -126,17 +126,10 @@ export default function ReplaceOriginalModal({
             </>
           ) : (
             <>
-              <p className="ws-modal-subtitle">
-                {t(
-                  'replaceOriginalModal.step2Subtitle',
-                  'Please confirm that you really want to replace your current text with the original OCR text.'
-                )}
-              </p>
-
               <div className="ws-modal-warning-strip">
                 {t(
                   'replaceOriginalModal.step2Warning',
-                  'Your current edits in the editor will be replaced immediately. Make sure you do not need them before confirming.'
+                  'Your current edits in the editor will be replaced.'
                 )}
               </div>
 
@@ -149,7 +142,7 @@ export default function ReplaceOriginalModal({
                 <span>
                   {t(
                     'replaceOriginalModal.confirmCheckbox',
-                    'I understand this will replace my current editor text with the original OCR text.'
+                    'Yes, replace my editor text.'
                   )}
                 </span>
               </label>
@@ -175,7 +168,7 @@ export default function ReplaceOriginalModal({
                   setStep(2);
                 }}
               >
-                {t('replaceOriginalModal.btnContinue', 'Continue to Confirm')}
+                {t('replaceOriginalModal.btnContinue', 'Next')}
               </button>
             </>
           ) : (
@@ -205,7 +198,7 @@ export default function ReplaceOriginalModal({
                 onClick={handleConfirm}
               >
                 <RotateCcw size={13} />
-                <span>{t('replaceOriginalModal.btnConfirmReplace', 'Confirm & Replace')}</span>
+                <span>{t('replaceOriginalModal.btnConfirmReplace', 'Reset')}</span>
               </button>
             </>
           )}

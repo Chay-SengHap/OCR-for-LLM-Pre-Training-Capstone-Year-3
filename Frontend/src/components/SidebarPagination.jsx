@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
 import './SidebarPagination.css';
 
 /**
@@ -51,12 +52,15 @@ export default function SidebarPagination({
               <span>{t('annotator.loadingMore', 'Loading more images…')}</span>
             </>
           ) : (
-            <span>
-              {t('annotator.loadNextBatch', {
-                count: batchSize,
-                defaultValue: `+ Load Next ${batchSize} Images`,
-              })}
-            </span>
+            <>
+              <ChevronDown size={14} />
+              <span>
+                {t('annotator.loadNextBatch', {
+                  count: batchSize,
+                  defaultValue: `Load Next ${batchSize} Images`,
+                })}
+              </span>
+            </>
           )}
         </button>
       ) : (

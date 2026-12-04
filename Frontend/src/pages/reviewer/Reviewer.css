@@ -389,13 +389,25 @@
 .reviewer-container .btn-load-more {
   width: 100%;
   background: color-mix(in srgb, var(--brand) 12%, var(--card));
+  color: #3f6212;
+  border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+[data-theme="dark"] .reviewer-container .btn-load-more {
   color: var(--brand);
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .reviewer-container .btn-load-more {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  }
 }
 
 .reviewer-container .btn-load-more:hover:not(:disabled) {
   background: var(--brand);
-  color: var(--brand-ink);
+  color: #18181b;
   border-color: var(--brand);
 }
 
@@ -810,7 +822,7 @@
 }
 
 .rev-ocr-box-header {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -818,9 +830,9 @@
 }
 
 .rev-btn-copy-original {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 8px;
   border-radius: 4px;
   border: 1px solid var(--border);
   background: var(--card);
@@ -856,7 +868,7 @@
 }
 
 .rev-ocr-box-label {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -865,7 +877,7 @@
 
 .rev-ocr-box-content {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.7;
   color: var(--ink-muted);
   white-space: pre-wrap;
@@ -1328,59 +1340,52 @@
 /* Hub Grid */
 .reviewer-hub-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
 }
 
 /* Hub Card */
 .reviewer-hub-card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 22px;
+  border-radius: 12px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   cursor: pointer;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   position: relative;
   overflow: hidden;
-  box-shadow: var(--shadow);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .reviewer-hub-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--brand);
-  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+  border-color: var(--muted);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.08);
 }
 
 [data-theme="dark"] .reviewer-hub-card:hover {
-  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.45);
 }
 
 .reviewer-hub-card-header {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .reviewer-hub-card-user {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
 
-.reviewer-hub-card-name-row {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
 .reviewer-hub-card-name {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--ink);
   overflow: hidden;
@@ -1394,63 +1399,64 @@
 }
 
 .reviewer-hub-card-range {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: monospace;
   background: var(--card-subtle);
-  border: 1px solid var(--line-subtle);
-  padding: 1px 7px;
-  border-radius: 5px;
-  width: fit-content;
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* Card Stats Pills */
-.reviewer-hub-card-stats {
-  display: flex;
-  align-items: center;
+/* Card Metric Blocks */
+.reviewer-hub-card-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.reviewer-hub-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 10px;
+.reviewer-hub-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
   border-radius: 8px;
   background: var(--card-subtle);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--line);
+}
+
+.reviewer-hub-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--muted);
 }
 
-.reviewer-hub-pill.to-review.is-active {
-  background: var(--amber-soft);
-  color: var(--amber);
-  border-color: var(--amber-border);
-}
-
-.reviewer-hub-pill-dot {
+.reviewer-hub-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--muted);
 }
 
-.reviewer-hub-pill.approved {
-  background: var(--green-soft);
-  color: var(--green);
-  border-color: var(--green-border);
+.reviewer-hub-metric.has-value .reviewer-hub-dot.pending {
+  background: var(--amber);
 }
 
-.reviewer-hub-pill.revision {
-  background: var(--err-soft);
-  color: var(--err);
+.reviewer-hub-metric.has-approved .reviewer-hub-dot.approved {
+  background: var(--green);
 }
 
-.reviewer-hub-pill-count {
+.reviewer-hub-metric-value {
+  font-size: 18px;
   font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Progress bar inside card */
@@ -1462,7 +1468,7 @@
 
 .reviewer-hub-progress-track {
   width: 100%;
-  height: 6px;
+  height: 5px;
   background: var(--line);
   border-radius: 9999px;
   overflow: hidden;
@@ -1470,7 +1476,7 @@
 
 .reviewer-hub-progress-fill {
   height: 100%;
-  background: var(--brand);
+  background: var(--green);
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
@@ -1486,38 +1492,70 @@
 /* Card CTA Button */
 .reviewer-hub-card-btn {
   width: 100%;
-  padding: 10px 16px;
-  border-radius: 11px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 6px;
-  transition: all 0.15s ease;
-  border: none;
-  margin-top: 4px;
-}
-
-.reviewer-hub-card-btn.btn-primary {
-  background: var(--brand);
-  color: var(--brand-ink, #18181B);
-}
-
-.reviewer-hub-card-btn.btn-primary:hover {
-  filter: brightness(0.93);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  border: 1px solid var(--line);
+  background: var(--card-subtle);
+  color: var(--ink);
 }
 
 .reviewer-hub-card-btn.btn-secondary {
-  background: var(--card-subtle);
-  border: 1px solid var(--line);
-  color: var(--ink);
+  justify-content: center;
+}
+
+.reviewer-hub-btn-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reviewer-hub-btn-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: #b45309;
+  border: 1px solid var(--amber-border);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .reviewer-hub-btn-count {
+  color: var(--amber);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .reviewer-hub-btn-count {
+    color: var(--amber);
+  }
+}
+
+.reviewer-hub-card:hover .reviewer-hub-card-btn.btn-primary,
+.reviewer-hub-card-btn.btn-primary:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #18181b;
+}
+
+.reviewer-hub-card:hover .reviewer-hub-btn-count,
+.reviewer-hub-card-btn.btn-primary:hover .reviewer-hub-btn-count {
+  background: rgba(24, 24, 27, 0.12);
+  border-color: rgba(24, 24, 27, 0.2);
+  color: #18181b;
 }
 
 .reviewer-hub-card-btn.btn-secondary:hover {
   border-color: var(--muted);
-  background: var(--page);
+  background: var(--chip);
 }
 
 /* Empty & Loading states */
