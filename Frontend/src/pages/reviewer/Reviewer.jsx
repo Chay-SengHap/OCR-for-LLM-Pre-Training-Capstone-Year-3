@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import {
   FileCheck,
   ArrowLeft,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -1014,9 +1015,18 @@ export default function Reviewer() {
             />
           ) : (
             <div className="reviewer-empty-workspace">
-              <FileCheck size={44} style={{ opacity: 0.3 }} />
-              <h3>{t('reviewer.noActiveImage', 'No image selected for review')}</h3>
-              <p>{t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}</p>
+              {loading ? (
+                <>
+                  <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
+                  <h3>{t('reviewer.loadingQueue', 'Loading review queue...')}</h3>
+                </>
+              ) : (
+                <>
+                  <FileCheck size={44} style={{ opacity: 0.3 }} />
+                  <h3>{t('reviewer.noActiveImage', 'No image selected for review')}</h3>
+                  <p>{t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}</p>
+                </>
+              )}
             </div>
           )}
         </main>

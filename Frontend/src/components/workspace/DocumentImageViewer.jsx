@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RotateCcw, RotateCw } from 'lucide-react';
+import { Loader2, RotateCcw, RotateCw } from 'lucide-react';
 
 /**
  * Shared image viewport canvas with cursor-anchored pan/zoom
@@ -37,10 +37,12 @@ export const DocumentImageViewer = ({
     } = classes;
 
     const [rotation, setRotation] = useState(0);
+    const [isImageLoading, setIsImageLoading] = useState(Boolean(imageUrl));
     const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
 
     if (imageUrl !== prevImageUrl) {
         setPrevImageUrl(imageUrl);
+        setIsImageLoading(Boolean(imageUrl));
         if (rotation !== 0) {
             setRotation(0);
         }
@@ -73,6 +75,41 @@ export const DocumentImageViewer = ({
         >
             {hintBadge}
 
+            {imageUrl && isImageLoading && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        pointerEvents: 'none',
+                        zIndex: 5,
+                    }}
+                >
+                    <div
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '8px 14px',
+                            borderRadius: '9999px',
+                            background: 'rgba(15, 23, 42, 0.78)',
+                            color: '#f8fafc',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                            backdropFilter: 'blur(6px)',
+                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
+                        }}
+                    >
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Loading image…</span>
+                    </div>
+                </div>
+            )}
+
             <div
                 className={viewport}
                 style={{
@@ -86,12 +123,20 @@ export const DocumentImageViewer = ({
                         src={imageUrl}
                         alt={imageAlt}
                         className={image}
-                        style={rotation !== 0 ? { transform: `rotate(${rotation}deg)`, transition: 'transform 0.15s ease-out' } : { transition: 'transform 0.15s ease-out' }}
+                        style={{
+                            transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
+                            opacity: isImageLoading ? 0.35 : 1,
+                            transition: 'transform 0.15s ease-out, opacity 0.18s ease-out',
+                        }}
                         fetchPriority={fetchPriority}
                         draggable={false}
                         onDragStart={(e) => e.preventDefault()}
                         onContextMenu={(e) => e.preventDefault()}
-                        onError={onImageError}
+                        onLoad={() => setIsImageLoading(false)}
+                        onError={(e) => {
+                            setIsImageLoading(false);
+                            onImageError?.(e);
+                        }}
                     />
                 ) : (
                     fallbackContent || (

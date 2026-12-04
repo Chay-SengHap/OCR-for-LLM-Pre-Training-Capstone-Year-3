@@ -10,7 +10,7 @@ import {
 import { getMyReviewSummary } from '../../services/reviewService';
 import { socket } from '../../socket.js';
 import './Annotator.css';
-import { MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Loader2, MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import AnnotatorSidebar from './components/AnnotatorSidebar';
@@ -1115,18 +1115,27 @@ export const Annotator = () => {
                 <main className="annotator-main">
                     {!activeItem ? (
                         <div className="annotator-placeholder">
-                            <svg className="annotator-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                <circle cx="8.5" cy="8.5" r="1.5" />
-                                <polyline points="21 15 16 10 5 21" />
-                            </svg>
-                            <p>
-                                {assignedRanges.length === 0
-                                    ? t('annotator.emptyNoAssignments')
-                                    : filter === 'unsaved' && stats.unsaved === 0
-                                    ? t('annotator.allSavedPraise')
-                                    : t('annotator.selectImagePrompt')}
-                            </p>
+                            {loading ? (
+                                <>
+                                    <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
+                                    <p>{t('annotator.loadingAssigned', 'Loading assigned images...')}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <svg className="annotator-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                        <circle cx="8.5" cy="8.5" r="1.5" />
+                                        <polyline points="21 15 16 10 5 21" />
+                                    </svg>
+                                    <p>
+                                        {assignedRanges.length === 0
+                                            ? t('annotator.emptyNoAssignments')
+                                            : filter === 'unsaved' && stats.unsaved === 0
+                                            ? t('annotator.allSavedPraise')
+                                            : t('annotator.selectImagePrompt')}
+                                    </p>
+                                </>
+                            )}
                         </div>
                     ) : (
                         <div className="annotator-viewer">
