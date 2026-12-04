@@ -16,6 +16,7 @@ import {
   getAnnotators,
   createAnnotator,
   updateAnnotator,
+  deleteAnnotator,
   getAssignments,
   createAssignment,
   updateAssignment,
@@ -103,6 +104,9 @@ export default function Dashboard() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [assignmentToDelete, setAssignmentToDelete] = useState(null);
   const [isDeletingAssignment, setIsDeletingAssignment] = useState(false);
+  const [isDeleteAnnotatorOpen, setIsDeleteAnnotatorOpen] = useState(false);
+  const [annotatorToDelete, setAnnotatorToDelete] = useState(null);
+  const [isDeletingAnnotator, setIsDeletingAnnotator] = useState(false);
 
   // Peer Review States
   const [reviewAssignments, setReviewAssignments] = useState([]);
@@ -554,6 +558,23 @@ export default function Dashboard() {
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to update annotator.";
       toast.error(msg);
+    }
+  };
+
+  // Delete Empty Annotator (0 assignments & 0 annotations)
+  const handleDeleteAnnotator = async () => {
+    if (!annotatorToDelete || isDeletingAnnotator) return;
+    try {
+      setIsDeletingAnnotator(true);
+      await deleteAnnotator(annotatorToDelete.id);
+      toast.success(`Annotator "${annotatorToDelete.name}" deleted successfully.`);
+      setIsDeleteAnnotatorOpen(false);
+      setAnnotatorToDelete(null);
+      await fetchBackendData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete annotator.");
+    } finally {
+      setIsDeletingAnnotator(false);
     }
   };
 
@@ -1416,6 +1437,20 @@ export default function Dashboard() {
                                 >
                                   {ann.isActive ? <UserCheck size={14} /> : <UserX size={14} />}
                                 </button>
+                                {(!ann.assignments || ann.assignments.length === 0) &&
+                                  (ann.completedCount || 0) === 0 &&
+                                  !reviewAssignments.some((r) => r.annotatorId === ann.id || r.reviewerId === ann.id) && (
+                                    <button
+                                      className="nd-btn-icon nd-icon-danger"
+                                      title="Delete unused annotator (0 assignments)"
+                                      onClick={() => {
+                                        setAnnotatorToDelete(ann);
+                                        setIsDeleteAnnotatorOpen(true);
+                                      }}
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
                               </div>
                             </td>
                           </tr>
@@ -2580,6 +2615,67 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* MODAL: DELETE ANNOTATOR CONFIRMATION */}
+      {isDeleteAnnotatorOpen && annotatorToDelete && (
+        <div
+          className="nd-modal-overlay"
+          onClick={() => {
+            if (!isDeletingAnnotator) {
+              setIsDeleteAnnotatorOpen(false);
+              setAnnotatorToDelete(null);
+            }
+          }}
+        >
+          <div
+            className="dialog"
+            role="alertdialog"
+            aria-labelledby="delete-ann-dialog-title"
+            aria-describedby="delete-ann-dialog-text"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="dialog__icon-wrapper" aria-hidden="true">
+              <Trash2 size={26} strokeWidth={2} />
+            </div>
+
+            <h2 className="dialog__title" id="delete-ann-dialog-title">Delete Annotator</h2>
+            <p className="dialog__text" id="delete-ann-dialog-text">
+              Are you sure you want to permanently delete {annotatorToDelete.name} (@{annotatorToDelete.username})? This account has 0 assignments and 0 annotations.
+            </p>
+
+            <div className="dialog__actions">
+              <button
+                className="btn btn--cancel"
+                type="button"
+                disabled={isDeletingAnnotator}
+                onClick={() => {
+                  if (!isDeletingAnnotator) {
+                    setIsDeleteAnnotatorOpen(false);
+                    setAnnotatorToDelete(null);
+                  }
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn--delete"
+                type="button"
+                disabled={isDeletingAnnotator}
+                onClick={handleDeleteAnnotator}
+              >
+                {isDeletingAnnotator ? (
+                  <>
+                    <Loader2 size={18} className="nd-spinner" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  "Delete"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL 5: DELETE ASSIGNMENT CONFIRMATION */}
       {isDeleteConfirmOpen && assignmentToDelete && (
         <div
@@ -2688,7 +2784,7 @@ const dualThemeStyles = `
   --tag-unique-text: #15803D;
   --avatar-bg: #E2E8F0;
   --avatar-text: #1E293B;
-  font-family: 'Outfit', 'Kantumruy Pro', 'Koh Santepheap', system-ui, -apple-system, sans-serif;
+  font-family: 'Outfit', 'Koh Santepheap', system-ui, -apple-system, sans-serif;
   color: var(--text-main);
   background: var(--bg-app);
   height: 100vh;
@@ -2705,7 +2801,7 @@ const dualThemeStyles = `
 :root[data-lang="km"] .nd-root button,
 :root[data-lang="km"] .nd-root input,
 :root[data-lang="km"] .nd-root select {
-  font-family: 'Battambang', 'Koh Santepheap', 'Kantumruy Pro', system-ui, sans-serif !important;
+  font-family: 'Battambang', 'Koh Santepheap', system-ui, sans-serif !important;
 }
 
 /* Dark Theme */

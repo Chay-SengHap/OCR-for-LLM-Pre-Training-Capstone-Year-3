@@ -405,6 +405,66 @@ export async function updateAnnotator(req, res) {
 }
 
 /**
+ * DELETE /api/admin/annotators/:id
+ * Safely deletes an annotator ONLY if they have zero assignments, review assignments, and annotations.
+ */
+export async function deleteAnnotator(req, res) {
+  try {
+    const { id } = req.params;
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        role: true,
+        _count: {
+          select: {
+            receivedAssignments: true,
+            createdAssignments: true,
+            annotations: true,
+            annotationsReviewed: true,
+            peerReviewsToConduct: true,
+            peerReviewsReceived: true,
+            peerReviewsCreated: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: "Annotator not found." });
+    }
+
+    if (user.role !== "ANNOTATOR" || user.id === req.user.userId) {
+      return res.status(403).json({ message: "Only annotator accounts can be deleted." });
+    }
+
+    const c = user._count;
+    const hasAssignments =
+      c.receivedAssignments > 0 ||
+      c.createdAssignments > 0 ||
+      c.peerReviewsToConduct > 0 ||
+      c.peerReviewsReceived > 0 ||
+      c.peerReviewsCreated > 0;
+    const hasWork = c.annotations > 0 || c.annotationsReviewed > 0;
+
+    if (hasAssignments || hasWork) {
+      return res.status(409).json({
+        message: "Cannot delete an annotator with existing assignments or annotations. Deactivate the account instead.",
+      });
+    }
+
+    await prisma.user.delete({ where: { id } });
+    invalidateUserAuthCache(id);
+
+    return res.status(200).json({ message: "Annotator deleted successfully." });
+  } catch (error) {
+    console.error("Delete annotator error:", error);
+    return res.status(500).json({ message: "Failed to delete annotator." });
+  }
+}
+
+/**
  * GET /api/admin/assignments
  * List all range assignments
  */

@@ -383,7 +383,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
 }
 
 .reviewer-container .btn-load-more {
@@ -804,7 +804,7 @@
   padding: 10px 14px;
   max-height: 130px;
   overflow-y: auto;
-  font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
   animation: fadeIn 0.18s ease-in-out;
   flex-shrink: 0;
 }
@@ -858,7 +858,7 @@
   outline: none;
   resize: vertical;
   min-height: 260px;
-  font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
   transition: border-color 0.15s ease;
 }
 
@@ -1050,7 +1050,7 @@
   outline: none;
   min-height: 100px;
   resize: vertical;
-  font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
   line-height: 1.6;
 }
 

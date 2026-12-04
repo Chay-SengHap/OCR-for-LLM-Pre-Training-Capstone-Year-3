@@ -67,6 +67,14 @@ export async function updateAnnotator(id, payload) {
 }
 
 /**
+ * Delete an annotator account (only allowed when they have 0 assignments and 0 annotations).
+ */
+export async function deleteAnnotator(id) {
+  const { data } = await api.delete(`/admin/annotators/${id}`);
+  return data;
+}
+
+/**
  * Fetch all annotation range assignments.
  */
 export async function getAssignments(ts = Date.now()) {
