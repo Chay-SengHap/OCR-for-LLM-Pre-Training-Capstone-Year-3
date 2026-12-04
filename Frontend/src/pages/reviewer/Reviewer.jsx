@@ -13,6 +13,7 @@ import {
   getAssignedReviewImages,
   saveReviewDecision,
 } from '../../services/reviewService.js';
+import { updateOriginalContent } from '../../services/imageService.js';
 import { getAnnotatorsForReview } from '../../services/adminService.js';
 import { socket } from '../../socket.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -77,6 +78,10 @@ export default function Reviewer() {
 
   // Data states
   const [items, setItems] = useState([]);
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   const [activeItem, setActiveItem] = useState(null);
   const activeItemRef = useRef(activeItem);
   useEffect(() => {
@@ -115,6 +120,10 @@ export default function Reviewer() {
 
   // Editing & decision states
   const [editedText, setEditedText] = useState('');
+  const editedTextRef = useRef(editedText);
+  useEffect(() => {
+    editedTextRef.current = editedText;
+  }, [editedText]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
@@ -499,6 +508,49 @@ export default function Reviewer() {
     }
   }, [activeItem?.id, handleResetZoom]);
 
+  const handleOverwriteOriginal = useCallback(async (newOriginalText) => {
+    if (!activeItem) return;
+    try {
+      const res = await updateOriginalContent({
+        imageId: activeItem.id,
+        content: newOriginalText,
+      });
+      const updatedContent = res.originalContent ?? newOriginalText;
+      setEditedText(updatedContent);
+      setActiveItem((prev) =>
+        prev && prev.id === activeItem.id
+          ? { ...prev, originalContent: updatedContent }
+          : prev
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === activeItem.id ? { ...it, originalContent: updatedContent } : it
+        )
+      );
+      Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+        const cached = tabsCacheRef.current[tabKey];
+        if (cached?.items) {
+          cached.items = cached.items.map((it) =>
+            it.id === activeItem.id ? { ...it, originalContent: updatedContent } : it
+          );
+        }
+      });
+      toast.success(
+        t('reviewer.toastOverwriteOriginalSuccess', {
+          id: activeItem.id,
+          defaultValue: `Original OCR data updated for Image #${activeItem.id}.`,
+        })
+      );
+    } catch (err) {
+      console.error('Error overwriting original OCR content:', err);
+      toast.error(
+        err.response?.data?.message ||
+          t('reviewer.toastOverwriteOriginalError', 'Failed to update original OCR data.')
+      );
+      throw err;
+    }
+  }, [activeItem, t]);
+
   // Real-time socket listeners for review updates
   useEffect(() => {
     const handleDecisionSaved = (data) => {
@@ -535,16 +587,68 @@ export default function Reviewer() {
       }
     };
 
+    const handleOriginalContentUpdated = (data) => {
+      if (!data?.imageId) return;
+      const imgId = data.imageId;
+      const updatedOriginal = data.originalContent ?? '';
+
+      const isCurrentActive = activeItemRef.current?.id === imgId;
+      const isInItems = itemsRef.current.some((it) => it.id === imgId);
+      const isInCaches = Object.values(tabsCacheRef.current).some((c) =>
+        c?.items?.some((it) => it.id === imgId)
+      );
+
+      if (!isInItems && !isInCaches && !isCurrentActive) return;
+
+      if (isInItems) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === imgId ? { ...it, originalContent: updatedOriginal } : it
+          )
+        );
+      }
+
+      Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+        const cached = tabsCacheRef.current[tabKey];
+        if (cached?.items) {
+          cached.items = cached.items.map((it) =>
+            it.id === imgId ? { ...it, originalContent: updatedOriginal } : it
+          );
+        }
+      });
+
+      if (isCurrentActive) {
+        const prevOriginal = activeItemRef.current?.originalContent || '';
+        setActiveItem((prev) =>
+          prev && prev.id === imgId ? { ...prev, originalContent: updatedOriginal } : prev
+        );
+        // Only sync the other user's editor if they haven't customized it away from the old original
+        if (!editedTextRef.current || editedTextRef.current === prevOriginal) {
+          setEditedText(updatedOriginal);
+        }
+        if (!data.updatedBy || !currentUser?.id || String(data.updatedBy) !== String(currentUser.id)) {
+          toast(
+            t('reviewer.toastOriginalUpdatedByOther', {
+              id: imgId,
+              defaultValue: `Original OCR text for Image #${imgId} was updated.`,
+            })
+          );
+        }
+      }
+    };
+
     socket.on('review_decision_saved', handleDecisionSaved);
     socket.on('review_assignment_created', handleAssignmentCreated);
     socket.on('review_assignment_deleted', handleAssignmentDeleted);
     socket.on('annotation_saved', handleAnnotationSaved);
+    socket.on('original_content_updated', handleOriginalContentUpdated);
 
     return () => {
       socket.off('review_decision_saved', handleDecisionSaved);
       socket.off('review_assignment_created', handleAssignmentCreated);
       socket.off('review_assignment_deleted', handleAssignmentDeleted);
       socket.off('annotation_saved', handleAnnotationSaved);
+      socket.off('original_content_updated', handleOriginalContentUpdated);
     };
   }, [currentUser?.id, currentUser?.role, t]);
 
@@ -962,6 +1066,7 @@ export default function Reviewer() {
                   onEditedTextChange={setEditedText}
                   showOriginal={showOriginal}
                   onToggleOriginal={() => setShowOriginal((prev) => !prev)}
+                  onOverwriteOriginal={handleOverwriteOriginal}
                   fontSize={fontSize}
                   onFontSizeChange={setFontSize}
                   hasPrev={hasPrev}

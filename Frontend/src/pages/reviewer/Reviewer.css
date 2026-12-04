@@ -811,6 +811,48 @@
 
 .rev-ocr-box-header {
   margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.rev-btn-copy-original {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.rev-btn-copy-original:hover:not(:disabled) {
+  background: var(--chip);
+}
+
+.rev-btn-copy-original:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rev-ocr-box-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rev-btn-overwrite-original {
+  border-color: var(--amber-border);
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.rev-btn-overwrite-original:hover:not(:disabled) {
+  background: var(--amber-soft);
+  filter: brightness(0.95);
 }
 
 .rev-ocr-box-label {

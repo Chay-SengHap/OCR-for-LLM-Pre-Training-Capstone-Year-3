@@ -1153,6 +1153,28 @@
     cursor: pointer;
 }
 
+.btn-copy-original:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.original-ocr-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-overwrite-original {
+    border-color: var(--amber-border);
+    color: var(--amber);
+    background: var(--amber-soft);
+    font-weight: 600;
+}
+
+.btn-overwrite-original:hover:not(:disabled) {
+    filter: brightness(0.95);
+}
+
 /* ── Topbar Message Button ── */
 .annotator-msg-btn {
     position: relative;

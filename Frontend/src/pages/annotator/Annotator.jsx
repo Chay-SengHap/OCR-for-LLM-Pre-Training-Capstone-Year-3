@@ -6,6 +6,7 @@ import {
     getAssignedImages,
     getRevisionMessages,
     saveAnnotation,
+    updateOriginalContent,
 } from '../../services/imageService';
 import { getMyReviewSummary } from '../../services/reviewService';
 import { socket } from '../../socket.js';
@@ -138,6 +139,14 @@ export const Annotator = () => {
     });
 
     const activeKeyRef = useRef(activeKey);
+    const transcriptionRef = useRef(transcription);
+    const originalTextRef = useRef(originalText);
+    useEffect(() => {
+        transcriptionRef.current = transcription;
+    }, [transcription]);
+    useEffect(() => {
+        originalTextRef.current = originalText;
+    }, [originalText]);
     const filterRef = useRef(filter);
     filterRef.current = filter;
     const currentUserRef = useRef(currentUser);
@@ -536,12 +545,58 @@ export const Annotator = () => {
             loadImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
         };
 
+        const handleOriginalContentUpdated = (data) => {
+            if (!data?.imageId) return;
+            const imgId = data.imageId;
+            const updatedOriginal = data.originalContent ?? '';
+
+            // Only update if this image exists in the user's loaded items or tab caches
+            const isInItems = itemsRef.current.some((it) => it.id === imgId);
+            const isInCaches = Object.values(tabsCacheRef.current).some((c) =>
+                c?.items?.some((it) => it.id === imgId)
+            );
+            const isCurrentActive = activeKeyRef.current === imgId;
+
+            if (!isInItems && !isInCaches && !isCurrentActive) return;
+
+            setItems((prev) =>
+                prev.map((it) => (it.id === imgId ? { ...it, originalText: updatedOriginal } : it))
+            );
+            Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+                const cached = tabsCacheRef.current[tabKey];
+                if (cached?.items) {
+                    cached.items = cached.items.map((it) =>
+                        it.id === imgId ? { ...it, originalText: updatedOriginal } : it
+                    );
+                }
+            });
+
+            if (isCurrentActive) {
+                const prevOriginal = originalTextRef.current;
+                setOriginalText(updatedOriginal);
+                // Only sync the other user's editor if they haven't customized it away from the old original
+                if (!transcriptionRef.current || transcriptionRef.current === prevOriginal) {
+                    setTranscription(updatedOriginal);
+                }
+                const user = currentUserRef.current;
+                if (!data.updatedBy || !user?.id || String(data.updatedBy) !== String(user.id)) {
+                    toast(
+                        t('annotator.toastOriginalUpdatedByOther', {
+                            id: imgId,
+                            defaultValue: `Original OCR text for Image #${imgId} was updated.`,
+                        })
+                    );
+                }
+            }
+        };
+
         socket.on('assignment_created', handleAssignmentCreated);
         socket.on('assignment_deleted', handleAssignmentDeleted);
         socket.on('assignment_updated', handleAssignmentUpdated);
         socket.on('review_assignment_created', fetchReviewSummary);
         socket.on('review_assignment_deleted', fetchReviewSummary);
         socket.on('review_decision_saved', handleReviewDecision);
+        socket.on('original_content_updated', handleOriginalContentUpdated);
 
         return () => {
             socket.off('assignment_created', handleAssignmentCreated);
@@ -550,6 +605,7 @@ export const Annotator = () => {
             socket.off('review_assignment_created', fetchReviewSummary);
             socket.off('review_assignment_deleted', fetchReviewSummary);
             socket.off('review_decision_saved', handleReviewDecision);
+            socket.off('original_content_updated', handleOriginalContentUpdated);
         };
     }, [t]);
 
@@ -653,6 +709,45 @@ export const Annotator = () => {
             setOriginalText('');
         }
     }, [activeKey, activeItem?.id, handleResetZoom]);
+
+    const handleOverwriteOriginal = useCallback(async (newOriginalText) => {
+        if (!activeItem) return;
+        try {
+            const res = await updateOriginalContent({
+                imageId: activeItem.id,
+                content: newOriginalText,
+            });
+            const updatedContent = res.originalContent ?? newOriginalText;
+            setOriginalText(updatedContent);
+            setTranscription(updatedContent);
+            setItems((prev) =>
+                prev.map((it) =>
+                    it.id === activeItem.id ? { ...it, originalText: updatedContent } : it
+                )
+            );
+            Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+                const cached = tabsCacheRef.current[tabKey];
+                if (cached?.items) {
+                    cached.items = cached.items.map((it) =>
+                        it.id === activeItem.id ? { ...it, originalText: updatedContent } : it
+                    );
+                }
+            });
+            toast.success(
+                t('annotator.toastOverwriteOriginalSuccess', {
+                    id: activeItem.id,
+                    defaultValue: `Original OCR data updated for Image #${activeItem.id}.`,
+                })
+            );
+        } catch (err) {
+            console.error('Error overwriting original OCR content:', err);
+            toast.error(
+                err.response?.data?.message ||
+                    t('annotator.toastOverwriteOriginalError', 'Failed to update original OCR data.')
+            );
+            throw err;
+        }
+    }, [activeItem, t]);
 
     // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
@@ -1188,6 +1283,7 @@ export const Annotator = () => {
                                     originalText={originalText}
                                     showOriginal={showOriginal}
                                     onToggleOriginal={() => setShowOriginal(!showOriginal)}
+                                    onOverwriteOriginal={handleOverwriteOriginal}
                                     fontSize={fontSize}
                                     onFontSizeChange={setFontSize}
                                     editorRef={textEditorRef}

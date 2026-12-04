@@ -198,7 +198,13 @@
     "revisionFrom": "ពិនិត្យដោយ {{name}}",
     "revisionNotice": "ត្រូវការកែប្រែឡើងវិញ",
     "hideSidebar": "លាក់របារចំហៀង (Ctrl+B)",
-    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)"
+    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)",
+    "alreadyMatchesOriginal": "អត្ថបទក្នុងប្រអប់កែសម្រួលដូចគ្នានឹងអត្ថបទ OCR ដើមរួចហើយ។",
+    "overwriteOriginal": "កែសម្រួល OCR ដើម",
+    "overwriteOriginalTip": "កែសម្រួល និងសរសេរជាន់លើអត្ថបទ OCR ដើមដែលបានរក្សាទុក",
+    "toastOverwriteOriginalSuccess": "បានធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមសម្រាប់រូបភាព #{{id}}។",
+    "toastOverwriteOriginalError": "មិនអាចធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមបានទេ។",
+    "toastOriginalUpdatedByOther": "អត្ថបទ OCR ដើមសម្រាប់រូបភាព #{{id}} ត្រូវបានធ្វើបច្ចុប្បន្នភាព។"
   },
   "reviewer": {
     "hubTitle": "មជ្ឈមណ្ឌលត្រួតពិនិត្យការកត់សម្គាល់",
@@ -303,7 +309,15 @@
     "toastFailedApprove": "មិនអាចអនុម័តរូបភាពបានទេ: {{error}}",
     "toastFailedRevision": "មិនអាចផ្ញើសំណើកែប្រែបានទេ: {{error}}",
     "hideSidebar": "លាក់របារចំហៀង (Ctrl+B)",
-    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)"
+    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)",
+    "resetToOriginal": "កំណត់ឡើងវិញតាមដើម",
+    "alreadyMatchesOriginal": "អត្ថបទក្នុងប្រអប់កែសម្រួលដូចគ្នានឹងអត្ថបទ OCR ដើមរួចហើយ។",
+    "toastResetOcr": "បានជំនួសអត្ថបទដោយខ្លឹមសារ OCR ដើម។",
+    "overwriteOriginal": "កែសម្រួល OCR ដើម",
+    "overwriteOriginalTip": "កែសម្រួល និងសរសេរជាន់លើអត្ថបទ OCR ដើមដែលបានរក្សាទុក",
+    "toastOverwriteOriginalSuccess": "បានធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមសម្រាប់រូបភាព #{{id}}។",
+    "toastOverwriteOriginalError": "មិនអាចធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមបានទេ។",
+    "toastOriginalUpdatedByOther": "អត្ថបទ OCR ដើមសម្រាប់រូបភាព #{{id}} ត្រូវបានធ្វើបច្ចុប្បន្នភាព។"
   },
   "landing": {
     "nav": {
@@ -428,5 +442,42 @@
       "aboutUs": "ទិដ្ឋភាពទូទៅ",
       "ourTeam": "ក្រុមការងារ"
     }
+  },
+  "replaceOriginalModal": {
+    "stepIndicator": "ជំហានទី {{step}} នៃ {{total}}",
+    "step1Title": "ជំនួសដោយអត្ថបទ OCR ដើមមែនទេ?",
+    "step1Subtitle": "សកម្មភាពនេះនឹងសរសេរជាន់លើអត្ថបទបច្ចុប្បន្នទាំងអស់នៅក្នុងប្រអប់កែសម្រួលដោយលទ្ធផល OCR ដើមពីម៉ាស៊ីន។",
+    "currentTextLabel": "អត្ថបទកំពុងកែសម្រួលបច្ចុប្បន្ន",
+    "originalTextLabel": "អត្ថបទ OCR ដើមពីម៉ាស៊ីន",
+    "charCount": "{{count}} តួអក្សរ",
+    "emptyText": "(ទទេ)",
+    "btnCancel": "បោះបង់",
+    "btnContinue": "បន្តទៅការបញ្ជាក់",
+    "step2Title": "ទាមទារការផ្ទៀងផ្ទាត់ចុងក្រោយ",
+    "step2Subtitle": "សូមបញ្ជាក់ថាអ្នកពិតជាចង់ជំនួសអត្ថបទបច្ចុប្បន្នរបស់អ្នកដោយអត្ថបទ OCR ដើមមែន។",
+    "step2Warning": "ការកែសម្រួលបច្ចុប្បន្នរបស់អ្នកនៅក្នុងប្រអប់កែសម្រួលនឹងត្រូវបានជំនួសភ្លាមៗ។ សូមប្រាកដថាអ្នកមិនត្រូវការវាទៀតទេមុនពេលបញ្ជាក់។",
+    "confirmCheckbox": "ខ្ញុំយល់ថា សកម្មភាពនេះនឹងជំនួសអត្ថបទកែសម្រួលបច្ចុប្បន្នរបស់ខ្ញុំដោយអត្ថបទ OCR ដើម។",
+    "btnBack": "ត្រឡប់ក្រោយ",
+    "btnConfirmReplace": "បញ្ជាក់ និងជំនួស"
+  },
+  "overwriteOriginalModal": {
+    "stepIndicator": "ជំហានទី {{step}} នៃ {{total}}",
+    "step1Title": "កែសម្រួលទិន្នន័យ OCR ដើម (រូបភាព #{{id}})",
+    "step1Subtitle": "បញ្ចូលអត្ថបទ OCR ដើមត្រឹមត្រូវដើម្បីរក្សាទុកក្នុងមូលដ្ឋានទិន្នន័យសម្រាប់រូបភាពនេះ។",
+    "newOriginalLabel": "អត្ថបទ OCR ដើមថ្មី",
+    "previousOriginalLabel": "អត្ថបទ OCR ដើមបច្ចុប្បន្ន",
+    "useEditorText": "ប្រើអត្ថបទក្នុងប្រអប់កែសម្រួលបច្ចុប្បន្ន",
+    "charCount": "{{count}} តួអក្សរ",
+    "emptyText": "(ទទេ)",
+    "textareaPlaceholder": "បិទភ្ជាប់ ឬវាយអត្ថបទ OCR ដើមថ្មី...",
+    "btnCancel": "បោះបង់",
+    "btnContinue": "បន្តទៅការផ្ទៀងផ្ទាត់",
+    "step2Title": "បញ្ជាក់ការសរសេរជាន់លើទិន្នន័យដើម",
+    "step2Subtitle": "សូមផ្ទៀងផ្ទាត់ថាអ្នកពិតជាចង់សរសេរជាន់លើអត្ថបទ OCR ដើមដែលបានរក្សាទុកជាអចិន្ត្រៃយ៍មែន។",
+    "step2Warning": "សកម្មភាពនេះនឹងសរសេរជាន់លើអត្ថបទ OCR ប្រភពក្នុងមូលដ្ឋានទិន្នន័យសម្រាប់រូបភាពនេះ ហើយមិនអាចត្រឡប់វិញដោយស្វ័យប្រវត្តិបានទេ។",
+    "confirmCheckbox": "ខ្ញុំយល់ និងចង់សរសេរជាន់លើទិន្នន័យ OCR ដើមក្នុងមូលដ្ឋានទិន្នន័យជាអចិន្ត្រៃយ៍។",
+    "btnBack": "ត្រឡប់ក្រោយ",
+    "btnSaving": "កំពុងសរសេរជាន់លើ...",
+    "btnConfirmOverwrite": "បញ្ជាក់ និងសរសេរជាន់លើ"
   }
 }

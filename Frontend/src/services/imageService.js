@@ -28,6 +28,17 @@ export async function saveAnnotation({ imageId, correctedContent, status = 'COMP
 }
 
 /**
+ * Overwrite stored original OCR text for an image.
+ */
+export async function updateOriginalContent({ imageId, content }) {
+  const { data } = await api.put('/images/original-content', {
+    imageId,
+    content,
+  });
+  return data;
+}
+
+/**
  * Fetch unresolved revision feedback messages for the authenticated annotator.
  */
 export async function getRevisionMessages() {

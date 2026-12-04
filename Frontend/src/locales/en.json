@@ -198,7 +198,13 @@
     "revisionFrom": "Reviewed by {{name}}",
     "revisionNotice": "Needs revision",
     "hideSidebar": "Hide sidebar (Ctrl+B)",
-    "showSidebar": "Show sidebar (Ctrl+B)"
+    "showSidebar": "Show sidebar (Ctrl+B)",
+    "alreadyMatchesOriginal": "Editor text already matches the original OCR text.",
+    "overwriteOriginal": "Overwrite Original",
+    "overwriteOriginalTip": "Edit & overwrite the stored original OCR text",
+    "toastOverwriteOriginalSuccess": "Original OCR data updated for Image #{{id}}.",
+    "toastOverwriteOriginalError": "Failed to update original OCR data.",
+    "toastOriginalUpdatedByOther": "Original OCR text for Image #{{id}} was updated."
   },
   "reviewer": {
     "hubTitle": "Annotation Review Hub",
@@ -303,7 +309,15 @@
     "toastFailedApprove": "Failed to approve image: {{error}}",
     "toastFailedRevision": "Failed to submit revision request: {{error}}",
     "hideSidebar": "Hide sidebar (Ctrl+B)",
-    "showSidebar": "Show sidebar (Ctrl+B)"
+    "showSidebar": "Show sidebar (Ctrl+B)",
+    "resetToOriginal": "Reset to Original",
+    "alreadyMatchesOriginal": "Editor text already matches the original OCR text.",
+    "toastResetOcr": "Replaced text with original OCR content.",
+    "overwriteOriginal": "Overwrite Original",
+    "overwriteOriginalTip": "Edit & overwrite the stored original OCR text",
+    "toastOverwriteOriginalSuccess": "Original OCR data updated for Image #{{id}}.",
+    "toastOverwriteOriginalError": "Failed to update original OCR data.",
+    "toastOriginalUpdatedByOther": "Original OCR text for Image #{{id}} was updated."
   },
   "landing": {
     "nav": {
@@ -428,5 +442,42 @@
       "aboutUs": "Overview",
       "ourTeam": "Our Team"
     }
+  },
+  "replaceOriginalModal": {
+    "stepIndicator": "Step {{step}} of {{total}}",
+    "step1Title": "Replace with Original OCR?",
+    "step1Subtitle": "This will overwrite all current text in the editor with the original machine OCR output.",
+    "currentTextLabel": "Current Editor Text",
+    "originalTextLabel": "Original Machine OCR",
+    "charCount": "{{count}} chars",
+    "emptyText": "(Empty)",
+    "btnCancel": "Cancel",
+    "btnContinue": "Continue to Confirm",
+    "step2Title": "Final Verification Required",
+    "step2Subtitle": "Please confirm that you really want to replace your current text with the original OCR text.",
+    "step2Warning": "Your current edits in the editor will be replaced immediately. Make sure you do not need them before confirming.",
+    "confirmCheckbox": "I understand this will replace my current editor text with the original OCR text.",
+    "btnBack": "Back",
+    "btnConfirmReplace": "Confirm & Replace"
+  },
+  "overwriteOriginalModal": {
+    "stepIndicator": "Step {{step}} of {{total}}",
+    "step1Title": "Edit Original OCR Data (Image #{{id}})",
+    "step1Subtitle": "Enter the correct original OCR text to store in the database for this image.",
+    "newOriginalLabel": "New Original OCR Text",
+    "previousOriginalLabel": "Current Stored Original",
+    "useEditorText": "Use Current Editor Text",
+    "charCount": "{{count}} chars",
+    "emptyText": "(Empty)",
+    "textareaPlaceholder": "Paste or type the replacement original OCR text...",
+    "btnCancel": "Cancel",
+    "btnContinue": "Continue to Verify",
+    "step2Title": "Confirm Overwrite Original Data",
+    "step2Subtitle": "Please verify that you really want to permanently overwrite the stored original OCR text.",
+    "step2Warning": "This overwrites the source OCR text in the database for this image and cannot be undone automatically.",
+    "confirmCheckbox": "I understand and want to permanently overwrite the original OCR data in the database.",
+    "btnBack": "Back",
+    "btnSaving": "Overwriting...",
+    "btnConfirmOverwrite": "Confirm & Overwrite"
   }
 }
