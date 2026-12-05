@@ -9,6 +9,8 @@ import http from "http";
 import { Server as SocketIOServer } from "socket.io";
 import cors from "cors";
 import imageRoutes from "./routes/imageRoutes.js";
+import prisma from "./config/prisma.js";
+import { startBackupScheduler } from "./utils/backupScheduler.js";
 import { authRouter } from "./routes/authRoutes.js";
 import adminRouter from "./routes/adminRoutes.js";
 import cookieParser from "cookie-parser";
@@ -154,7 +156,16 @@ app.use(cookieParser());
 app.use("/api", apiLimiter);
 
 // Simple health‑check endpoint for cron-job.org keep-alive
-app.get("/api/ping", (req, res) => {
+// Pass ?db=1 to also run a lightweight SELECT 1 query so Supabase stays awake
+app.get("/api/ping", async (req, res) => {
+  if (req.query.db === "1") {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return res.json({ pong: true, db: "awake" });
+    } catch (err) {
+      return res.status(503).json({ pong: true, db: "error", message: err.message });
+    }
+  }
   res.json({ pong: true });
 });
 
@@ -178,6 +189,7 @@ app.use((err, req, res, next) => {
 
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT} (with Socket.IO enabled)`);
+  startBackupScheduler();
 });
 
 export default app;
