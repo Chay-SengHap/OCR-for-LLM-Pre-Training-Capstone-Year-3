@@ -1,4 +1,6 @@
-import { RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Loader2, RotateCcw, RotateCw } from 'lucide-react';
 
 /**
  * Shared image viewport canvas with cursor-anchored pan/zoom
@@ -23,6 +25,7 @@ export const DocumentImageViewer = ({
     labels = {},
     classes = {},
 }) => {
+    const { t } = useTranslation();
     const {
         panel = 'viewer-img-panel',
         dragging = 'is-dragging',
@@ -34,6 +37,27 @@ export const DocumentImageViewer = ({
         zoomDivider = 'zoom-divider',
         fitBtn = 'zoom-btn fit-btn',
     } = classes;
+
+    const [rotation, setRotation] = useState(0);
+    const [isImageLoading, setIsImageLoading] = useState(Boolean(imageUrl));
+    const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
+
+    if (imageUrl !== prevImageUrl) {
+        setPrevImageUrl(imageUrl);
+        setIsImageLoading(Boolean(imageUrl));
+        if (rotation !== 0) {
+            setRotation(0);
+        }
+    }
+
+    const handleRotate90 = () => {
+        setRotation((prev) => prev + 90);
+    };
+
+    const handleResetAll = () => {
+        setRotation(0);
+        onResetZoom?.();
+    };
 
     const {
         zoomOutTitle = 'Zoom Out (- or Scroll Down)',
@@ -53,6 +77,41 @@ export const DocumentImageViewer = ({
         >
             {hintBadge}
 
+            {imageUrl && isImageLoading && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        pointerEvents: 'none',
+                        zIndex: 5,
+                    }}
+                >
+                    <div
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '8px 14px',
+                            borderRadius: '9999px',
+                            background: 'rgba(15, 23, 42, 0.78)',
+                            color: '#f8fafc',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                            backdropFilter: 'blur(6px)',
+                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
+                        }}
+                    >
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>{t('reviewer.loadingImage', 'Loading image…')}</span>
+                    </div>
+                </div>
+            )}
+
             <div
                 className={viewport}
                 style={{
@@ -66,11 +125,20 @@ export const DocumentImageViewer = ({
                         src={imageUrl}
                         alt={imageAlt}
                         className={image}
+                        style={{
+                            transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
+                            opacity: isImageLoading ? 0.35 : 1,
+                            transition: 'transform 0.15s ease-out, opacity 0.18s ease-out',
+                        }}
                         fetchPriority={fetchPriority}
                         draggable={false}
                         onDragStart={(e) => e.preventDefault()}
                         onContextMenu={(e) => e.preventDefault()}
-                        onError={onImageError}
+                        onLoad={() => setIsImageLoading(false)}
+                        onError={(e) => {
+                            setIsImageLoading(false);
+                            onImageError?.(e);
+                        }}
                     />
                 ) : (
                     fallbackContent || (
@@ -115,8 +183,18 @@ export const DocumentImageViewer = ({
                 <span className={zoomDivider} />
                 <button
                     type="button"
+                    className={zoomBtn}
+                    onClick={handleRotate90}
+                    title={`${t('reviewer.rotate90', 'Rotate 90°')} (${rotation % 360}°)`}
+                    aria-label={t('reviewer.rotate90', 'Rotate 90°')}
+                >
+                    <RotateCw size={13} />
+                </button>
+                <span className={zoomDivider} />
+                <button
+                    type="button"
                     className={fitBtn}
-                    onClick={onResetZoom}
+                    onClick={handleResetAll}
                     title={fitTitle}
                 >
                     <RotateCcw size={13} />

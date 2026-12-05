@@ -6,6 +6,7 @@ import {
   getAnnotatorsForReview,
   createAnnotator,
   updateAnnotator,
+  deleteAnnotator,
   getAssignments,
   getAvailableRanges,
   createAssignment,
@@ -34,6 +35,7 @@ adminRouter.get("/annotators/for-review", getAnnotatorsForReview);
 adminRouter.get("/annotators", getAnnotators);
 adminRouter.post("/annotators", createAnnotator);
 adminRouter.patch("/annotators/:id", updateAnnotator);
+adminRouter.delete("/annotators/:id", deleteAnnotator);
 
 adminRouter.get("/assignments/available-ranges", getAvailableRanges);
 adminRouter.get("/assignments", getAssignments);

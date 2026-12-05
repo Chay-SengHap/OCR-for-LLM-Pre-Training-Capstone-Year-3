@@ -5,10 +5,16 @@ import toast from 'react-hot-toast';
 import {
   FileCheck,
   ArrowLeft,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
-import api from '../../api.js';
+import {
+  getAssignedReviewImages,
+  saveReviewDecision,
+} from '../../services/reviewService.js';
+import { updateOriginalContent } from '../../services/imageService.js';
+import { getAnnotatorsForReview } from '../../services/adminService.js';
 import { socket } from '../../socket.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
@@ -21,6 +27,7 @@ import RequestRevisionModal from './components/RequestRevisionModal.jsx';
 import { useSidebarToggle } from '../../hooks/useSidebarToggle.js';
 import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan.js';
 import { useSplitPaneResize } from '../../hooks/useSplitPaneResize.js';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.js';
 import DocumentImageViewer from '../../components/workspace/DocumentImageViewer.jsx';
 import './Reviewer.css';
 
@@ -71,6 +78,10 @@ export default function Reviewer() {
 
   // Data states
   const [items, setItems] = useState([]);
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   const [activeItem, setActiveItem] = useState(null);
   const activeItemRef = useRef(activeItem);
   useEffect(() => {
@@ -101,12 +112,6 @@ export default function Reviewer() {
     assignmentsRef.current = assignments;
   }, [assignments]);
 
-  // Infinite scroll auto-fetch throttling and pause-cap (matching Annotator)
-  const sentinelRef = useRef(null);
-  const lastFetchTimeRef = useRef(0);
-  const autoFetchCountRef = useRef(0);
-  const [autoFetchCount, setAutoFetchCount] = useState(0);
-
   // In-memory tab caching to eliminate redundant backend/R2 requests when switching tabs
   const tabsCacheRef = useRef({
     to_review: null,
@@ -115,6 +120,10 @@ export default function Reviewer() {
 
   // Editing & decision states
   const [editedText, setEditedText] = useState('');
+  const editedTextRef = useRef(editedText);
+  useEffect(() => {
+    editedTextRef.current = editedText;
+  }, [editedText]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
@@ -128,6 +137,20 @@ export default function Reviewer() {
   const { isSidebarCollapsed, toggleSidebar } = useSidebarToggle({
     storageKey: 'reviewer_sidebar_collapsed',
     isBlocked: isRevisionModalOpen || isAnnotatorPickerOpen,
+  });
+
+  const handleLoadNextRef = useRef(null);
+  const triggerLoadNext = useCallback(() => {
+    handleLoadNextRef.current?.();
+  }, []);
+
+  const canLoadMore = items.length < (pagination.totalFiltered || 0);
+  const { sentinelRef, autoFetchCount, resetAutoFetch } = useInfiniteScroll({
+    enabled: !isSidebarCollapsed,
+    canLoadMore,
+    loading,
+    loadingMore,
+    onLoadMore: triggerLoadNext,
   });
 
   const {
@@ -178,47 +201,44 @@ export default function Reviewer() {
       return;
     }
 
-    if (!isSilent) {
-      if (isAppend) {
-        setLoadingMore(true);
-      } else {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
-        setLoading(true);
+      if (!isSilent) {
+        if (isAppend) {
+          setLoadingMore(true);
+        } else {
+          resetAutoFetch();
+          setLoading(true);
+        }
       }
-    }
-    const trimmedSearch = (search || '').trim();
-    // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
-    if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
-      if (!isSilent && !isAppend) {
-        setItems([]);
-        setActiveItem(null);
-        setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
-        setLoading(false);
-        setLoadingMore(false);
+      const trimmedSearch = (search || '').trim();
+      // Prevent 431/414 URL-too-large errors if huge text (e.g. long Khmer paragraphs) is pasted
+      if (trimmedSearch.length > 500 || encodeURIComponent(trimmedSearch).length > 4000) {
+        if (!isSilent && !isAppend) {
+          setItems([]);
+          setActiveItem(null);
+          setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+          setLoading(false);
+          setLoadingMore(false);
+        }
+        return;
       }
-      return;
-    }
-    // "Latest request wins": discard responses from older list reloads or other search strings
-    const isListReload = !isAppend && !isSilent;
-    const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
-    const isStale = () =>
-      reqId !== latestListReqRef.current ||
-      trimmedSearch !== (searchQueryRef.current || '').trim();
-    try {
-      const res = await api.get('/images/reviews/assigned', {
-        params: {
+      // "Latest request wins": discard responses from older list reloads or other search strings
+      const isListReload = !isAppend && !isSilent;
+      const reqId = isListReload ? ++latestListReqRef.current : latestListReqRef.current;
+      const isStale = () =>
+        reqId !== latestListReqRef.current ||
+        trimmedSearch !== (searchQueryRef.current || '').trim();
+      try {
+        const data = await getAssignedReviewImages({
           page: targetPage,
-          limit: 10,
-          filter: targetFilter,
-          search: trimmedSearch,
-          ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
-        },
+        limit: 10,
+        filter: targetFilter,
+        search: trimmedSearch,
+        ...(isAdmin && targetAnnotatorId ? { annotatorId: targetAnnotatorId } : {}),
       });
 
       if (isStale()) return;
 
-      if (res.data.requiresSelection) {
+      if (data.requiresSelection) {
         setItems([]);
         setActiveItem(null);
         setLoading(false);
@@ -226,13 +246,13 @@ export default function Reviewer() {
         return;
       }
 
-      if (res.data.annotator) {
-        setActiveAnnotatorInfo(res.data.annotator);
+      if (data.annotator) {
+        setActiveAnnotatorInfo(data.annotator);
       }
 
-      const fetched = res.data.items || [];
-      const newStats = res.data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
-      const newPagination = res.data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
+      const fetched = data.items || [];
+      const newStats = data.stats || { total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 };
+      const newPagination = data.pagination || { page: targetPage, limit: 10, totalFiltered: 0, totalPages: 1 };
 
       if (isSilent) {
         // Silent update: update stats, pagination, assignments, and merge list without touching active item or canvas
@@ -316,7 +336,7 @@ export default function Reviewer() {
       }
       setPagination(newPagination);
       setStats(newStats);
-      setAssignments(res.data.assignments || []);
+      setAssignments(data.assignments || []);
     } catch (err) {
       if (isStale()) return;
       console.error('Failed to load review images:', err);
@@ -352,8 +372,7 @@ export default function Reviewer() {
   const handleFilterChange = (newFilter) => {
     if (newFilter === filter) return;
 
-    autoFetchCountRef.current = 0;
-    setAutoFetchCount(0);
+    resetAutoFetch();
 
     // 1. Snapshot current tab into memory
     if (!searchQuery.trim()) {
@@ -387,9 +406,9 @@ export default function Reviewer() {
   useEffect(() => {
     let cancelled = false;
     if (isAdmin) {
-      api.get('/admin/annotators/for-review')
-        .then((res) => {
-          if (!cancelled) setAvailableAnnotators(res.data.annotators || []);
+      getAnnotatorsForReview()
+        .then((data) => {
+          if (!cancelled) setAvailableAnnotators(data.annotators || []);
         })
         .catch((err) => {
           console.error('Failed to load annotators for review:', err);
@@ -399,7 +418,6 @@ export default function Reviewer() {
         });
 
       if (!selectedAnnotatorId) {
-        navigate('/admin', { replace: true });
         return;
       }
     }
@@ -408,7 +426,7 @@ export default function Reviewer() {
     return () => {
       cancelled = true;
     };
-  }, [selectedAnnotatorId, isAdmin, navigate]);
+  }, [selectedAnnotatorId, isAdmin]);
 
   // Search input filter (only triggers when searchQuery actually changes)
   const prevSearchQueryRef = useRef(searchQuery);
@@ -421,8 +439,7 @@ export default function Reviewer() {
       latestListReqRef.current += 1; // invalidate any in-flight search response
       const cached = tabsCacheRef.current[filterRef.current];
       if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
         setItems(cached.items);
         setPage(cached.page || 1);
         setPagination(cached.pagination || { page: 1, limit: 10, totalFiltered: cached.items.length, totalPages: 1 });
@@ -445,7 +462,17 @@ export default function Reviewer() {
   }, [searchQuery, isAdmin, selectedAnnotatorId]);
 
   const handleSelectAnnotator = (annId) => {
-    setSearchParams({ annotatorId: String(annId) });
+    if (!annId) {
+      setItems([]);
+      setActiveItem(null);
+      setActiveAnnotatorInfo(null);
+      setStats({ total: 0, toReview: 0, reviewed: 0, awaitingAnnotator: 0, pending: 0, approved: 0 });
+      setPagination({ page: 1, limit: 10, totalFiltered: 0, totalPages: 1 });
+      setLoading(false);
+      setSearchParams({});
+    } else {
+      setSearchParams({ annotatorId: String(annId) });
+    }
     setIsAnnotatorPickerOpen(false);
   };
 
@@ -480,6 +507,49 @@ export default function Reviewer() {
       setEditedText('');
     }
   }, [activeItem?.id, handleResetZoom]);
+
+  const handleOverwriteOriginal = useCallback(async (newOriginalText) => {
+    if (!activeItem) return;
+    try {
+      const res = await updateOriginalContent({
+        imageId: activeItem.id,
+        content: newOriginalText,
+      });
+      const updatedContent = res.originalContent ?? newOriginalText;
+      setEditedText(updatedContent);
+      setActiveItem((prev) =>
+        prev && prev.id === activeItem.id
+          ? { ...prev, originalContent: updatedContent }
+          : prev
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === activeItem.id ? { ...it, originalContent: updatedContent } : it
+        )
+      );
+      Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+        const cached = tabsCacheRef.current[tabKey];
+        if (cached?.items) {
+          cached.items = cached.items.map((it) =>
+            it.id === activeItem.id ? { ...it, originalContent: updatedContent } : it
+          );
+        }
+      });
+      toast.success(
+        t('reviewer.toastOverwriteOriginalSuccess', {
+          id: activeItem.id,
+          defaultValue: `Original OCR data updated for Image #${activeItem.id}.`,
+        })
+      );
+    } catch (err) {
+      console.error('Error overwriting original OCR content:', err);
+      toast.error(
+        err.response?.data?.message ||
+          t('reviewer.toastOverwriteOriginalError', 'Failed to update original OCR data.')
+      );
+      throw err;
+    }
+  }, [activeItem, t]);
 
   // Real-time socket listeners for review updates
   useEffect(() => {
@@ -517,55 +587,74 @@ export default function Reviewer() {
       }
     };
 
+    const handleOriginalContentUpdated = (data) => {
+      if (!data?.imageId) return;
+      const imgId = data.imageId;
+      const updatedOriginal = data.originalContent ?? '';
+
+      const isCurrentActive = activeItemRef.current?.id === imgId;
+      const isInItems = itemsRef.current.some((it) => it.id === imgId);
+      const isInCaches = Object.values(tabsCacheRef.current).some((c) =>
+        c?.items?.some((it) => it.id === imgId)
+      );
+
+      if (!isInItems && !isInCaches && !isCurrentActive) return;
+
+      if (isInItems) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === imgId ? { ...it, originalContent: updatedOriginal } : it
+          )
+        );
+      }
+
+      Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+        const cached = tabsCacheRef.current[tabKey];
+        if (cached?.items) {
+          cached.items = cached.items.map((it) =>
+            it.id === imgId ? { ...it, originalContent: updatedOriginal } : it
+          );
+        }
+      });
+
+      if (isCurrentActive) {
+        const prevOriginal = activeItemRef.current?.originalContent || '';
+        setActiveItem((prev) =>
+          prev && prev.id === imgId ? { ...prev, originalContent: updatedOriginal } : prev
+        );
+        // Only sync the other user's editor if they haven't customized it away from the old original
+        if (!editedTextRef.current || editedTextRef.current === prevOriginal) {
+          setEditedText(updatedOriginal);
+        }
+        if (!data.updatedBy || !currentUser?.id || String(data.updatedBy) !== String(currentUser.id)) {
+          toast(
+            t('reviewer.toastOriginalUpdatedByOther', {
+              id: imgId,
+              defaultValue: `Original OCR text for Image #${imgId} was updated.`,
+            })
+          );
+        }
+      }
+    };
+
     socket.on('review_decision_saved', handleDecisionSaved);
     socket.on('review_assignment_created', handleAssignmentCreated);
     socket.on('review_assignment_deleted', handleAssignmentDeleted);
     socket.on('annotation_saved', handleAnnotationSaved);
+    socket.on('original_content_updated', handleOriginalContentUpdated);
 
     return () => {
       socket.off('review_decision_saved', handleDecisionSaved);
       socket.off('review_assignment_created', handleAssignmentCreated);
       socket.off('review_assignment_deleted', handleAssignmentDeleted);
       socket.off('annotation_saved', handleAnnotationSaved);
+      socket.off('original_content_updated', handleOriginalContentUpdated);
     };
   }, [currentUser?.id, currentUser?.role, t]);
 
-  // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
-  const canLoadMore = items.length < (pagination.totalFiltered || 0);
-
   useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const now = Date.now();
-        // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
-        if (now - lastFetchTimeRef.current < 700) return;
-
-        // 2. Cap: pause after 4 consecutive auto-loads without reviewer interaction
-        if (autoFetchCountRef.current >= 4) return;
-
-        if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
-          lastFetchTimeRef.current = now;
-          autoFetchCountRef.current += 1;
-          setAutoFetchCount(autoFetchCountRef.current);
-          handleLoadNext();
-        }
-      },
-      {
-        root: null,
-        rootMargin: '100px',
-        threshold: 0.1,
-      }
-    );
-
-    observer.observe(sentinel);
-    return () => {
-      observer.unobserve(sentinel);
-      observer.disconnect();
-    };
-  }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
+    handleLoadNextRef.current = handleLoadNext;
+  }, [handleLoadNext]);
 
   // Navigation helpers
   const currentIndex = items.findIndex((it) => it.id === activeItem?.id);
@@ -574,16 +663,14 @@ export default function Reviewer() {
 
   const goToPrev = useCallback(() => {
     if (hasPrev) {
-      autoFetchCountRef.current = 0;
-      setAutoFetchCount(0);
+      resetAutoFetch();
       setActiveItem(items[currentIndex - 1]);
     }
   }, [hasPrev, items, currentIndex]);
 
   const goToNext = useCallback(async () => {
     if (loadingMore || loading) return;
-    autoFetchCountRef.current = 0;
-    setAutoFetchCount(0);
+    resetAutoFetch();
     if (currentIndex >= 0 && currentIndex < items.length - 1) {
       setActiveItem(items[currentIndex + 1]);
     } else if (canLoadMore) {
@@ -596,7 +683,7 @@ export default function Reviewer() {
     if (!activeItem || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await api.post('/images/reviews/decision', {
+      await saveReviewDecision({
         imageId: activeItem.id,
         decision: 'APPROVED',
         correctedContent: editedText,
@@ -675,7 +762,7 @@ export default function Reviewer() {
 
     setIsSubmitting(true);
     try {
-      await api.post('/images/reviews/decision', {
+      await saveReviewDecision({
         imageId: activeItem.id,
         decision: 'NEEDS_REVISION',
         notes: revisionNotes.trim(),
@@ -895,8 +982,7 @@ export default function Reviewer() {
           items={items}
           activeItem={activeItem}
           onSelectItem={(it) => {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             setActiveItem(it);
           }}
           pagination={pagination}
@@ -904,8 +990,7 @@ export default function Reviewer() {
           sentinelRef={sentinelRef}
           autoFetchCount={autoFetchCount}
           onLoadMore={() => {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             handleLoadNext();
           }}
           getStatusBadge={getStatusBadge}
@@ -981,6 +1066,7 @@ export default function Reviewer() {
                   onEditedTextChange={setEditedText}
                   showOriginal={showOriginal}
                   onToggleOriginal={() => setShowOriginal((prev) => !prev)}
+                  onOverwriteOriginal={handleOverwriteOriginal}
                   fontSize={fontSize}
                   onFontSizeChange={setFontSize}
                   hasPrev={hasPrev}
@@ -1012,9 +1098,18 @@ export default function Reviewer() {
             />
           ) : (
             <div className="reviewer-empty-workspace">
-              <FileCheck size={44} style={{ opacity: 0.3 }} />
-              <h3>{t('reviewer.noActiveImage', 'No image selected for review')}</h3>
-              <p>{t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}</p>
+              {loading ? (
+                <>
+                  <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
+                  <h3>{t('reviewer.loadingAssigned', 'Loading assigned images...')}</h3>
+                </>
+              ) : (
+                <>
+                  <FileCheck size={44} style={{ opacity: 0.3 }} />
+                  <h3>{t('reviewer.noActiveImage', 'No image selected for review')}</h3>
+                  <p>{t('reviewer.placeholderSelect', 'Select an image from the sidebar to begin peer review.')}</p>
+                </>
+              )}
             </div>
           )}
         </main>

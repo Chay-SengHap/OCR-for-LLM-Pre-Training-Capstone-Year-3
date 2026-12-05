@@ -155,6 +155,11 @@ export async function getAssignedImages(req, res) {
       whereCondition = { AND: [whereCondition, condition] };
     }
 
+    const orderByCondition =
+      filter === "saved"
+        ? [{ annotation: { updatedAt: "desc" } }, { id: "desc" }]
+        : { id: "asc" };
+
     // 3. Parallelize all 4 database queries via Promise.all to eliminate sequential network waterfall
     const [totalAssigned, completedCount, totalFiltered, images] = await Promise.all([
       prisma.image.count({
@@ -178,7 +183,7 @@ export async function getAssignedImages(req, res) {
             },
           },
         },
-        orderBy: { id: "asc" },
+        orderBy: orderByCondition,
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -867,5 +872,116 @@ export async function getMyRevisionMessages(req, res) {
   } catch (error) {
     console.error("Get revision messages error:", error);
     return res.status(500).json({ message: "Failed to fetch revision messages." });
+  }
+}
+
+/**
+ * PUT /api/images/original-content
+ * Overwrites the stored original machine OCR text (image.content) for an image.
+ * Permitted for ADMIN, or an annotator/reviewer assigned to the image range.
+ */
+export async function updateOriginalContent(req, res) {
+  try {
+    const { imageId, content } = req.body;
+    const userId = req.user.userId;
+
+    const imgId = parseInt(imageId, 10);
+    if (isNaN(imgId)) {
+      return res.status(400).json({ message: "Valid numeric imageId is required." });
+    }
+
+    if (typeof content !== "string") {
+      return res.status(400).json({ message: "Original content must be a string." });
+    }
+
+    if (req.user.role !== "ADMIN") {
+      const [annotatorAssignment, reviewerAssignment] = await Promise.all([
+        prisma.assignment.findFirst({
+          where: {
+            assigneeId: userId,
+            startIndex: { lte: imgId },
+            endIndex: { gte: imgId },
+          },
+        }),
+        prisma.reviewAssignment.findFirst({
+          where: {
+            reviewerId: userId,
+            startIndex: { lte: imgId },
+            endIndex: { gte: imgId },
+          },
+        }),
+      ]);
+
+      if (!annotatorAssignment && !reviewerAssignment) {
+        return res.status(403).json({
+          message: "Forbidden: You are not assigned to this image.",
+        });
+      }
+    }
+
+    const image = await prisma.image.findUnique({
+      where: { id: imgId },
+      select: { id: true },
+    });
+
+    if (!image) {
+      return res.status(404).json({ message: "Image record not found." });
+    }
+
+    const updated = await prisma.image.update({
+      where: { id: imgId },
+      data: { content },
+      select: { id: true, content: true },
+    });
+
+    res.status(200).json({
+      message: "Original OCR content updated successfully.",
+      imageId: updated.id,
+      originalContent: updated.content ?? "",
+    });
+
+    // Notify assigned annotator, assigned reviewers, and admins in real-time
+    setImmediate(async () => {
+      try {
+        const io = req.app.get("io");
+        if (!io) return;
+
+        const [assignments, reviewAssignments] = await Promise.all([
+          prisma.assignment.findMany({
+            where: { startIndex: { lte: imgId }, endIndex: { gte: imgId } },
+            select: { assigneeId: true },
+          }),
+          prisma.reviewAssignment.findMany({
+            where: { startIndex: { lte: imgId }, endIndex: { gte: imgId } },
+            select: { reviewerId: true },
+          }),
+        ]);
+
+        const targetRooms = new Set(["role:ADMIN"]);
+        assignments.forEach((a) => {
+          if (a.assigneeId) targetRooms.add(`user:${a.assigneeId}`);
+        });
+        reviewAssignments.forEach((r) => {
+          if (r.reviewerId) targetRooms.add(`user:${r.reviewerId}`);
+        });
+
+        let emitter = io;
+        targetRooms.forEach((room) => {
+          emitter = emitter.to(room);
+        });
+
+        emitter.emit("original_content_updated", {
+          imageId: updated.id,
+          originalContent: updated.content ?? "",
+          updatedBy: userId,
+          timestamp: new Date(),
+        });
+      } catch (socketErr) {
+        console.warn("Could not emit original_content_updated event:", socketErr.message);
+      }
+    });
+  } catch (error) {
+    console.error("Update original content error:", error);
+    return res.status(500).json({ message: "Failed to update original OCR content." });
   }
 }

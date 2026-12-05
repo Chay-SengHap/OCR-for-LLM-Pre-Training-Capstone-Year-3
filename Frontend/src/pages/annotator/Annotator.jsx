@@ -2,10 +2,16 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import api from '../../api.js';
+import {
+    getAssignedImages,
+    getRevisionMessages,
+    saveAnnotation,
+    updateOriginalContent,
+} from '../../services/imageService';
+import { getMyReviewSummary } from '../../services/reviewService';
 import { socket } from '../../socket.js';
 import './Annotator.css';
-import { MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Loader2, MessageSquare, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import LanguageToggle from '../../components/LanguageToggle';
 import AnnotatorSidebar from './components/AnnotatorSidebar';
@@ -15,6 +21,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSidebarToggle } from '../../hooks/useSidebarToggle';
 import { useCanvasZoomPan } from '../../hooks/useCanvasZoomPan';
 import { useSplitPaneResize } from '../../hooks/useSplitPaneResize';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import DocumentImageViewer from '../../components/workspace/DocumentImageViewer';
 
 const getItemStatus = (item) => {
@@ -62,7 +69,6 @@ export const Annotator = () => {
     const [assignmentsData, setAssignmentsData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [autoFetchCount, setAutoFetchCount] = useState(0);
     const [reviewSummary, setReviewSummary] = useState(null);
     const [revisionMessages, setRevisionMessages] = useState([]);
     const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
@@ -111,10 +117,43 @@ export const Annotator = () => {
         minWidth: 260,
         minOtherPanelWidth: 200,
     });
-    const sentinelRef = useRef(null);
-    const lastFetchTimeRef = useRef(0);
-    const autoFetchCountRef = useRef(0);
+    const handleLoadNextRef = useRef(null);
+    const triggerLoadNext = useCallback(() => {
+        handleLoadNextRef.current?.(false);
+    }, []);
+
+    // Strictly filter items for UI display; 'saved' tab is ordered newest-first by saved date
+    const displayedItems = useMemo(() => {
+        const filtered = items.filter((item) => isItemMatchingFilter(item, filter));
+        if (filter === 'saved') {
+            return filtered.sort((a, b) => {
+                const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                if (timeB !== timeA) return timeB - timeA;
+                return Number(b.id) - Number(a.id);
+            });
+        }
+        return filtered.sort((a, b) => Number(a.id) - Number(b.id));
+    }, [items, filter]);
+
+    const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
+    const { sentinelRef, autoFetchCount, resetAutoFetch } = useInfiniteScroll({
+        enabled: !isSidebarCollapsed,
+        canLoadMore,
+        loading,
+        loadingMore,
+        onLoadMore: triggerLoadNext,
+    });
+
     const activeKeyRef = useRef(activeKey);
+    const transcriptionRef = useRef(transcription);
+    const originalTextRef = useRef(originalText);
+    useEffect(() => {
+        transcriptionRef.current = transcription;
+    }, [transcription]);
+    useEffect(() => {
+        originalTextRef.current = originalText;
+    }, [originalText]);
     const filterRef = useRef(filter);
     filterRef.current = filter;
     const currentUserRef = useRef(currentUser);
@@ -162,8 +201,7 @@ export const Annotator = () => {
             if (isAppend) {
                 setLoadingMore(true);
             } else {
-                autoFetchCountRef.current = 0;
-                setAutoFetchCount(0);
+                resetAutoFetch();
                 setLoading(true);
             }
         }
@@ -182,18 +220,15 @@ export const Annotator = () => {
         }
 
         try {
-            const res = await api.get('/images/assigned', {
-                params: {
-                    page: targetPage,
-                    limit: 10,
-                    filter: targetFilter,
-                    search: trimmedSearch,
-                },
+            const data = await getAssignedImages({
+                page: targetPage,
+                limit: 10,
+                filter: targetFilter,
+                search: trimmedSearch,
             });
 
             if (isStale()) return [];
 
-            const data = res.data;
             const fetched = data.items || [];
 
             if (isSilent) {
@@ -347,8 +382,7 @@ export const Annotator = () => {
         }
 
         setFilter(newFilter);
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
 
         // 2. If the destination tab is already cached in memory, restore it instantly (0 network requests, 0 R2 calls!)
         if (!searchQuery.trim() && tabsCacheRef.current[newFilter]) {
@@ -388,16 +422,16 @@ export const Annotator = () => {
         loadImagesRef.current?.({ targetPage: 1, isAppend: false, targetFilter: 'unsaved', search: '' });
 
         const fetchReviewSummary = () => {
-            api.get('/images/reviews/summary')
-                .then((res) => setReviewSummary(res.data))
+            getMyReviewSummary()
+                .then((data) => setReviewSummary(data))
                 .catch(() => null);
         };
 
         const fetchRevisionMessages = () => {
-            api.get('/images/revisions')
-                .then((res) => {
-                    if (res.data?.revisions) {
-                        setRevisionMessages(res.data.revisions);
+            getRevisionMessages()
+                .then((data) => {
+                    if (data?.revisions) {
+                        setRevisionMessages(data.revisions);
                     }
                 })
                 .catch(() => null);
@@ -410,16 +444,16 @@ export const Annotator = () => {
     // Real-time socket events
     useEffect(() => {
         const fetchReviewSummary = () => {
-            api.get('/images/reviews/summary')
-                .then((res) => setReviewSummary(res.data))
+            getMyReviewSummary()
+                .then((data) => setReviewSummary(data))
                 .catch(() => null);
         };
 
         const fetchRevisionMessages = () => {
-            api.get('/images/revisions')
-                .then((res) => {
-                    if (res.data?.revisions) {
-                        setRevisionMessages(res.data.revisions);
+            getRevisionMessages()
+                .then((data) => {
+                    if (data?.revisions) {
+                        setRevisionMessages(data.revisions);
                     }
                 })
                 .catch(() => null);
@@ -518,12 +552,58 @@ export const Annotator = () => {
             loadImagesRef.current?.({ isSilent: true, targetFilter: filterRef.current });
         };
 
+        const handleOriginalContentUpdated = (data) => {
+            if (!data?.imageId) return;
+            const imgId = data.imageId;
+            const updatedOriginal = data.originalContent ?? '';
+
+            // Only update if this image exists in the user's loaded items or tab caches
+            const isInItems = itemsRef.current.some((it) => it.id === imgId);
+            const isInCaches = Object.values(tabsCacheRef.current).some((c) =>
+                c?.items?.some((it) => it.id === imgId)
+            );
+            const isCurrentActive = activeKeyRef.current === imgId;
+
+            if (!isInItems && !isInCaches && !isCurrentActive) return;
+
+            setItems((prev) =>
+                prev.map((it) => (it.id === imgId ? { ...it, originalText: updatedOriginal } : it))
+            );
+            Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+                const cached = tabsCacheRef.current[tabKey];
+                if (cached?.items) {
+                    cached.items = cached.items.map((it) =>
+                        it.id === imgId ? { ...it, originalText: updatedOriginal } : it
+                    );
+                }
+            });
+
+            if (isCurrentActive) {
+                const prevOriginal = originalTextRef.current;
+                setOriginalText(updatedOriginal);
+                // Only sync the other user's editor if they haven't customized it away from the old original
+                if (!transcriptionRef.current || transcriptionRef.current === prevOriginal) {
+                    setTranscription(updatedOriginal);
+                }
+                const user = currentUserRef.current;
+                if (!data.updatedBy || !user?.id || String(data.updatedBy) !== String(user.id)) {
+                    toast(
+                        t('annotator.toastOriginalUpdatedByOther', {
+                            id: imgId,
+                            defaultValue: `Original OCR text for Image #${imgId} was updated.`,
+                        })
+                    );
+                }
+            }
+        };
+
         socket.on('assignment_created', handleAssignmentCreated);
         socket.on('assignment_deleted', handleAssignmentDeleted);
         socket.on('assignment_updated', handleAssignmentUpdated);
         socket.on('review_assignment_created', fetchReviewSummary);
         socket.on('review_assignment_deleted', fetchReviewSummary);
         socket.on('review_decision_saved', handleReviewDecision);
+        socket.on('original_content_updated', handleOriginalContentUpdated);
 
         return () => {
             socket.off('assignment_created', handleAssignmentCreated);
@@ -532,6 +612,7 @@ export const Annotator = () => {
             socket.off('review_assignment_created', fetchReviewSummary);
             socket.off('review_assignment_deleted', fetchReviewSummary);
             socket.off('review_decision_saved', handleReviewDecision);
+            socket.off('original_content_updated', handleOriginalContentUpdated);
         };
     }, [t]);
 
@@ -598,13 +679,6 @@ export const Annotator = () => {
         return () => clearTimeout(handler);
     }, [searchQuery]);
 
-    // Strictly filter items for UI display to guarantee complete tab isolation and ascending order
-    const displayedItems = useMemo(() => {
-        return items
-            .filter((item) => isItemMatchingFilter(item, filter))
-            .sort((a, b) => Number(a.id) - Number(b.id));
-    }, [items, filter]);
-
     // Active item calculation (preserve current item during append fetches without falling back to #1)
     const activeItem = useMemo(() => {
         if (activeKey == null) return displayedItems[0] || null;
@@ -643,15 +717,53 @@ export const Annotator = () => {
         }
     }, [activeKey, activeItem?.id, handleResetZoom]);
 
+    const handleOverwriteOriginal = useCallback(async (newOriginalText) => {
+        if (!activeItem) return;
+        try {
+            const res = await updateOriginalContent({
+                imageId: activeItem.id,
+                content: newOriginalText,
+            });
+            const updatedContent = res.originalContent ?? newOriginalText;
+            setOriginalText(updatedContent);
+            setTranscription(updatedContent);
+            setItems((prev) =>
+                prev.map((it) =>
+                    it.id === activeItem.id ? { ...it, originalText: updatedContent } : it
+                )
+            );
+            Object.keys(tabsCacheRef.current).forEach((tabKey) => {
+                const cached = tabsCacheRef.current[tabKey];
+                if (cached?.items) {
+                    cached.items = cached.items.map((it) =>
+                        it.id === activeItem.id ? { ...it, originalText: updatedContent } : it
+                    );
+                }
+            });
+            toast.success(
+                t('annotator.toastOverwriteOriginalSuccess', {
+                    id: activeItem.id,
+                    defaultValue: `Original OCR data updated for Image #${activeItem.id}.`,
+                })
+            );
+        } catch (err) {
+            console.error('Error overwriting original OCR content:', err);
+            toast.error(
+                err.response?.data?.message ||
+                    t('annotator.toastOverwriteOriginalError', 'Failed to update original OCR data.')
+            );
+            throw err;
+        }
+    }, [activeItem, t]);
+
     // Save action: updates DB table 'annotations'
     const handleSave = useCallback(async () => {
         if (!activeItem || isSaving) return;
         setIsSaving(true);
         setSaveMessage(t('annotator.savingToDb', 'Saving to database…'));
 
-        let saveResponse = null;
         try {
-            saveResponse = await api.post('/images/save-annotation', {
+            await saveAnnotation({
                 imageId: activeItem.id,
                 correctedContent: transcription,
                 status: 'COMPLETED',
@@ -677,6 +789,7 @@ export const Annotator = () => {
                 corrected_output: transcription,
                 corrected: true,
                 status: 'COMPLETED',
+                updatedAt: new Date().toISOString(),
             };
 
             const isNewlyCompleted = !activeItem.corrected && activeItem.status !== 'COMPLETED';
@@ -831,13 +944,11 @@ export const Annotator = () => {
     // Navigation buttons: zero network requests when switching previously loaded images
     const activeIndex = displayedItems.findIndex((it) => it.id === activeKey);
     const hasPrevItem = activeIndex > 0;
-    const canLoadMore = displayedItems.length < (pagination.totalFiltered || 0);
     const hasNextItem = (activeIndex >= 0 && activeIndex < displayedItems.length - 1) || canLoadMore;
 
     const goToPrevItem = useCallback(() => {
         if (hasPrevItem) {
-            autoFetchCountRef.current = 0;
-            setAutoFetchCount(0);
+            resetAutoFetch();
             // Instant navigation to previous image from memory cache (no refetch)
             setActiveKey(displayedItems[activeIndex - 1].id);
         }
@@ -845,8 +956,7 @@ export const Annotator = () => {
 
     const goToNextItem = useCallback(async () => {
         if (loadingMore || loading) return;
-        autoFetchCountRef.current = 0;
-        setAutoFetchCount(0);
+        resetAutoFetch();
         if (activeIndex >= 0 && activeIndex < displayedItems.length - 1) {
             // Instant navigation to next already-loaded image (no refetch)
             setActiveKey(displayedItems[activeIndex + 1].id);
@@ -900,10 +1010,12 @@ export const Annotator = () => {
     const handleImageError = useCallback(async (failedItem) => {
         if (!failedItem?.id) return;
         try {
-            const res = await api.get('/images/assigned', {
-                params: { page: 1, limit: 1, search: String(failedItem.id) },
+            const data = await getAssignedImages({
+                page: 1,
+                limit: 1,
+                search: String(failedItem.id),
             });
-            const refreshed = res.data?.items?.[0];
+            const refreshed = data?.items?.[0];
             if (refreshed?.imageUrl && refreshed.imageUrl !== failedItem.imageUrl) {
                 setItems((prev) =>
                     prev.map((it) => (it.id === failedItem.id ? { ...it, imageUrl: refreshed.imageUrl } : it))
@@ -914,40 +1026,9 @@ export const Annotator = () => {
         }
     }, []);
 
-    // Infinite scroll on sidebar using IntersectionObserver with rapid scroll throttle & cap
     useEffect(() => {
-        const sentinel = sentinelRef.current;
-        if (isSidebarCollapsed || !sentinel || !canLoadMore || loadingMore || loading) return;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                const now = Date.now();
-                // 1. Throttle: enforce minimum 700ms cooldown between automated fetches
-                if (now - lastFetchTimeRef.current < 700) return;
-
-                // 2. Cap: pause after 4 consecutive auto-loads without annotator interaction
-                if (autoFetchCountRef.current >= 4) return;
-
-                if (entries[0].isIntersecting && !loadingMore && !loading && canLoadMore) {
-                    lastFetchTimeRef.current = now;
-                    autoFetchCountRef.current += 1;
-                    setAutoFetchCount(autoFetchCountRef.current);
-                    handleLoadNext(false);
-                }
-            },
-            {
-                root: null,
-                rootMargin: '100px',
-                threshold: 0.1,
-            }
-        );
-
-        observer.observe(sentinel);
-        return () => {
-            observer.unobserve(sentinel);
-            observer.disconnect();
-        };
-    }, [isSidebarCollapsed, canLoadMore, loadingMore, loading, handleLoadNext]);
+        handleLoadNextRef.current = handleLoadNext;
+    }, [handleLoadNext]);
 
 
     // Logout
@@ -1092,16 +1173,14 @@ export const Annotator = () => {
                     displayedItems={displayedItems}
                     activeKey={activeKey}
                     onSelectItem={(id) => {
-                        autoFetchCountRef.current = 0;
-                        setAutoFetchCount(0);
+                        resetAutoFetch();
                         setActiveKey(id);
                     }}
                     canLoadMore={canLoadMore}
                     sentinelRef={sentinelRef}
                     autoFetchCount={autoFetchCount}
                     onLoadMore={() => {
-                        autoFetchCountRef.current = 0;
-                        setAutoFetchCount(0);
+                        resetAutoFetch();
                         handleLoadNext(false);
                     }}
                     onImageError={handleImageError}
@@ -1112,18 +1191,27 @@ export const Annotator = () => {
                 <main className="annotator-main">
                     {!activeItem ? (
                         <div className="annotator-placeholder">
-                            <svg className="annotator-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                <circle cx="8.5" cy="8.5" r="1.5" />
-                                <polyline points="21 15 16 10 5 21" />
-                            </svg>
-                            <p>
-                                {assignedRanges.length === 0
-                                    ? t('annotator.emptyNoAssignments')
-                                    : filter === 'unsaved' && stats.unsaved === 0
-                                    ? t('annotator.allSavedPraise')
-                                    : t('annotator.selectImagePrompt')}
-                            </p>
+                            {loading ? (
+                                <>
+                                    <Loader2 size={32} className="animate-spin" style={{ opacity: 0.7 }} />
+                                    <p>{t('annotator.loadingInitial', 'Loading assigned images...')}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <svg className="annotator-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                        <circle cx="8.5" cy="8.5" r="1.5" />
+                                        <polyline points="21 15 16 10 5 21" />
+                                    </svg>
+                                    <p>
+                                        {assignedRanges.length === 0
+                                            ? t('annotator.emptyNoAssignments')
+                                            : filter === 'unsaved' && stats.unsaved === 0
+                                            ? t('annotator.allSavedPraise')
+                                            : t('annotator.selectImagePrompt')}
+                                    </p>
+                                </>
+                            )}
                         </div>
                     ) : (
                         <div className="annotator-viewer">
@@ -1203,6 +1291,7 @@ export const Annotator = () => {
                                     originalText={originalText}
                                     showOriginal={showOriginal}
                                     onToggleOriginal={() => setShowOriginal(!showOriginal)}
+                                    onOverwriteOriginal={handleOverwriteOriginal}
                                     fontSize={fontSize}
                                     onFontSizeChange={setFontSize}
                                     editorRef={textEditorRef}

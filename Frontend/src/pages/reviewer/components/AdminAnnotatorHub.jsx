@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Search, X, Users } from 'lucide-react';
+import { ArrowRight, Search, X, Users } from 'lucide-react';
 
 export function Avatar({ name = '', size = 36, className = '' }) {
   const initials = (name || '')
@@ -122,28 +122,32 @@ export const AdminAnnotatorHub = ({
                 onClick={() => onSelectAnnotator(ann.id)}
               >
                 <div className="reviewer-hub-card-header">
-                  <Avatar name={ann.name || ann.username} size={42} />
+                  <Avatar name={ann.name || ann.username} size={38} />
                   <div className="reviewer-hub-card-user">
-                    <div className="reviewer-hub-card-name-row">
-                      <span className="reviewer-hub-card-name" title={ann.name}>{ann.name}</span>
-                      <span className="reviewer-hub-card-handle">@{ann.username}</span>
-                    </div>
-                    <span className="reviewer-hub-card-range">
-                      {ann.assignedRange ? `Range: ${ann.assignedRange}` : 'No Range Assigned'}
-                    </span>
+                    <span className="reviewer-hub-card-name" title={ann.name}>{ann.name}</span>
+                    <span className="reviewer-hub-card-handle">@{ann.username}</span>
                   </div>
+                  <span className="reviewer-hub-card-range">
+                    {ann.assignedRange ? ann.assignedRange : 'Unassigned'}
+                  </span>
                 </div>
 
-                <div className="reviewer-hub-card-stats">
-                  <span className={`reviewer-hub-pill to-review ${toReview > 0 ? 'is-active' : ''}`}>
-                    <span className="reviewer-hub-pill-dot" />
-                    <span className="reviewer-hub-pill-count">{toReview}</span>
-                    <span>to review</span>
-                  </span>
-                  <span className="reviewer-hub-pill approved">
-                    <span className="reviewer-hub-pill-count">{approved}</span>
-                    <span>approved</span>
-                  </span>
+                <div className="reviewer-hub-card-metrics">
+                  <div className={`reviewer-hub-metric ${toReview > 0 ? 'has-value' : ''}`}>
+                    <span className="reviewer-hub-metric-label">
+                      <span className="reviewer-hub-dot pending" />
+                      <span>{t('reviewer.hubToReview', 'To Review')}</span>
+                    </span>
+                    <strong className="reviewer-hub-metric-value">{toReview.toLocaleString()}</strong>
+                  </div>
+
+                  <div className={`reviewer-hub-metric ${approved > 0 ? 'has-approved' : ''}`}>
+                    <span className="reviewer-hub-metric-label">
+                      <span className="reviewer-hub-dot approved" />
+                      <span>{t('reviewer.hubApproved', 'Verified')}</span>
+                    </span>
+                    <strong className="reviewer-hub-metric-value">{approved.toLocaleString()}</strong>
+                  </div>
                 </div>
 
                 <div className="reviewer-hub-progress-wrap">
@@ -155,7 +159,7 @@ export const AdminAnnotatorHub = ({
                   </div>
                   <div className="reviewer-hub-progress-labels">
                     <span>{t('reviewer.hubProgressVerified', { percent: progressPct, defaultValue: `${progressPct}% verified` })}</span>
-                    <span>{approved} / {assigned} pages</span>
+                    <span>{approved.toLocaleString()} / {assigned.toLocaleString()} pages</span>
                   </div>
                 </div>
 
@@ -168,7 +172,13 @@ export const AdminAnnotatorHub = ({
                   }}
                 >
                   {toReview > 0 ? (
-                    <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')} ({toReview})</span>
+                    <>
+                      <span>{t('reviewer.btnReviewSubmissions', 'Review Submissions')}</span>
+                      <span className="reviewer-hub-btn-meta">
+                        <span className="reviewer-hub-btn-count">{toReview.toLocaleString()}</span>
+                        <ArrowRight size={14} />
+                      </span>
+                    </>
                   ) : (
                     <>
                       <Search size={14} />

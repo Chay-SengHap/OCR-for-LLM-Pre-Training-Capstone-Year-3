@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import StructuredEditor from '../../../components/StructuredEditor';
+import ReplaceOriginalModal from '../../../components/workspace/ReplaceOriginalModal';
+import OverwriteOriginalModal from '../../../components/workspace/OverwriteOriginalModal';
 
 /**
  * Annotator right-hand transcription editor panel:
@@ -18,6 +21,7 @@ export const AnnotatorTextPanel = ({
     showOriginal = false,
     onToggleOriginal,
     onResetToOriginal,
+    onOverwriteOriginal,
     fontSize = 15,
     onFontSizeChange,
     editorRef,
@@ -31,13 +35,41 @@ export const AnnotatorTextPanel = ({
     onSave,
 }) => {
     const { t } = useTranslation();
+    const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false);
+    const [isOverwriteModalOpen, setIsOverwriteModalOpen] = useState(false);
+    const [isOverwritingOriginal, setIsOverwritingOriginal] = useState(false);
 
-    const handleCopyOriginal = () => {
+    useEffect(() => {
+        setIsReplaceModalOpen(false);
+        setIsOverwriteModalOpen(false);
+    }, [activeItem?.id]);
+
+    const handleRequestReplaceOriginal = () => {
+        if (!originalText) return;
+        if (transcription === originalText) {
+            toast(t('annotator.alreadyMatchesOriginal', 'Editor text already matches the original OCR text.'));
+            return;
+        }
+        setIsReplaceModalOpen(true);
+    };
+
+    const handleConfirmReplaceOriginal = () => {
         if (onResetToOriginal) {
             onResetToOriginal();
         } else {
             onTranscriptionChange(originalText);
             toast.success(t('annotator.toastResetOcr'));
+        }
+    };
+
+    const handleConfirmOverwriteOriginal = async (newOriginalText) => {
+        if (!onOverwriteOriginal || isOverwritingOriginal) return;
+        setIsOverwritingOriginal(true);
+        try {
+            await onOverwriteOriginal(newOriginalText);
+            setIsOverwriteModalOpen(false);
+        } finally {
+            setIsOverwritingOriginal(false);
         }
     };
 
@@ -91,14 +123,27 @@ export const AnnotatorTextPanel = ({
                 <div className="original-ocr-box">
                     <div className="original-ocr-label">
                         <span>{t('annotator.originalOcrContent')}</span>
-                        <button
-                            type="button"
-                            className="btn-copy-original"
-                            onClick={handleCopyOriginal}
-                            title={t('annotator.resetToOriginal')}
-                        >
-                            {t('annotator.resetToOriginal')}
-                        </button>
+                        <div className="original-ocr-actions">
+                            {onOverwriteOriginal && (
+                                <button
+                                    type="button"
+                                    className="btn-copy-original btn-overwrite-original"
+                                    onClick={() => setIsOverwriteModalOpen(true)}
+                                    title={t('annotator.overwriteOriginalTip', 'Edit & overwrite the stored original OCR text')}
+                                >
+                                    {t('annotator.overwriteOriginal', 'Overwrite Original')}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="btn-copy-original"
+                                onClick={handleRequestReplaceOriginal}
+                                disabled={!originalText}
+                                title={t('annotator.resetToOriginal')}
+                            >
+                                {t('annotator.resetToOriginal')}
+                            </button>
+                        </div>
                     </div>
                     <p>{originalText || t('annotator.noOriginalOcr')}</p>
                 </div>
@@ -151,6 +196,22 @@ export const AnnotatorTextPanel = ({
                     </button>
                 </div>
             </div>
+            <ReplaceOriginalModal
+                isOpen={isReplaceModalOpen}
+                onClose={() => setIsReplaceModalOpen(false)}
+                onConfirm={handleConfirmReplaceOriginal}
+                currentText={transcription}
+                originalText={originalText}
+            />
+            <OverwriteOriginalModal
+                isOpen={isOverwriteModalOpen}
+                onClose={() => setIsOverwriteModalOpen(false)}
+                onConfirm={handleConfirmOverwriteOriginal}
+                originalText={originalText}
+                editorText={transcription}
+                imageId={activeItem?.id}
+                isSaving={isOverwritingOriginal}
+            />
         </div>
     );
 };

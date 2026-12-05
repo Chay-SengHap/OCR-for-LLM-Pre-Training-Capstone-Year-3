@@ -1,59 +1,33 @@
 @import "tailwindcss";
 
 :root {
-    --page: #F0F2F5;
-    --card: #FFFFFF;
-    --card-subtle: #F9FAFB;
-    --sidebar: #FFFFFF;
-    --topbar: #FFFFFF;
-    --ink: #1F2937;
-    --muted: #6B7280;
-    --line: #E5E7EB;
-    --line-subtle: #F3F4F6;
-    --brand: #84CC16;
-    --brand-ink: #FFFFFF;
-    --brand-active: #1F2937;
-    --chip: #F3F4F6;
-    --green: #10B981;
-    --green-soft: rgba(16, 185, 129, 0.12);
-    --green-border: rgba(16, 185, 129, 0.28);
-    --amber: #F59E0B;
-    --amber-soft: rgba(245, 158, 11, 0.12);
-    --amber-border: rgba(245, 158, 11, 0.28);
-    --err: #EF4444;
-    --err-soft: rgba(239, 68, 68, 0.1);
-    --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
+  --page: #F0F2F5;
+  --card: #FFFFFF;
+  --card-subtle: #F9FAFB;
+  --sidebar: #FFFFFF;
+  --topbar: #FFFFFF;
+  --ink: #1F2937;
+  --muted: #6B7280;
+  --line: #E5E7EB;
+  --line-subtle: #F3F4F6;
+  --brand: #84CC16;
+  --brand-ink: #FFFFFF;
+  --brand-active: #1F2937;
+  --chip: #F3F4F6;
+  --green: #10B981;
+  --green-soft: rgba(16, 185, 129, 0.12);
+  --green-border: rgba(16, 185, 129, 0.28);
+  --amber: #F59E0B;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.28);
+  --err: #EF4444;
+  --err-soft: rgba(239, 68, 68, 0.1);
+  --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
+  --font-khmer: 'Koh Santepheap', 'Battambang', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-        --page: #18181B;
-        --card: #27272A;
-        --card-subtle: #1F1F23;
-        --sidebar: #1F1F23;
-        --topbar: #18181B;
-        --ink: #F9FAFB;
-        --muted: #A1A1AA;
-        --line: #3F3F46;
-        --line-subtle: #2E2E33;
-        --brand: #BEF264;
-        --brand-ink: #18181B;
-        --brand-active: #18181B;
-        --chip: #2E2E33;
-        --green: #4ADE80;
-        --green-soft: rgba(74, 222, 128, 0.15);
-        --green-border: rgba(74, 222, 128, 0.3);
-        --amber: #FBBF24;
-        --amber-soft: rgba(251, 191, 36, 0.15);
-        --amber-border: rgba(251, 191, 36, 0.3);
-        --err: #F87171;
-        --err-soft: rgba(248, 113, 113, 0.15);
-        --shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
-    }
-}
-
-:root[data-theme="dark"],
-[data-theme="dark"] {
+  :root:not([data-theme="light"]) {
     --page: #18181B;
     --card: #27272A;
     --card-subtle: #1F1F23;
@@ -76,42 +50,70 @@
     --err: #F87171;
     --err-soft: rgba(248, 113, 113, 0.15);
     --shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  --page: #18181B;
+  --card: #27272A;
+  --card-subtle: #1F1F23;
+  --sidebar: #1F1F23;
+  --topbar: #18181B;
+  --ink: #F9FAFB;
+  --muted: #A1A1AA;
+  --line: #3F3F46;
+  --line-subtle: #2E2E33;
+  --brand: #BEF264;
+  --brand-ink: #18181B;
+  --brand-active: #18181B;
+  --chip: #2E2E33;
+  --green: #4ADE80;
+  --green-soft: rgba(74, 222, 128, 0.15);
+  --green-border: rgba(74, 222, 128, 0.3);
+  --amber: #FBBF24;
+  --amber-soft: rgba(251, 191, 36, 0.15);
+  --amber-border: rgba(251, 191, 36, 0.3);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.15);
+  --shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
 }
 
 :root[data-theme="light"],
 [data-theme="light"] {
-    --page: #F0F2F5;
-    --card: #FFFFFF;
-    --card-subtle: #F9FAFB;
-    --sidebar: #FFFFFF;
-    --topbar: #FFFFFF;
-    --ink: #1F2937;
-    --muted: #6B7280;
-    --line: #E5E7EB;
-    --line-subtle: #F3F4F6;
-    --brand: #84CC16;
-    --brand-ink: #FFFFFF;
-    --brand-active: #1F2937;
-    --chip: #F3F4F6;
-    --green: #10B981;
-    --green-soft: rgba(16, 185, 129, 0.12);
-    --green-border: rgba(16, 185, 129, 0.28);
-    --amber: #F59E0B;
-    --amber-soft: rgba(245, 158, 11, 0.12);
-    --amber-border: rgba(245, 158, 11, 0.28);
-    --err: #EF4444;
-    --err-soft: rgba(239, 68, 68, 0.1);
-    --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
+  --page: #F0F2F5;
+  --card: #FFFFFF;
+  --card-subtle: #F9FAFB;
+  --sidebar: #FFFFFF;
+  --topbar: #FFFFFF;
+  --ink: #1F2937;
+  --muted: #6B7280;
+  --line: #E5E7EB;
+  --line-subtle: #F3F4F6;
+  --brand: #84CC16;
+  --brand-ink: #FFFFFF;
+  --brand-active: #1F2937;
+  --chip: #F3F4F6;
+  --green: #10B981;
+  --green-soft: rgba(16, 185, 129, 0.12);
+  --green-border: rgba(16, 185, 129, 0.28);
+  --amber: #F59E0B;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.28);
+  --err: #EF4444;
+  --err-soft: rgba(239, 68, 68, 0.1);
+  --shadow: 0 4px 20px -2px rgba(31, 41, 55, 0.05);
+  --font-khmer: 'Koh Santepheap', 'Battambang', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 html,
 body {
-    margin: 0;
-    padding: 0;
-    background-color: var(--page);
-    color: var(--ink);
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    transition: background-color 0.25s ease, color 0.25s ease;
+  margin: 0;
+  padding: 0;
+  background-color: var(--page);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* English Typography (Inter with Khmer font fallback) */
@@ -120,7 +122,7 @@ html[lang="en"],
 html[data-lang="en"],
 [data-lang="en"],
 [lang="en"] {
-    font-family: 'Inter', 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: 'Inter', 'Koh Santepheap', 'Battambang', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
 html[lang="en"] body,
@@ -131,16 +133,16 @@ html[lang="en"] button,
 html[lang="en"] input,
 html[lang="en"] textarea,
 html[lang="en"] select {
-    font-family: 'Inter', 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: 'Inter', 'Koh Santepheap', 'Battambang', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
-/* Khmer Typography (Koh Santepheap / Battambang / Kantumruy Pro) */
+/* Khmer Typography (Koh Santepheap / Battambang) */
 :root[data-lang="km"],
 html[lang="km"],
 html[data-lang="km"],
 [data-lang="km"],
 [lang="km"] {
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Koh Santepheap', 'Battambang', 'Inter', system-ui, -apple-system, sans-serif !important;
 }
 
 html[lang="km"] body,
@@ -151,7 +153,7 @@ html[lang="km"] button,
 html[lang="km"] input,
 html[lang="km"] textarea,
 html[lang="km"] select {
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Koh Santepheap', 'Battambang', 'Inter', system-ui, -apple-system, sans-serif !important;
 }
 
 /* Dedicated OCR Transcription Editors (Annotator, Reviewer, StructuredEditor) */
@@ -170,7 +172,7 @@ html[lang="km"] select {
 .annotator-revision-strip-content,
 .annotator-rev-note,
 .reviewer-rev-note {
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif !important;
 }
 
 /* Landing Page Marquee Animations */
@@ -178,6 +180,7 @@ html[lang="km"] select {
   0% {
     transform: translateY(0);
   }
+
   100% {
     transform: translateY(-50%);
   }
@@ -187,6 +190,7 @@ html[lang="km"] select {
   0% {
     transform: translateY(-50%);
   }
+
   100% {
     transform: translateY(0);
   }
@@ -209,6 +213,7 @@ html[lang="km"] select {
   0% {
     transform: translateX(0);
   }
+
   100% {
     transform: translateX(-50%);
   }
@@ -221,4 +226,3 @@ html[lang="km"] select {
 .animate-marquee-left:hover {
   animation-play-state: paused;
 }
-

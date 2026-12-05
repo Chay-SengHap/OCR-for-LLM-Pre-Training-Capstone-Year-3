@@ -6,7 +6,11 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { configure, BlobReader, ZipReader } from "@zip.js/zip.js";
-import api from "../../../../api.js";
+import {
+  createUploadProgressStream,
+  uploadDatasetBatch,
+  deleteImageRange,
+} from "../../../../services/datasetService.js";
 
 // Native decompressor for individual ZIP entries using browser-native DecompressionStream ('deflate-raw')
 // Bypasses web workers, wasm loaders, and Chromium stream closure issues on large files (>2GB)
@@ -30,7 +34,6 @@ async function decompressZipEntry(file, entry, asText = false, mimeType = "appli
 }
 
 const BATCH_SIZE = 100;
-const VITE_BASE_URL = import.meta.env.VITE_BASE_URL || "http://localhost:3000";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function parseJsonlOrJson(text) {
@@ -346,10 +349,7 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
     setUploadError("");
     setStep(3);
 
-    const evtSource = new EventSource(
-      `${VITE_BASE_URL}/api/admin/upload-dataset/progress/${sid}`,
-      { withCredentials: true }
-    );
+    const evtSource = createUploadProgressStream(sid);
 
     evtSource.onmessage = (e) => {
       try {
@@ -409,17 +409,14 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
       }
 
       try {
-        const resp = await api.post("/admin/upload-dataset", form, {
-          headers: { "Content-Type": "multipart/form-data" },
-          timeout: 10 * 60 * 1000,
-        });
+        const data = await uploadDatasetBatch(form);
 
-        if (resp.data?.isDone) {
+        if (data?.isDone) {
           setSummary({
-            uploaded: resp.data.uploaded ?? 0,
-            skipped: resp.data.skipped ?? 0,
-            failed: resp.data.failed ?? 0,
-            total: resp.data.total ?? matched.length,
+            uploaded: data.uploaded ?? 0,
+            skipped: data.skipped ?? 0,
+            failed: data.failed ?? 0,
+            total: data.total ?? matched.length,
           });
           evtSource.close();
           setStep(4);
@@ -471,15 +468,12 @@ export default function DatasetUploadTab({ onDone, onRefresh }) {
     setDeleteSuccessMsg("");
 
     try {
-      const res = await api.delete("/admin/images/delete-range", {
-        data: { startIndex: dStart, endIndex: dEnd },
-        params: { startIndex: dStart, endIndex: dEnd }
-      });
-      const count = res.data.deletedImages ?? 0;
+      const data = await deleteImageRange({ startIndex: dStart, endIndex: dEnd });
+      const count = data.deletedImages ?? 0;
       if (count > 0) {
         setDeleteSuccessMsg(t("datasetUpload.deleteSuccess", { count: count.toLocaleString() }));
       } else {
-        setDeleteSuccessMsg(res.data.message || `Range #${dStart}–#${dEnd} had no images (0 deleted).`);
+        setDeleteSuccessMsg(data.message || `Range #${dStart}–#${dEnd} had no images (0 deleted).`);
       }
       setIsDeleteModalOpen(false);
       setDeleteStart("");

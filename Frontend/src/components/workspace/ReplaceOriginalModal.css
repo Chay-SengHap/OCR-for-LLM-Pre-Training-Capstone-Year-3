@@ -1,0 +1,247 @@
+.ws-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ws-modal-dialog {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.ws-modal-dialog.is-wide {
+  max-width: 540px;
+}
+
+.ws-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-modal-head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ws-modal-head-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ws-modal-step-pill {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ws-modal-step-pill.step-1,
+.ws-modal-step-pill.step-2 {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.ws-modal-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.ws-modal-close:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--chip);
+}
+
+.ws-modal-close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ws-modal-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-modal-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ws-modal-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-modal-preview-card {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.ws-modal-preview-card.is-target {
+  border-color: var(--amber-border);
+}
+
+.ws-modal-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.ws-modal-char-count {
+  font-weight: 600;
+  text-transform: none;
+}
+
+.ws-modal-preview-body {
+  margin: 0;
+  font-family: var(--font-khmer);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  max-height: 76px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ws-modal-warning-strip {
+  background: var(--err-soft);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ws-modal-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--card-subtle, var(--chip));
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  user-select: none;
+}
+
+.ws-modal-checkbox-row input[type='checkbox'] {
+  margin-top: 2px;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--err);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ws-modal-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ws-modal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+}
+
+.ws-modal-btn.secondary {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ws-modal-btn.secondary:hover:not(:disabled) {
+  background: var(--chip);
+  border-color: var(--muted);
+}
+
+.ws-modal-btn.warning {
+  background: var(--amber-soft);
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+
+.ws-modal-btn.warning:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.ws-modal-btn.danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #ffffff;
+}
+
+.ws-modal-btn.danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.ws-modal-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

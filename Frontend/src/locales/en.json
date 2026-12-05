@@ -183,7 +183,7 @@
     "errorSaving": "Error saving",
     "toastResetOcr": "Reset text to original OCR content.",
     "pendingReview": "Pending Review",
-    "loadNextBatch": "+ Load Next {{count}} Images",
+    "loadNextBatch": "Load Next {{count}} Images",
     "autoPausedNotice": "Auto-scroll paused. Click below to continue loading.",
     "resetToOriginal": "Reset to Original",
     "originalOcrContent": "Original Machine OCR Content",
@@ -198,7 +198,13 @@
     "revisionFrom": "Reviewed by {{name}}",
     "revisionNotice": "Needs revision",
     "hideSidebar": "Hide sidebar (Ctrl+B)",
-    "showSidebar": "Show sidebar (Ctrl+B)"
+    "showSidebar": "Show sidebar (Ctrl+B)",
+    "alreadyMatchesOriginal": "Editor text already matches the original OCR text.",
+    "overwriteOriginal": "Overwrite Original",
+    "overwriteOriginalTip": "Edit & overwrite the stored original OCR text",
+    "toastOverwriteOriginalSuccess": "Original OCR data updated for Image #{{id}}.",
+    "toastOverwriteOriginalError": "Failed to update original OCR data.",
+    "toastOriginalUpdatedByOther": "Original OCR text for Image #{{id}} was updated."
   },
   "reviewer": {
     "hubTitle": "Annotation Review Hub",
@@ -262,6 +268,9 @@
     "statusNeedsRevision": "NEEDS REVISION",
     "statusPending": "PENDING",
     "loadingDocImage": "Loading document image...",
+    "loadingImage": "Loading image…",
+    "rotate90": "Rotate 90°",
+    "chooseAnnotatorOption": "-- Select Annotator --",
     "zoomOutTip": "Zoom Out (- or Scroll Down)",
     "zoomInTip": "Zoom In (+ or Scroll Up)",
     "resetZoomTip": "Reset to 100% (0)",
@@ -300,7 +309,15 @@
     "toastFailedApprove": "Failed to approve image: {{error}}",
     "toastFailedRevision": "Failed to submit revision request: {{error}}",
     "hideSidebar": "Hide sidebar (Ctrl+B)",
-    "showSidebar": "Show sidebar (Ctrl+B)"
+    "showSidebar": "Show sidebar (Ctrl+B)",
+    "resetToOriginal": "Reset to Original",
+    "alreadyMatchesOriginal": "Editor text already matches the original OCR text.",
+    "toastResetOcr": "Replaced text with original OCR content.",
+    "overwriteOriginal": "Overwrite Original",
+    "overwriteOriginalTip": "Edit & overwrite the stored original OCR text",
+    "toastOverwriteOriginalSuccess": "Original OCR data updated for Image #{{id}}.",
+    "toastOverwriteOriginalError": "Failed to update original OCR data.",
+    "toastOriginalUpdatedByOther": "Original OCR text for Image #{{id}} was updated."
   },
   "landing": {
     "nav": {
@@ -425,5 +442,40 @@
       "aboutUs": "Overview",
       "ourTeam": "Our Team"
     }
+  },
+  "replaceOriginalModal": {
+    "stepIndicator": "Step {{step}} of {{total}}",
+    "step1Title": "Reset to Original?",
+    "step1Subtitle": "This replaces your editor text with the original OCR.",
+    "currentTextLabel": "Current Editor",
+    "originalTextLabel": "Original OCR",
+    "charCount": "{{count}} chars",
+    "emptyText": "(Empty)",
+    "btnCancel": "Cancel",
+    "btnContinue": "Next",
+    "step2Title": "Confirm Reset",
+    "step2Warning": "Your current edits in the editor will be replaced.",
+    "confirmCheckbox": "Yes, replace my editor text.",
+    "btnBack": "Back",
+    "btnConfirmReplace": "Reset"
+  },
+  "overwriteOriginalModal": {
+    "stepIndicator": "Step {{step}} of {{total}}",
+    "step1Title": "Edit Original OCR (#{{id}})",
+    "step1Subtitle": "Update the original OCR text for this image.",
+    "newOriginalLabel": "New Original",
+    "previousOriginalLabel": "Old Original",
+    "useEditorText": "Use Editor Text",
+    "charCount": "{{count}} chars",
+    "emptyText": "(Empty)",
+    "textareaPlaceholder": "Paste or type the replacement original OCR text...",
+    "btnCancel": "Cancel",
+    "btnContinue": "Next",
+    "step2Title": "Confirm Overwrite",
+    "step2Warning": "This permanently overwrites the original OCR in the database.",
+    "confirmCheckbox": "Yes, overwrite the original OCR text.",
+    "btnBack": "Back",
+    "btnSaving": "Saving...",
+    "btnConfirmOverwrite": "Overwrite"
   }
 }

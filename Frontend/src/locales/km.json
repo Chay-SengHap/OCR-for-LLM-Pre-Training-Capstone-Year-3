@@ -174,6 +174,7 @@
     "toastEmpty": "សូមបញ្ចូលអត្ថបទមុនពេលរក្សាទុក។",
     "toastNewTasks": "កិច្ចការចំណារពន្យល់ថ្មីត្រូវបានចាត់តាំងឱ្យអ្នក!",
     "toastTasksUpdated": "កិច្ចការចំណារពន្យល់របស់អ្នកត្រូវបានកែប្រែថ្មី!",
+    "toastReviewAssigned": "ការពិនិត្យផ្ទៀងផ្ទាត់ត្រូវបានចាត់តាំង!",
     "emptyNoAssignments": "មិនទាន់មានកញ្ចប់រូបភាពចាត់តាំងនៅឡើយទេ។ សូមទាក់ទងអ្នកគ្រប់គ្រង។",
     "emptyFilterList": "រកមិនឃើញរូបភាព{{filter}}ឡើយ។",
     "loadingInitial": "កំពុងផ្ទុករូបភាពដែលបានចាត់តាំង...",
@@ -182,7 +183,7 @@
     "errorSaving": "កំហុសក្នុងការរក្សាទុក",
     "toastResetOcr": "បានកំណត់អត្ថបទឡើងវិញតាម OCR ដើម។",
     "pendingReview": "រង់ចាំការពិនិត្យ",
-    "loadNextBatch": "+ ផ្ទុក {{count}} រូបភាពបន្ទាប់",
+    "loadNextBatch": "ផ្ទុក {{count}} រូបភាពបន្ទាប់",
     "autoPausedNotice": "ការរមូរស្វ័យប្រវត្តត្រូវបានផ្អាក។ ចុចខាងក្រោមដើម្បីបន្តផ្ទុក។",
     "resetToOriginal": "កំណត់ឡើងវិញតាមដើម",
     "originalOcrContent": "ខ្លឹមសារម៉ាស៊ីន OCR ដើម",
@@ -197,7 +198,13 @@
     "revisionFrom": "ពិនិត្យដោយ {{name}}",
     "revisionNotice": "ត្រូវការកែប្រែឡើងវិញ",
     "hideSidebar": "លាក់របារចំហៀង (Ctrl+B)",
-    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)"
+    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)",
+    "alreadyMatchesOriginal": "អត្ថបទក្នុងប្រអប់កែសម្រួលដូចគ្នានឹងអត្ថបទ OCR ដើមរួចហើយ។",
+    "overwriteOriginal": "កែសម្រួល OCR ដើម",
+    "overwriteOriginalTip": "កែសម្រួល និងសរសេរជាន់លើអត្ថបទ OCR ដើមដែលបានរក្សាទុក",
+    "toastOverwriteOriginalSuccess": "បានធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមសម្រាប់រូបភាព #{{id}}។",
+    "toastOverwriteOriginalError": "មិនអាចធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមបានទេ។",
+    "toastOriginalUpdatedByOther": "អត្ថបទ OCR ដើមសម្រាប់រូបភាព #{{id}} ត្រូវបានធ្វើបច្ចុប្បន្នភាព។"
   },
   "reviewer": {
     "hubTitle": "មជ្ឈមណ្ឌលត្រួតពិនិត្យការកត់សម្គាល់",
@@ -261,6 +268,9 @@
     "statusNeedsRevision": "ត្រូវកែប្រែឡើងវិញ",
     "statusPending": "រង់ចាំ",
     "loadingDocImage": "កំពុងផ្ទុករូបភាពឯកសារ...",
+    "loadingImage": "កំពុងផ្ទុករូបភាព...",
+    "rotate90": "បង្វិល 90°",
+    "chooseAnnotatorOption": "-- ជ្រើសរើសអ្នកបញ្ចូលទិន្នន័យ --",
     "zoomOutTip": "បង្រួម (- ឬរមូរចុះ)",
     "zoomInTip": "ពង្រីក (+ ឬរមូរឡើង)",
     "resetZoomTip": "កំណត់ទៅ 100% (0)",
@@ -299,7 +309,15 @@
     "toastFailedApprove": "មិនអាចអនុម័តរូបភាពបានទេ: {{error}}",
     "toastFailedRevision": "មិនអាចផ្ញើសំណើកែប្រែបានទេ: {{error}}",
     "hideSidebar": "លាក់របារចំហៀង (Ctrl+B)",
-    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)"
+    "showSidebar": "បង្ហាញរបារចំហៀង (Ctrl+B)",
+    "resetToOriginal": "កំណត់ឡើងវិញតាមដើម",
+    "alreadyMatchesOriginal": "អត្ថបទក្នុងប្រអប់កែសម្រួលដូចគ្នានឹងអត្ថបទ OCR ដើមរួចហើយ។",
+    "toastResetOcr": "បានជំនួសអត្ថបទដោយខ្លឹមសារ OCR ដើម។",
+    "overwriteOriginal": "កែសម្រួល OCR ដើម",
+    "overwriteOriginalTip": "កែសម្រួល និងសរសេរជាន់លើអត្ថបទ OCR ដើមដែលបានរក្សាទុក",
+    "toastOverwriteOriginalSuccess": "បានធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមសម្រាប់រូបភាព #{{id}}។",
+    "toastOverwriteOriginalError": "មិនអាចធ្វើបច្ចុប្បន្នភាពទិន្នន័យ OCR ដើមបានទេ។",
+    "toastOriginalUpdatedByOther": "អត្ថបទ OCR ដើមសម្រាប់រូបភាព #{{id}} ត្រូវបានធ្វើបច្ចុប្បន្នភាព។"
   },
   "landing": {
     "nav": {
@@ -354,7 +372,7 @@
           "role": "ប្រធានក្រុម & Full-Stack"
         },
         "srongchhay": {
-          "name": "លី ស្រ៊ុង់ឆាយ",
+          "name": "លី ស៊្រង់ឆាយ",
           "role": "Frontend & ចំណុចប្រទាក់កត់សម្គាល់"
         },
         "sorayuth": {
@@ -424,5 +442,40 @@
       "aboutUs": "ទិដ្ឋភាពទូទៅ",
       "ourTeam": "ក្រុមការងារ"
     }
+  },
+  "replaceOriginalModal": {
+    "stepIndicator": "ជំហាន {{step}}/{{total}}",
+    "step1Title": "កំណត់ឡើងវិញតាមដើម?",
+    "step1Subtitle": "ជំនួសអត្ថបទក្នុងប្រអប់កែសម្រួលដោយអត្ថបទ OCR ដើម។",
+    "currentTextLabel": "អត្ថបទបច្ចុប្បន្ន",
+    "originalTextLabel": "OCR ដើម",
+    "charCount": "{{count}} តួ",
+    "emptyText": "(ទទេ)",
+    "btnCancel": "បោះបង់",
+    "btnContinue": "បន្ទាប់",
+    "step2Title": "បញ្ជាក់ការកំណត់ឡើងវិញ",
+    "step2Warning": "ការកែសម្រួលបច្ចុប្បន្នក្នុងប្រអប់កែសម្រួលនឹងត្រូវជំនួស។",
+    "confirmCheckbox": "បាទ/ចាស ជំនួសអត្ថបទក្នុងប្រអប់កែសម្រួល។",
+    "btnBack": "ត្រឡប់",
+    "btnConfirmReplace": "កំណត់ឡើងវិញ"
+  },
+  "overwriteOriginalModal": {
+    "stepIndicator": "ជំហាន {{step}}/{{total}}",
+    "step1Title": "កែសម្រួល OCR ដើម (#{{id}})",
+    "step1Subtitle": "កែប្រែអត្ថបទ OCR ដើមសម្រាប់រូបភាពនេះ។",
+    "newOriginalLabel": "OCR ដើមថ្មី",
+    "previousOriginalLabel": "OCR ដើមចាស់",
+    "useEditorText": "ប្រើអត្ថបទកែសម្រួល",
+    "charCount": "{{count}} តួ",
+    "emptyText": "(ទទេ)",
+    "textareaPlaceholder": "បិទភ្ជាប់ ឬវាយអត្ថបទ OCR ដើមថ្មី...",
+    "btnCancel": "បោះបង់",
+    "btnContinue": "បន្ទាប់",
+    "step2Title": "បញ្ជាក់ការជំនួស OCR ដើម",
+    "step2Warning": "សកម្មភាពនេះនឹងសរសេរជាន់លើ OCR ដើមក្នុងមូលដ្ឋានទិន្នន័យជាអចិន្ត្រៃយ៍។",
+    "confirmCheckbox": "បាទ/ចាស សរសេរជាន់លើអត្ថបទ OCR ដើម។",
+    "btnBack": "ត្រឡប់",
+    "btnSaving": "កំពុងរក្សាទុក...",
+    "btnConfirmOverwrite": "សរសេរជាន់លើ"
   }
 }

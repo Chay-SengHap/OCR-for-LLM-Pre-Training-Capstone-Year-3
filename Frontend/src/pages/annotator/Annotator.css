@@ -362,7 +362,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+    font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
     line-height: 1.4;
 }
 
@@ -867,7 +867,7 @@
     border: none;
     outline: none;
     padding: 16px;
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+    font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
     color: var(--ink);
     background: var(--card);
     line-height: 1.85;
@@ -1040,13 +1040,25 @@
 .btn-load-more {
     width: 100%;
     background: color-mix(in srgb, var(--brand) 12%, var(--card));
+    color: #3f6212;
+    border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+[data-theme="dark"] .btn-load-more {
     color: var(--brand);
-    border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+    border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .btn-load-more {
+        color: var(--brand);
+        border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+    }
 }
 
 .btn-load-more:hover:not(:disabled) {
     background: var(--brand);
-    color: var(--brand-ink);
+    color: #18181b;
     border-color: var(--brand);
 }
 
@@ -1112,22 +1124,22 @@
     border-radius: 6px;
     background: var(--page);
     border: 1px solid var(--line);
-    font-size: 12.5px;
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
     color: var(--muted);
     line-height: 1.7;
-    max-height: 110px;
+    max-height: 120px;
     overflow-y: auto;
     user-select: text;
 }
 
 .original-ocr-label {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
-    margin-bottom: 4px;
+    margin-bottom: 6px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1144,13 +1156,36 @@
 }
 
 .btn-copy-original {
-    font-size: 10px;
-    padding: 2px 6px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 8px;
     border-radius: 4px;
     border: 1px solid var(--line);
     background: var(--card);
     color: var(--ink);
     cursor: pointer;
+}
+
+.btn-copy-original:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.original-ocr-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-overwrite-original {
+    border-color: var(--amber-border);
+    color: var(--amber);
+    background: var(--amber-soft);
+    font-weight: 500;
+}
+
+.btn-overwrite-original:hover:not(:disabled) {
+    filter: brightness(0.95);
 }
 
 /* ── Topbar Message Button ── */
@@ -1234,7 +1269,7 @@
     line-height: 1.5;
     color: var(--ink);
     margin: 0;
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+    font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
 }
 
 /* ── Revision Requests Dialog ── */
@@ -1382,7 +1417,7 @@
     line-height: 1.5;
     color: var(--ink);
     margin: 0;
-    font-family: 'Koh Santepheap', 'Battambang', 'Kantumruy Pro', 'Nunito', system-ui, -apple-system, sans-serif;
+    font-family: 'Koh Santepheap', 'Battambang', 'Nunito', system-ui, -apple-system, sans-serif;
     background: var(--card);
     border: 1px solid var(--line);
     padding: 8px 10px;

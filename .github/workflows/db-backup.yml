@@ -1,12 +1,9 @@
 name: Encrypted Database Backup
 
 on:
-  schedule:
-    # Runs every hour at :45 (off-peak minute to avoid GitHub's :00 queue congestion):
-    #   - Sunday 02:45 AM ICT: full backup
-    #   - Mon-Sat 02:45 AM ICT: differential backup
-    #   - All other hours: incremental backup (skipped if 0 changes)
-    - cron: "45 * * * *"
+  # Scheduled cron removed to avoid GitHub Actions quota/blocks;
+  # backups now run directly inside the backend scheduler (ENABLE_DB_BACKUP_CRON=true).
+  # Manual trigger kept below if ever needed:
   workflow_dispatch:
     inputs:
       mode:

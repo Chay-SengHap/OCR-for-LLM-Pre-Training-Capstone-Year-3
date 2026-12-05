@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import { Users, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import StructuredEditor from '../../../components/StructuredEditor';
+import ReplaceOriginalModal from '../../../components/workspace/ReplaceOriginalModal';
+import OverwriteOriginalModal from '../../../components/workspace/OverwriteOriginalModal';
 
 /**
  * Reviewer right-hand verification panel:
@@ -15,6 +19,7 @@ export const ReviewerVerifyPanel = ({
   onEditedTextChange,
   showOriginal = false,
   onToggleOriginal,
+  onOverwriteOriginal,
   fontSize = 15,
   onFontSizeChange,
   hasPrev = false,
@@ -28,8 +33,43 @@ export const ReviewerVerifyPanel = ({
   getStatusBadge,
 }) => {
   const { t } = useTranslation();
+  const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false);
+  const [isOverwriteModalOpen, setIsOverwriteModalOpen] = useState(false);
+  const [isOverwritingOriginal, setIsOverwritingOriginal] = useState(false);
+
+  useEffect(() => {
+    setIsReplaceModalOpen(false);
+    setIsOverwriteModalOpen(false);
+  }, [activeItem?.id]);
 
   if (!activeItem) return null;
+
+  const originalText = activeItem.originalContent || '';
+
+  const handleRequestReplaceOriginal = () => {
+    if (!originalText) return;
+    if (editedText === originalText) {
+      toast(t('reviewer.alreadyMatchesOriginal', 'Editor text already matches the original OCR text.'));
+      return;
+    }
+    setIsReplaceModalOpen(true);
+  };
+
+  const handleConfirmReplaceOriginal = () => {
+    onEditedTextChange?.(originalText);
+    toast.success(t('reviewer.toastResetOcr', 'Replaced text with original OCR content.'));
+  };
+
+  const handleConfirmOverwriteOriginal = async (newOriginalText) => {
+    if (!onOverwriteOriginal || isOverwritingOriginal) return;
+    setIsOverwritingOriginal(true);
+    try {
+      await onOverwriteOriginal(newOriginalText);
+      setIsOverwriteModalOpen(false);
+    } finally {
+      setIsOverwritingOriginal(false);
+    }
+  };
 
   const badge = getStatusBadge ? getStatusBadge(activeItem.status, t) : { label: activeItem.status, className: '' };
 
@@ -106,6 +146,27 @@ export const ReviewerVerifyPanel = ({
               <span className="rev-ocr-box-label">
                 {t('reviewer.originalOcrBoxLabel', 'Original OCR Output (Machine Reference)')}
               </span>
+              <div className="rev-ocr-box-actions">
+                {onOverwriteOriginal && (
+                  <button
+                    type="button"
+                    className="rev-btn-copy-original rev-btn-overwrite-original"
+                    onClick={() => setIsOverwriteModalOpen(true)}
+                    title={t('reviewer.overwriteOriginalTip', 'Edit & overwrite the stored original OCR text')}
+                  >
+                    {t('reviewer.overwriteOriginal', 'Overwrite Original')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="rev-btn-copy-original"
+                  onClick={handleRequestReplaceOriginal}
+                  disabled={!originalText}
+                  title={t('reviewer.resetToOriginal', 'Reset to Original')}
+                >
+                  {t('reviewer.resetToOriginal', 'Reset to Original')}
+                </button>
+              </div>
             </div>
             <p className="rev-ocr-box-content">
               {activeItem.originalContent || t('reviewer.originalEmpty', '(Original machine OCR text was empty)')}
@@ -171,6 +232,22 @@ export const ReviewerVerifyPanel = ({
           </button>
         </div>
       </div>
+      <ReplaceOriginalModal
+        isOpen={isReplaceModalOpen}
+        onClose={() => setIsReplaceModalOpen(false)}
+        onConfirm={handleConfirmReplaceOriginal}
+        currentText={editedText}
+        originalText={originalText}
+      />
+      <OverwriteOriginalModal
+        isOpen={isOverwriteModalOpen}
+        onClose={() => setIsOverwriteModalOpen(false)}
+        onConfirm={handleConfirmOverwriteOriginal}
+        originalText={originalText}
+        editorText={editedText}
+        imageId={activeItem?.id}
+        isSaving={isOverwritingOriginal}
+      />
     </section>
   );
 };
