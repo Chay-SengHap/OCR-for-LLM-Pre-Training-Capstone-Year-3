@@ -163,7 +163,7 @@ app.get("/api/ping", async (req, res) => {
       await prisma.$queryRaw`SELECT 1`;
       return res.json({ pong: true, db: "awake" });
     } catch (err) {
-      return res.status(503).json({ pong: true, db: "error", message: err.message });
+      return res.status(200).json({ pong: true, db: "error", message: err.message });
     }
   }
   res.json({ pong: true });
