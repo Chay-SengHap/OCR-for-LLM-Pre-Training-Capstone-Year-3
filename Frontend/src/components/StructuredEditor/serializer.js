@@ -17,8 +17,53 @@ import DOMPurify from 'dompurify';
 
 export const MATH_TOKEN_REGEX = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$(?:\\\$|[^$\n])+\$)/g;
 
-const TABLE_SPLIT_REGEX = /(<table[\s\S]*?<\/table>)/gi;
 const TABLE_TAG_SPLIT_REGEX = /(<\/?(?:table|thead|tbody|tfoot|tr|td|th|br)\b[^>]*>)/gi;
+const TABLE_BOUNDARY_REGEX = /(<table\b[^>]*>|<\/table>)/gi;
+
+/**
+ * Splits an OCR string into alternating plain-text and top-level <table>...</table> segments.
+ * Uses tag-depth tracking so nested <table> elements inside <td>/<th> are kept intact.
+ */
+function splitTopLevelTables(input) {
+    const str = String(input ?? '');
+    const segments = [];
+    let depth = 0;
+    let cursor = 0;
+    let tableStart = -1;
+    let match;
+
+    TABLE_BOUNDARY_REGEX.lastIndex = 0;
+    while ((match = TABLE_BOUNDARY_REGEX.exec(str)) !== null) {
+        const token = match[0];
+        const isClosing = token.startsWith('</');
+
+        if (!isClosing) {
+            if (depth === 0) {
+                if (match.index > cursor) {
+                    segments.push({ type: 'text', content: str.slice(cursor, match.index) });
+                }
+                tableStart = match.index;
+            }
+            depth += 1;
+        } else if (depth > 0) {
+            depth -= 1;
+            if (depth === 0 && tableStart !== -1) {
+                const tableEnd = TABLE_BOUNDARY_REGEX.lastIndex;
+                segments.push({ type: 'table', content: str.slice(tableStart, tableEnd) });
+                cursor = tableEnd;
+                tableStart = -1;
+            }
+        }
+    }
+
+    // Handle any trailing text (or unclosed <table> gracefully as text)
+    const tailStart = depth > 0 && tableStart !== -1 ? tableStart : cursor;
+    if (tailStart < str.length) {
+        segments.push({ type: 'text', content: str.slice(tailStart) });
+    }
+
+    return segments;
+}
 
 export const hasTableMarkup = (html) => /<table[\s>]/i.test(html || '');
 
@@ -185,12 +230,12 @@ function injectMathNodesInTableHtml(tableHtml) {
 export function ocrToTiptapHtml(ocrText) {
     if (!ocrText) return '<p></p>';
 
-    const parts = String(ocrText).split(TABLE_SPLIT_REGEX);
+    const parts = splitTopLevelTables(ocrText);
     const htmlChunks = [];
 
     for (let i = 0; i < parts.length; i += 1) {
-        const part = parts[i];
-        const isTable = i % 2 === 1;
+        const { type, content: part } = parts[i];
+        const isTable = type === 'table';
 
         if (isTable) {
             htmlChunks.push(injectMathNodesInTableHtml(part));
@@ -201,8 +246,8 @@ export function ocrToTiptapHtml(ocrText) {
             continue;
         }
 
-        const prevWasTable = i > 0;
-        const nextIsTable = i < parts.length - 1;
+        const prevWasTable = i > 0 && parts[i - 1].type === 'table';
+        const nextIsTable = i < parts.length - 1 && parts[i + 1].type === 'table';
         let text = part;
 
         // Strip a single newline adjacent to a table block because top-level blocks
@@ -280,17 +325,45 @@ function serializeTableCell(cellEl) {
 
     const blockChildren = Array.from(cellEl.children).filter((el) => {
         const childTag = el.tagName.toLowerCase();
-        return childTag === 'p' || childTag === 'div';
+        return (
+            childTag === 'p' ||
+            childTag === 'div' ||
+            childTag === 'table'
+        );
     });
 
     let innerHtml;
     if (blockChildren.length > 0) {
-        const lineHtmls = blockChildren.map((block) =>
-            serializeInlineNodes(block, { escapeHtml: true })
-        );
-        // If there is only a single empty paragraph, export an empty cell.
-        innerHtml =
-            lineHtmls.length === 1 && lineHtmls[0] === '' ? '' : lineHtmls.join('<br>');
+        const pieces = [];
+        for (const block of blockChildren) {
+            const childTag = block.tagName.toLowerCase();
+            if (childTag === 'table') {
+                pieces.push({ kind: 'table', html: serializeTable(block) });
+            } else if (childTag === 'div' && block.classList.contains('tableWrapper')) {
+                const nestedTable = block.querySelector('table');
+                if (nestedTable) {
+                    pieces.push({ kind: 'table', html: serializeTable(nestedTable) });
+                } else {
+                    pieces.push({ kind: 'line', html: serializeInlineNodes(block, { escapeHtml: true }) });
+                }
+            } else {
+                pieces.push({ kind: 'line', html: serializeInlineNodes(block, { escapeHtml: true }) });
+            }
+        }
+
+        if (pieces.length === 1 && pieces[0].kind === 'line' && pieces[0].html === '') {
+            innerHtml = '';
+        } else {
+            // Join consecutive paragraph lines with <br>, while keeping nested <table> blocks clean
+            innerHtml = pieces.reduce((acc, piece, idx) => {
+                if (idx === 0) return piece.html;
+                const prev = pieces[idx - 1];
+                if (prev.kind === 'line' && piece.kind === 'line') {
+                    return `${acc}<br>${piece.html}`;
+                }
+                return `${acc}${piece.html}`;
+            }, '');
+        }
     } else {
         innerHtml = serializeInlineNodes(cellEl, { escapeHtml: true });
     }
