@@ -19,6 +19,26 @@ const MANIFEST_NAME = "manifest.json";
 const KEEP_FULL = 4;
 const KEEP_DIFFS = 14;
 const KEEP_INCS = 72;
+const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Formats a Date as an ISO-8601 string in Cambodia time (UTC+7 / +07:00),
+ * e.g. "2026-12-06T12:45:19.123+07:00". Fully compatible with `new Date(...)`.
+ */
+function toIctIso(date) {
+  const shifted = new Date(date.getTime() + ICT_OFFSET_MS);
+  return shifted.toISOString().replace("Z", "+07:00");
+}
+
+/**
+ * Formats a Date for readable filenames in Cambodia time,
+ * e.g. "2026-12-06_12-45-19_ICT".
+ */
+function toIctFileStamp(date) {
+  const shifted = new Date(date.getTime() + ICT_OFFSET_MS);
+  const iso = shifted.toISOString(); // YYYY-MM-DDTHH:mm:ss.sssZ
+  return `${iso.slice(0, 10)}_${iso.slice(11, 19).replace(/:/g, "-")}_ICT`;
+}
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -230,9 +250,12 @@ async function main() {
   }
 
   const startedAt = new Date();
+  const startedAtIso = toIctIso(startedAt);
+  const sinceIso = sinceDate ? toIctIso(sinceDate) : null;
+
   console.log(
     `Starting ${effectiveMode.toUpperCase()} encrypted backup${
-      sinceDate ? ` (changes since ${sinceDate.toISOString()})` : ""
+      sinceIso ? ` (changes since ${sinceIso})` : ""
     }...`
   );
 
@@ -250,15 +273,15 @@ async function main() {
   const payload = {
     version: 1,
     mode: effectiveMode,
-    createdAt: startedAt.toISOString(),
-    since: sinceDate ? sinceDate.toISOString() : null,
-    baseFullAt: effectiveMode === "full" ? startedAt.toISOString() : manifest.lastFullAt,
+    createdAt: startedAtIso,
+    since: sinceIso,
+    baseFullAt: effectiveMode === "full" ? startedAtIso : manifest.lastFullAt,
     counts,
     tables,
   };
 
   const encryptedBuffer = encryptBackupPayload(payload);
-  const stamp = startedAt.toISOString().replace(/[:.]/g, "-");
+  const stamp = toIctFileStamp(startedAt);
   const fileName = `${effectiveMode}_${stamp}.json.gz.enc`;
 
   fs.mkdirSync(LOCAL_BACKUP_DIR, { recursive: true });
@@ -278,16 +301,16 @@ async function main() {
   manifest.backups.push({
     file: fileName,
     mode: effectiveMode,
-    createdAt: startedAt.toISOString(),
-    since: sinceDate ? sinceDate.toISOString() : null,
+    createdAt: startedAtIso,
+    since: sinceIso,
     bytes: encryptedBuffer.length,
     counts,
   });
 
   if (effectiveMode === "full") {
-    manifest.lastFullAt = startedAt.toISOString();
+    manifest.lastFullAt = startedAtIso;
   }
-  manifest.lastBackupAt = startedAt.toISOString();
+  manifest.lastBackupAt = startedAtIso;
 
   if (prune) {
     manifest = await pruneOldBackups(manifest, useR2);
