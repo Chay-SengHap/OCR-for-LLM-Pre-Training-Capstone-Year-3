@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { Table } from '@tiptap/extension-table';
 import { TableRow } from '@tiptap/extension-table-row';
@@ -90,6 +91,60 @@ const StructuredEditor = ({
                 const html = ocrToTiptapHtml(text);
                 tiptapEditorRef.current?.commands.insertContent(html);
                 return true;
+            },
+            handleDOMEvents: {
+                mousedown: (view, event) => {
+                    if (event.button !== 0 || event.shiftKey) return false;
+                    const targetEl =
+                        event.target?.nodeType === Node.ELEMENT_NODE
+                            ? event.target
+                            : event.target?.parentElement;
+                    const clickedCell = targetEl?.closest?.('td, th');
+                    if (!clickedCell || !view.dom.contains(clickedCell)) return false;
+
+                    // If ProseMirror's coordinate lookup stays inside the clicked cell, let it handle normally.
+                    const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+                    if (coords) {
+                        const domInfo = view.domAtPos(coords.pos);
+                        const resolvedEl =
+                            domInfo.node?.nodeType === Node.ELEMENT_NODE
+                                ? domInfo.node
+                                : domInfo.node?.parentElement;
+                        if (resolvedEl && clickedCell.contains(resolvedEl)) {
+                            return false;
+                        }
+                    }
+
+                    // When clicking near a cell's edge/padding causes posAtCoords to drift into an adjacent cell,
+                    // clamp the cursor to the start or end of the cell that was actually clicked.
+                    try {
+                        const cellContentPos = view.posAtDOM(clickedCell, 0);
+                        const $cell = view.state.doc.resolve(cellContentPos);
+                        let cellDepth = -1;
+                        for (let d = $cell.depth; d >= 0; d -= 1) {
+                            const name = $cell.node(d).type.name;
+                            if (name === 'tableCell' || name === 'tableHeader') {
+                                cellDepth = d;
+                                break;
+                            }
+                        }
+                        if (cellDepth === -1) return false;
+
+                        const rect = clickedCell.getBoundingClientRect();
+                        const clickOnRightHalf = event.clientX >= rect.left + rect.width / 2;
+                        const targetPos = clickOnRightHalf
+                            ? view.state.doc.resolve($cell.end(cellDepth))
+                            : view.state.doc.resolve($cell.start(cellDepth));
+                        const selection = TextSelection.near(targetPos, clickOnRightHalf ? -1 : 1);
+
+                        view.dispatch(view.state.tr.setSelection(selection));
+                        view.focus();
+                        event.preventDefault();
+                        return true;
+                    } catch {
+                        return false;
+                    }
+                },
             },
         },
         onCreate: ({ editor: createdEditor }) => {

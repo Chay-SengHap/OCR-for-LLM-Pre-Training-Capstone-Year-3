@@ -211,6 +211,10 @@
     background: var(--card);
 }
 
+.tiptap-structured-view .ProseMirror table table {
+    margin: 4px 0;
+}
+
 .tiptap-structured-view .ProseMirror td,
 .tiptap-structured-view .ProseMirror th {
     border: 1px solid var(--line);
