@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BACKEND_ROOT = path.resolve(__dirname, "..");
 const BACKUP_SCRIPT = path.resolve(BACKEND_ROOT, "scripts/dbBackup.js");
 
-const CHECK_INTERVAL_MS = 60 * 1000; // Check once per minute
+const CHECK_INTERVAL_MS = 20 * 1000; // Check every 20s so minute :45 is never skipped by timer drift
 const KEEPALIVE_INTERVAL_MS = 6 * 60 * 60 * 1000; // Ping Supabase every 6 hours
 
 /**
@@ -125,7 +125,7 @@ export function startBackupScheduler() {
     const tick = async () => {
       if (isRunning) return;
       const ict = getIctParts();
-      if (ict.minute !== 45) return;
+      if (ict.minute < 45 || ict.minute > 47) return;
 
       const slotKey = `${ict.year}-${ict.month}-${ict.day}-${String(ict.hour).padStart(2, "0")}`;
       if (lastRunSlot === slotKey) return;
