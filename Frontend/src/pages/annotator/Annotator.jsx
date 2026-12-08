@@ -968,11 +968,12 @@ export const Annotator = () => {
         }
     }, [activeIndex, displayedItems, canLoadMore, handleLoadNext, loadingMore, loading]);
 
-    // Keyboard shortcuts: Ctrl + S to save, Alt + Arrow or Arrow for Prev / Next
+    // Keyboard shortcuts: Ctrl + S to save, Alt + Arrow for Prev / Next
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
                 e.preventDefault();
+                e.stopPropagation();
                 handleSave();
                 return;
             }
@@ -989,8 +990,8 @@ export const Annotator = () => {
                 return;
             }
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [handleSave, goToPrevItem, goToNextItem]);
 
     // Background speculative preloading of Image N + 1 into browser cache

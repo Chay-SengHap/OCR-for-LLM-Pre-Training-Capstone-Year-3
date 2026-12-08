@@ -822,6 +822,12 @@ export default function Reviewer() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
+      // Prevent browser "Save Page As (.html)" dialog on Ctrl+S / Cmd+S (works on EN & Khmer keyboards)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+        e.preventDefault();
+        return;
+      }
+
       // Avoid shortcuts if typing in notes modal
       if (isRevisionModalOpen) return;
 
@@ -845,8 +851,8 @@ export default function Reviewer() {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [activeItem, hasNext, hasPrev, isRevisionModalOpen, editedText, goToNext, goToPrev, handleApprove]);
 
   // Smooth-scroll active item back into view when sidebar opens or selection changes
