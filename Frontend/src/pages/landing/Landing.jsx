@@ -1,33 +1,27 @@
-import React from 'react';
-import LenisScroll from './components/LenisScroll';
-import { Navbar } from './components/Navbar';
-import { HeroSection } from './sections/HeroSection';
-import { Stats } from './sections/Stats';
-import { TeamMarquee } from './sections/TeamMarquee';
-import { Footer } from './components/Footer';
+import { useTranslation } from "react-i18next";
+import LenisScroll from "./components/LenisScroll";
+import { Navbar } from "./components/Navbar";
+import { HeroSection } from "./sections/HeroSection";
+import { Stats } from "./sections/Stats";
+import { TeamShowcase } from "./sections/TeamShowcase";
+import { ContactSection } from "./sections/ContactSection";
+import { Footer } from "./components/Footer";
+import "./landing.css";
 
 export default function Landing() {
+    const { t } = useTranslation();
+
     return (
-        <div className="min-h-screen bg-[var(--page)] text-[var(--ink)] transition-colors duration-250 font-sans antialiased">
-            {/* Smooth Inertia Scrolling */}
+        <div className="ocr-landing" data-type="software" data-motion="on">
             <LenisScroll />
-
-            {/* Dynamic Sticky Blur Navbar */}
+            <a className="ocr-skip" href="#main-content">{t("landing.editorial.skip")}</a>
             <Navbar />
-
-            {/* Main Content Flow */}
-            <main id="main-content" tabIndex="-1" className="focus:outline-none">
-                {/* 1. Hero Section with Call To Actions */}
+            <main id="main-content" tabIndex={-1}>
                 <HeroSection />
-
-                {/* 2. Why We Do It & Benchmark Metrics */}
                 <Stats />
-
-                {/* 3. Capstone Research Team */}
-                <TeamMarquee />
+                <TeamShowcase />
+                <ContactSection />
             </main>
-
-            {/* Platform Footer */}
             <Footer />
         </div>
     );

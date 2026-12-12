@@ -320,6 +320,54 @@
     "toastOriginalUpdatedByOther": "Original OCR text for Image #{{id}} was updated."
   },
   "landing": {
+    "editorial": {
+      "skip": "Skip to content",
+      "primaryNav": "Main navigation",
+      "footerNav": "Footer navigation",
+      "openMenu": "Open navigation menu",
+      "closeMenu": "Close navigation menu",
+      "workflowLink": "See how it works",
+      "workflowLabel": "Workflow",
+      "preview": "Annotation preview",
+      "tryPreview": "Try the annotation preview",
+      "source": "Document excerpt",
+      "transcription": "Transcription view",
+      "draft": "OCR draft",
+      "corrected": "Corrected text",
+      "compared": "Correction shown",
+      "needsCheck": "Check the highlighted word",
+      "missionTitle": "Printed Khmer, ready for research",
+      "missionBody": "We pair scans of printed Khmer with verified text for OCR and language model research.",
+      "target": "Khmer image–text pairs targeted in Capstone I",
+      "processTitle": "From scan to dataset",
+      "processBody": "Annotators and reviewers work from the same source image at each stage.",
+      "steps": {
+        "assign": {
+          "title": "Assign a batch",
+          "body": "An administrator assigns scanned pages to annotators in the workspace."
+        },
+        "annotate": {
+          "title": "Correct the OCR draft",
+          "body": "Annotators compare the machine-read text with the scan and correct mismatched characters."
+        },
+        "review": {
+          "title": "Review the transcription",
+          "body": "Reviewers check the submitted text against the source and approve it or return it for revision."
+        },
+        "export": {
+          "title": "Export verified pairs",
+          "body": "Administrators export approved annotations as UTF-8 JSONL for research."
+        }
+      },
+      "teamBody": "Built by six CADT student researchers.",
+      "contact": {
+        "title": "CADT campus",
+        "address": "National Road 6A, Prek Leap, Phnom Penh",
+        "map": "Get directions",
+        "mapTitle": "Map of the CADT campus in Prek Leap",
+        "openCampusMap": "Open CADT campus in Google Maps"
+      }
+    },
     "nav": {
       "brand": "Khmer OCR",
       "brandSub": "Capstone Platform",
@@ -328,21 +376,17 @@
       "team": "Team",
       "features": "Features",
       "reviews": "Reviews",
-      "contact": "Contact",
+      "contact": "Location",
       "loginWorkspace": "Log in →"
     },
     "hero": {
-      "badge": "OCR for Khmer LLM Pre-Training",
-      "subBadge": "Capstone I · Group 12",
-      "fullTitle": "Bringing printed Khmer text into the digital AI future",
-      "titlePart1": "Bringing printed ",
-      "titleHighlight1": "Khmer",
-      "titlePart2": " text into the digital ",
-      "titleHighlight2": "AI",
-      "titlePart3": " future",
-      "subtitle": "A collaborative web annotation platform for verifying and correcting historical and contemporary Khmer document images against pre-filled text — building verified ground truth for Khmer OCR and Large Language Models.",
-      "launchWorkspace": "Launch Workspace",
-      "exploreWorkflow": "Explore Workflow"
+      "subBadge": "CADT Capstone I · Group 12",
+      "illustrationAlt": "A magnifying glass checks a highlighted line on a scanned page.",
+      "fullTitle": "Khmer OCR annotation workspace",
+      "subtitle": "Annotators and reviewers compare scanned Khmer documents with machine-read text, correct errors, and build a verified dataset for Khmer OCR and language model training.",
+      "launchWorkspace": "Sign in to workspace",
+      "exploreWorkflow": "Read about the project",
+      "imageAlt": "Innovation Center at the Cambodia Academy of Digital Technology"
     },
     "whyWeDoIt": {
       "badge": "Why we do it",
@@ -432,7 +476,6 @@
       "capstoneTeam": "Capstone Team",
       "whyGroundTruth": "Why Ground-Truth",
       "workspaceLogin": "Workspace Login",
-      "dataset": "Khmer OCR Dataset",
       "qualityBenchmarks": "Quality Benchmarks",
       "multiReview": "Multi-Review Pipeline",
       "cadtEdu": "CADT Institute",
