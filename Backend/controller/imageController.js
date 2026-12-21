@@ -211,7 +211,7 @@ export async function getAssignedImages(req, res) {
           filename: img.path.split("/").pop(),
           imageUrl,
           originalText: img.content || "",
-          corrected_output: img.annotation?.correctedContent ?? img.content ?? "",
+          corrected_output: img.annotation?.correctedContent || "",
           corrected: isCorrected,
           status: img.annotation?.status || "PENDING",
           updatedAt: img.annotation?.updatedAt || null,
